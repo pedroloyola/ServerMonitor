@@ -299,6 +299,7 @@ public sealed class SettingsNotificationViewModelTests
     {
         public NavigationDestination? CurrentDestination => null;
         public string? CurrentContributionId => null;
+        public ServerMonitor.Features.ServerPageSidebarEntry CurrentServerPageSidebarEntry => ServerMonitor.Features.ServerPageSidebarEntry.Servers;
         public void GoToContribution(string id) => throw new NotSupportedException();
         public void GoToServerPage(string id, Guid serverId, string serverName) => throw new NotSupportedException();
         public event EventHandler? Navigated { add { } remove { } }

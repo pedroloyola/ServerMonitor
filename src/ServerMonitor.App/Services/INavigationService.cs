@@ -104,7 +104,7 @@ public interface INavigationService
     /// The sidebar entry the server page shown belongs to (<see cref="ServerMonitor.Features.ServerPage.SidebarEntry"/>),
     /// while <see cref="CurrentDestination"/> is a server page; else <see cref="ServerPageSidebarEntry.Servers"/>.
     /// </summary>
-    ServerPageSidebarEntry CurrentServerPageSidebarEntry => ServerPageSidebarEntry.Servers;
+    ServerPageSidebarEntry CurrentServerPageSidebarEntry { get; }
 
     /// <summary>
     /// M16: the contributed server page <paramref name="id"/> (<see cref="ServerMonitor.Features.ServerPage"/>) of one server, in the
