@@ -8,6 +8,7 @@ internal sealed class FakeNavigationService : INavigationService
 {
     public NavigationDestination? CurrentDestination { get; set; }
     public string? CurrentContributionId => null;
+    public ServerMonitor.Features.ServerPageSidebarEntry CurrentServerPageSidebarEntry => ServerMonitor.Features.ServerPageSidebarEntry.Servers;
     public void GoToContribution(string id) { }
     public (string Id, Guid ServerId, string ServerName)? LastServerPage { get; private set; }
     public void GoToServerPage(string id, Guid serverId, string serverName) { LastServerPage = (id, serverId, serverName); CurrentDestination = NavigationDestination.ServerPage; Raise(); }
