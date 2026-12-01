@@ -14,13 +14,16 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+## [1.1.19] — 2026-12-01
+
 ### Extensões (interno)
 
 - **Caminho de volta dentro de uma página de servidor.** Uma página de servidor que desenha o seu próprio cabeçalho
   pode, num estado interno, trocar o "‹ servidor" do shell por um caminho de volta seu ("‹ Lista"), que volta ao
   estado anterior da página em vez de ir para o servidor. Ao limpá-lo, o "‹ servidor" volta. A página também pode
   pedir ao shell que ponha o foco no seu título de nível 1 quando muda de estado. Um texto vazio ou uma ação que falha
-  devolvem o caminho de volta habitual. As páginas que não usam isto não mudam.
+  devolvem o caminho de volta habitual. As páginas que não usam isto não mudam, e os ecrãs existentes também não
+  (#118).
 
 ## [1.1.18] — 2026-12-01
 
