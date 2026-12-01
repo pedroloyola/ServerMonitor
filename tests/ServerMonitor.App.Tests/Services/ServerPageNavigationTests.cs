@@ -229,6 +229,173 @@ public sealed class ServerPageNavigationTests
         Assert.Equal(shellDraws, entry.ShellDrawsHeading);
     }
 
+    // ---------------------------------------------------------------- the inner way back (ServerPageBackTarget)
+
+    [Fact]
+    public void APageThatOwnsItsHeading_ShowsItsInnerWayBack_WhileSet_AndTheServerOnceCleared()
+    {
+        var entry = new ServerPageEntry("a.page", "Containers", null, null, ServerPageHeading.OwnedByPage);
+        var target = new ServerPageBackTarget();
+
+        Assert.Null(entry.InnerBackLabel(target));
+
+        target.Set("List", () => { });
+        Assert.Equal("List", entry.InnerBackLabel(target));
+
+        target.Clear();
+        Assert.Null(entry.InnerBackLabel(target));
+        Assert.Null(entry.InnerBackLabel(null));
+    }
+
+    [Theory]
+    [InlineData(ServerPageHeading.Title)]
+    [InlineData(ServerPageHeading.TitleThenServer)]
+    [InlineData(ServerPageHeading.ServerThenTitle)]
+    public void APageWhoseHeadingTheShellDraws_KeepsTheWayBackToTheServer(ServerPageHeading heading)
+    {
+        var entry = new ServerPageEntry("a.page", "Containers", null, null, heading);
+        var target = new ServerPageBackTarget();
+        target.Set("List", () => { });
+
+        Assert.Null(entry.InnerBackLabel(target));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ABlankLabel_KeepsTheWayBackToTheServer(string? label)
+    {
+        var entry = new ServerPageEntry("a.page", "Containers", null, null, ServerPageHeading.OwnedByPage);
+        var target = new ServerPageBackTarget();
+        target.Set("List", () => { });
+
+        target.Set(label, () => { });
+
+        Assert.Null(entry.InnerBackLabel(target));
+    }
+
+    [Fact]
+    public void AWayBackThatThrows_GivesTheWayBackToTheServerBack()
+    {
+        var entry = new ServerPageEntry("a.page", "Containers", null, null, ServerPageHeading.OwnedByPage);
+        var target = new ServerPageBackTarget();
+        target.Set("List", () => throw new InvalidOperationException());
+
+        Assert.False(target.TryInvoke(out var failure));
+
+        Assert.NotNull(failure);
+        Assert.Null(entry.InnerBackLabel(target));
+    }
+
+    [Fact]
+    public void TheShellsPage_ShowsOneWayBackAtATime_AndFallsBackToTheServer()
+    {
+        var xaml = AppSourceTree.LoadXaml("Views/ServerExtensionPage.xaml");
+        var code = AppSourceTree.CodeWithoutComments("Views/ServerExtensionPage.xaml.cs");
+
+        // The inner way back is the History detail's one-level back button, collapsed until the page sets a target.
+        var back = xaml.Descendants().Single(e => e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "InnerBack"));
+        Assert.Equal("Button", back.Name.LocalName);
+        Assert.Equal("Collapsed", (string?)back.Attribute("Visibility"));
+        Assert.Equal("OnInnerBackClick", (string?)back.Attribute("Click"));
+        Assert.Equal("{StaticResource SaBreadcrumbParentButtonStyle}", (string?)back.Attribute("Style"));
+        Assert.Contains(back.Descendants(), e => e.Name.LocalName == "TextBlock" && e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "InnerBackText"));
+
+        // Only a page that draws its own heading, only through the optional contract; read once, never fatal.
+        var attach = Between(code, "private void AttachBackTarget(", "private void DetachBackTarget(");
+        Assert.Contains("if (page.ShellDrawsHeading || view is not IServerPageBackTargetOwner owner)", attach);
+        Assert.Contains("_backTarget = owner.BackTarget;", attach);
+        Assert.Contains("catch (Exception exception)", attach);
+        Assert.Contains("_backTarget.Changed += OnBackTargetChanged;", attach);
+        Assert.Contains("_backTarget.HeadingFocusRequested += OnHeadingFocusRequested;", attach);
+        Assert.Contains("AttachBackTarget(page, view);", code);
+
+        // One way back at a time, from the one rule (ServerPageEntry.InnerBackLabel).
+        var show = Between(code, "private void ShowWayBack()", "private void OnBackTargetChanged(");
+        Assert.Contains("var label = _page?.InnerBackLabel(_backTarget);", show);
+        Assert.Contains("InnerBack.Visibility = label is null ? Visibility.Collapsed : Visibility.Visible;", show);
+        Assert.Contains("Breadcrumb.Visibility = label is null ? Visibility.Visible : Visibility.Collapsed;", show);
+        Assert.Contains("AutomationProperties.SetName(InnerBack, label ?? string.Empty);", show);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, @"Breadcrumb\.Visibility\s*="));
+
+        // The inner way back runs the page's own action; a failure is logged and the breadcrumb comes back. The breadcrumb
+        // itself still returns to the server, through navigation.
+        var click = Between(code, "private void OnInnerBackClick(", "\n}");
+        Assert.Contains("target.TryInvoke(out var failure)", click);
+        Assert.Contains("_logger.LogError(", click);
+        Assert.Contains("ShowWayBack();", click);
+        Assert.DoesNotContain("_navigation", click);
+        Assert.Contains("private void OnBreadcrumbParentInvoked(object? sender, EventArgs e) => _navigation.ReturnToServerDetail(_serverId);", code);
+
+        // Navigation replacing the page lets the target go.
+        var dispose = Between(code, "public void Dispose()", "private void AttachBackTarget(");
+        Assert.Contains("DetachBackTarget();", dispose);
+        var detach = Between(code, "private void DetachBackTarget(", "private void ShowWayBack()");
+        Assert.Contains("_backTarget.Changed -= OnBackTargetChanged;", detach);
+        Assert.Contains("_backTarget.HeadingFocusRequested -= OnHeadingFocusRequested;", detach);
+    }
+
+    [Fact]
+    public void AStateChange_MovesTheFocusToTheCurrentHeading_ThroughTheShellsHeadingPath()
+    {
+        // The same FocusHeading/Wrap path as on open (a plain level 1 TextBlock goes into a host), forced past the sidebar
+        // rule because the change comes from inside the page, and skipping the collapsed state's heading. Pinned by source;
+        // the focus at run time is the Windows QA's.
+        var code = AppSourceTree.CodeWithoutComments("Views/ServerExtensionPage.xaml.cs");
+        var request = Between(code, "private void OnHeadingFocusRequested(", "private void OnUiThread(");
+        Assert.Contains("ShellPageFocus.FocusHeading(this, force: true, visibleOnly: true)", request);
+        Assert.Contains("DispatcherQueuePriority.Low", request);
+        // Opening the page is unchanged.
+        Assert.Contains("ShellPageFocus.FocusHeading(this));", code);
+
+        var focus = AppSourceTree.CodeWithoutComments("Views/ShellPageFocus.cs");
+        Assert.Contains("public static void FocusHeading(Page page, bool force = false, bool visibleOnly = false)", focus);
+        Assert.Contains("public static FrameworkElement? FindHeading(DependencyObject root, bool visibleOnly = false)", focus);
+        Assert.Contains("if (visibleOnly && root is UIElement { Visibility: Visibility.Collapsed }) return null;", focus);
+        Assert.Contains("FindHeading(VisualTreeHelper.GetChild(root,i), visibleOnly)", focus);
+    }
+
+    [Fact]
+    public void AHeadingAlreadyWrapped_WhoseTextThePageCollapses_IsSkipped_SoTheEmptyHostIsNeverFocused()
+    {
+        // Wrap moves the level 1 mark onto the host and leaves the page's TextBlock with its own Visibility. A page that then
+        // collapses that TextBlock to switch state keeps the host visible: the visibleOnly path must skip that host, and do it
+        // before the level 1 check returns it. Pinned by source; the focus at run time is the Windows QA's.
+        var focus = AppSourceTree.CodeWithoutComments("Views/ShellPageFocus.cs");
+        var find = Between(focus, "public static FrameworkElement? FindHeading(", "\n}");
+        const string skipHost = "if (visibleOnly && root is SaHeadingHost { Content: UIElement { Visibility: Visibility.Collapsed } }) return null;";
+        Assert.Contains(skipHost, find);
+        Assert.True(
+            find.IndexOf(skipHost, StringComparison.Ordinal) < find.IndexOf("AutomationHeadingLevel.Level1", StringComparison.Ordinal),
+            "the collapsed host must be skipped before the level 1 check can return it");
+        // The open path stays as it was: without visibleOnly, nothing is skipped.
+        Assert.Contains("var found = FindHeading(page, visibleOnly);", focus);
+    }
+
+    [Fact]
+    public void AFocusRequestStillQueued_WhenThePageIsReplaced_DoesNothing()
+    {
+        // Dispose lets the target go (_backTarget is null); a request queued before that must not move the focus.
+        var code = AppSourceTree.CodeWithoutComments("Views/ServerExtensionPage.xaml.cs");
+        var request = Between(code, "private void OnHeadingFocusRequested(", "private void OnUiThread(");
+        var guard = request.IndexOf("if (_backTarget is null)", StringComparison.Ordinal);
+        Assert.True(guard >= 0, "the queued focus callback must check the target first");
+        Assert.True(guard < request.IndexOf("ShellPageFocus.FocusHeading(", StringComparison.Ordinal));
+        Assert.True(request.IndexOf("DispatcherQueue.TryEnqueue(", StringComparison.Ordinal) < guard, "the check runs inside the queued callback");
+        var detach = Between(code, "private void DetachBackTarget(", "private void ShowWayBack()");
+        Assert.Contains("_backTarget = null;", detach);
+    }
+
+    private static string Between(string code, string start, string end)
+    {
+        var from = code.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(from >= 0, $"'{start}' not found");
+        var to = code.IndexOf(end, from + start.Length, StringComparison.Ordinal);
+        Assert.True(to > from, $"'{end}' not found after '{start}'");
+        return code[from..to];
+    }
+
     [Fact]
     public void TheHost_CarriesEachPagesHeading_AndDrawsAnUndefinedOneAsTheTitle()
     {
@@ -414,7 +581,8 @@ public sealed class ServerPageNavigationTests
         Assert.Contains(xaml.Descendants(), e => e.Name.LocalName == "SaHeadingHost" && e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "PageHeading"));
         Assert.Contains("if (!page.ShellDrawsHeading)", code, StringComparison.Ordinal);
         Assert.Contains("PageRoot.Children.Remove(PageHeading);", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("Breadcrumb.Visibility", code, StringComparison.Ordinal);
+        // The breadcrumb is hidden only while the page's inner way back stands in for it (ShowWayBack), never for OwnedByPage.
+        Assert.DoesNotContain("Breadcrumb.Visibility", code[code.IndexOf("public void Load(", StringComparison.Ordinal)..code.IndexOf("public void Dispose()", StringComparison.Ordinal)], StringComparison.Ordinal);
         Assert.True(typeof(IDisposable).IsAssignableFrom(typeof(ServerExtensionPage)));
         Assert.DoesNotContain("Unloaded", code, StringComparison.Ordinal); // a theme remount keeps the module's view
         Assert.True(typeof(IServerPageView).IsAssignableFrom(typeof(ServerExtensionPage)));

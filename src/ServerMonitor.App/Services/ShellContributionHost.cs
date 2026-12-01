@@ -36,6 +36,12 @@ public sealed record ServerPageEntry(
     /// then leaves its heading out and keeps only the way back.</summary>
     public bool ShellDrawsHeading => Heading != ServerPageHeading.OwnedByPage;
 
+    /// <summary>The label of the inner way back the shell shows instead of "‹ server" (<see cref="ServerPageBackTarget"/>),
+    /// or null for "‹ server": only for a page that draws its own heading, only while its target is set with a label that
+    /// is not blank.</summary>
+    public string? InnerBackLabel(ServerPageBackTarget? target) =>
+        !ShellDrawsHeading && target is { IsSet: true, Label: { } label } && !string.IsNullOrWhiteSpace(label) ? label : null;
+
     /// <summary>The page's heading for <paramref name="serverName"/>: the title, "Title · server" or "server · Title" as the
     /// page asks; the title when the name is blank. A page that owns its heading gets the title (the shell does not
     /// draw it).</summary>
