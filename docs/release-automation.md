@@ -406,7 +406,7 @@ proven by breaking it in memory.
 `release/min-package-version.txt` tracks the minimum acceptable package version, currently
 **1.1.7.0**. It exceeds the installed Developer version 1.1.2.2 and the local QA versions
 1.1.3.0 through 1.1.6.0, preserving the upgrade path. This is the provisional REL.0
-candidate, not a reservation for a commercial release; a future release may use 1.2.0.0.
+candidate; a future release may use 1.2.0.0.
 
 `Assert-PackageVersionFloor.ps1` requires exactly four canonical decimal components,
 MSIX component bounds and **Revision = 0** (a nonzero revision was rejected by Partner
