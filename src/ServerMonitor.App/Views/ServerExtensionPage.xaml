@@ -5,7 +5,8 @@
     xmlns:primitives="using:ServerMonitor.App.Controls.Primitives">
     <!-- M16: the shell's page around a contributed server page. Only existing pieces, laid out like the Server Detail page
          (Figma 112:1785): the page scroll and padding, the two-level breadcrumb (112:1786, "‹ server" back to that server's
-         detail) and the H1 page title. The module's view fills the rest; the shell adds no surface of its own. -->
+         detail) and the H1 page title, left out for a page that draws its own header (Logs, 116:4726). The module's view
+         fills the rest; the shell adds no surface of its own. -->
     <Grid>
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="WidthStates">
@@ -31,7 +32,7 @@
                     x:Name="Breadcrumb"
                     ParentInvoked="OnBreadcrumbParentInvoked" />
 
-                <primitives:SaHeadingHost AutomationProperties.HeadingLevel="Level1" IsTabStop="False">
+                <primitives:SaHeadingHost x:Name="PageHeading" AutomationProperties.HeadingLevel="Level1" IsTabStop="False">
                     <TextBlock
                         x:Name="PageTitle"
                         AutomationProperties.AccessibilityView="Raw" IsTextSelectionEnabled="False" IsTabStop="False"

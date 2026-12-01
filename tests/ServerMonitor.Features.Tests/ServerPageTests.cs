@@ -167,9 +167,33 @@ public sealed class ServerPageTests
         };
 
         Assert.False(plain.TitleNamesServer);
+        Assert.Equal(ServerPageHeading.Title, plain.Heading);
         Assert.Equal(ServerPageSidebarEntry.Servers, plain.SidebarEntry);
         Assert.True(history.TitleNamesServer);
+        Assert.Equal(ServerPageHeading.TitleThenServer, history.Heading);
         Assert.Equal(ServerPageSidebarEntry.History, history.SidebarEntry);
+    }
+
+    [Fact]
+    public void TitleNamesServer_IsTheTitleThenServerHeading_AndTheLastOneSetWins()
+    {
+        Assert.True(new ServerPage("a.page", 0, "Key", _ => new object()) { Heading = ServerPageHeading.TitleThenServer }.TitleNamesServer);
+        Assert.False(new ServerPage("a.page", 0, "Key", _ => new object()) { Heading = ServerPageHeading.ServerThenTitle }.TitleNamesServer);
+        Assert.False(new ServerPage("a.page", 0, "Key", _ => new object()) { Heading = ServerPageHeading.OwnedByPage }.TitleNamesServer);
+
+        // False only undoes "Title · server"; any other heading stays.
+        Assert.Equal(
+            ServerPageHeading.ServerThenTitle,
+            new ServerPage("a.page", 0, "Key", _ => new object()) { Heading = ServerPageHeading.ServerThenTitle, TitleNamesServer = false }.Heading);
+        Assert.Equal(
+            ServerPageHeading.Title,
+            new ServerPage("a.page", 0, "Key", _ => new object()) { Heading = ServerPageHeading.TitleThenServer, TitleNamesServer = false }.Heading);
+        Assert.Equal(
+            ServerPageHeading.TitleThenServer,
+            new ServerPage("a.page", 0, "Key", _ => new object()) { Heading = ServerPageHeading.OwnedByPage, TitleNamesServer = true }.Heading);
+        Assert.Equal(
+            ServerPageHeading.OwnedByPage,
+            new ServerPage("a.page", 0, "Key", _ => new object()) { TitleNamesServer = true, Heading = ServerPageHeading.OwnedByPage }.Heading);
     }
 
     [Theory]
