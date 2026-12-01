@@ -356,6 +356,37 @@ public sealed class ServerPageNavigationTests
         Assert.Contains("FindHeading(VisualTreeHelper.GetChild(root,i), visibleOnly)", focus);
     }
 
+    [Fact]
+    public void AHeadingAlreadyWrapped_WhoseTextThePageCollapses_IsSkipped_SoTheEmptyHostIsNeverFocused()
+    {
+        // Wrap moves the level 1 mark onto the host and leaves the page's TextBlock with its own Visibility. A page that then
+        // collapses that TextBlock to switch state keeps the host visible: the visibleOnly path must skip that host, and do it
+        // before the level 1 check returns it. Pinned by source; the focus at run time is the Windows QA's.
+        var focus = AppSourceTree.CodeWithoutComments("Views/ShellPageFocus.cs");
+        var find = Between(focus, "public static FrameworkElement? FindHeading(", "\n}");
+        const string skipHost = "if (visibleOnly && root is SaHeadingHost { Content: UIElement { Visibility: Visibility.Collapsed } }) return null;";
+        Assert.Contains(skipHost, find);
+        Assert.True(
+            find.IndexOf(skipHost, StringComparison.Ordinal) < find.IndexOf("AutomationHeadingLevel.Level1", StringComparison.Ordinal),
+            "the collapsed host must be skipped before the level 1 check can return it");
+        // The open path stays as it was: without visibleOnly, nothing is skipped.
+        Assert.Contains("var found = FindHeading(page, visibleOnly);", focus);
+    }
+
+    [Fact]
+    public void AFocusRequestStillQueued_WhenThePageIsReplaced_DoesNothing()
+    {
+        // Dispose lets the target go (_backTarget is null); a request queued before that must not move the focus.
+        var code = AppSourceTree.CodeWithoutComments("Views/ServerExtensionPage.xaml.cs");
+        var request = Between(code, "private void OnHeadingFocusRequested(", "private void OnUiThread(");
+        var guard = request.IndexOf("if (_backTarget is null)", StringComparison.Ordinal);
+        Assert.True(guard >= 0, "the queued focus callback must check the target first");
+        Assert.True(guard < request.IndexOf("ShellPageFocus.FocusHeading(", StringComparison.Ordinal));
+        Assert.True(request.IndexOf("DispatcherQueue.TryEnqueue(", StringComparison.Ordinal) < guard, "the check runs inside the queued callback");
+        var detach = Between(code, "private void DetachBackTarget(", "private void ShowWayBack()");
+        Assert.Contains("_backTarget = null;", detach);
+    }
+
     private static string Between(string code, string start, string end)
     {
         var from = code.IndexOf(start, StringComparison.Ordinal);

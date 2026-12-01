@@ -133,9 +133,18 @@ public sealed partial class ServerExtensionPage : Page, IServerPageView, IDispos
 
     private void OnBackTargetChanged(object? sender, EventArgs e) => OnUiThread(() => ShowWayBack());
 
-    /// <summary>The page changed state: the focus goes to its current level 1 heading, through the same path as on open.</summary>
+    /// <summary>The page changed state: the focus goes to its current level 1 heading, through the same path as on open.
+    /// A request still queued when navigation replaces the page (the target is gone) does nothing.</summary>
     private void OnHeadingFocusRequested(object? sender, EventArgs e) =>
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ShellPageFocus.FocusHeading(this, force: true, visibleOnly: true));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_backTarget is null)
+            {
+                return;
+            }
+
+            ShellPageFocus.FocusHeading(this, force: true, visibleOnly: true);
+        });
 
     private void OnUiThread(Action action)
     {

@@ -27,6 +27,9 @@ public static class ShellPageFocus
     public static FrameworkElement? FindHeading(DependencyObject root, bool visibleOnly = false)
     {
         if (visibleOnly && root is UIElement { Visibility: Visibility.Collapsed }) return null;
+        // Wrap moves the level 1 mark onto the host, but the page's own element keeps its Visibility: a page that collapses
+        // that element to switch state leaves the host visible and empty, so the host counts as collapsed with its content.
+        if (visibleOnly && root is SaHeadingHost { Content: UIElement { Visibility: Visibility.Collapsed } }) return null;
         if (root is FrameworkElement element && AutomationProperties.GetHeadingLevel(element) == AutomationHeadingLevel.Level1) return element;
         for (var i=0; i<VisualTreeHelper.GetChildrenCount(root); i++)
             if (FindHeading(VisualTreeHelper.GetChild(root,i), visibleOnly) is { } found) return found;
