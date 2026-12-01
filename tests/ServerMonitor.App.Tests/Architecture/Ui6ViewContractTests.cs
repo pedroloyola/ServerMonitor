@@ -149,6 +149,9 @@ public sealed class Ui6ViewContractTests
         Assert.Contains("host.Content = heading;", wrap);
         Assert.Contains("if (place is null) return null;", wrap);
         Assert.Contains("if (parent is RelativePanel) return null;", wrap);
+        // A content control's content may report its ContentPresenter (or nothing) as parent: the owner is found up the tree.
+        Assert.Contains("if (parent is null or ContentPresenter) parent = ContentOwner(heading) ?? parent;", wrap);
+        Assert.Contains("if (node is ContentControl control) return ReferenceEquals(control.Content, heading) ? control : null;", wrap);
         // The layout slot moves with it.
         foreach (var slot in new[] { "Grid.SetRow(wrapper, Grid.GetRow(heading));", "Grid.SetColumn(wrapper, Grid.GetColumn(heading));",
             "Grid.SetRowSpan(wrapper, Grid.GetRowSpan(heading));", "Grid.SetColumnSpan(wrapper, Grid.GetColumnSpan(heading));",

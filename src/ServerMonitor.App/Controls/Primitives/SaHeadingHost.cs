@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace ServerMonitor.App.Controls.Primitives;
 
@@ -39,6 +40,9 @@ public sealed class SaHeadingHost : ContentControl
     internal static SaHeadingHost? Wrap(FrameworkElement heading)
     {
         var parent = heading.Parent;
+        // A content control's content may report its template's ContentPresenter, or nothing, as its parent; the slot to take
+        // is the control's own Content.
+        if (parent is null or ContentPresenter) parent = ContentOwner(heading) ?? parent;
         if (parent is RelativePanel) return null; // its layout names the heading; a host in its place would break it
         Action<SaHeadingHost>? place = parent switch
         {
@@ -56,12 +60,6 @@ public sealed class SaHeadingHost : ContentControl
                 border.Child = host;
             },
             ContentControl control when ReferenceEquals(control.Content, heading) => host =>
-            {
-                control.Content = null;
-                host.Content = heading;
-                control.Content = host;
-            },
-            UserControl control when ReferenceEquals(control.Content, heading) => host =>
             {
                 control.Content = null;
                 host.Content = heading;
@@ -88,6 +86,17 @@ public sealed class SaHeadingHost : ContentControl
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.None);
         if (heading is TextBlock) AutomationProperties.SetAccessibilityView(heading, AccessibilityView.Raw);
         return wrapper;
+    }
+
+    /// <summary>The nearest content control up the visual tree, when the heading is its Content; null otherwise.</summary>
+    private static ContentControl? ContentOwner(FrameworkElement heading)
+    {
+        for (var node = VisualTreeHelper.GetParent(heading); node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is ContentControl control) return ReferenceEquals(control.Content, heading) ? control : null;
+        }
+
+        return null;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new HeadingPeer(this);
