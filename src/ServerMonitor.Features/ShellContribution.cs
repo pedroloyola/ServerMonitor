@@ -317,7 +317,8 @@ public enum ServerPageHeading
     /// <summary>
     /// No heading from the shell: the page's view draws its own, so the page shows a single header. The shell keeps the
     /// way back. The view should mark its heading as the page's level 1 heading
-    /// (<c>AutomationProperties.HeadingLevel="Level1"</c>), which is where the shell puts the focus when the page opens.
+    /// (<c>AutomationProperties.HeadingLevel="Level1"</c>), which is where the shell puts the focus when the page opens. A
+    /// plain TextBlock is enough: the shell puts it in its focusable heading host, in the same place, the first time.
     /// </summary>
     OwnedByPage,
 }

@@ -16,7 +16,11 @@ public static class ShellPageFocus
     {
         if (!force && GetKeepSidebar(page)) return;
         if (page.XamlRoot?.Content is FrameworkElement root && root.FindName("ModalOverlayHost") is Panel { IsHitTestVisible: true }) return;
-        if (FindHeading(page) is SaHeadingHost heading) heading.FocusHeading();
+        var found = FindHeading(page);
+        // A page that draws its own heading (ServerPageHeading.OwnedByPage) marks a plain element, usually a TextBlock, as
+        // its level 1 heading. Plain text takes no focus, so it goes into a host in place, once, like every shell heading.
+        if (found is not null and not SaHeadingHost) found = SaHeadingHost.Wrap(found) ?? found;
+        if (found is SaHeadingHost heading) heading.FocusHeading();
     }
     public static FrameworkElement? FindHeading(DependencyObject root)
     {

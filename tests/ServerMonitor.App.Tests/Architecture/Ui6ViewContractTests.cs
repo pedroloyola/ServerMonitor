@@ -128,6 +128,41 @@ public sealed class Ui6ViewContractTests
     }
 
     [Fact]
+    public void HeadingFocus_ReachesAPageOwnedPlainHeading()
+    {
+        // ServerPageHeading.OwnedByPage: the shell's host leaves the tree and the view marks its own plain TextBlock as level
+        // 1. The focus used to act only on a SaHeadingHost, so it landed nowhere. Pinned by source; the focus at run time
+        // (keyboard and Narrator on a page-owned heading) is the Windows QA's.
+        var shell = AppSourceTree.CodeWithoutComments("Views/ShellPageFocus.cs");
+        var focus = shell[shell.IndexOf("public static void FocusHeading(", StringComparison.Ordinal)..shell.IndexOf("public static FrameworkElement? FindHeading(", StringComparison.Ordinal)];
+        Assert.Contains("var found = FindHeading(page);", focus);
+        Assert.Contains("if (found is not null and not SaHeadingHost) found = SaHeadingHost.Wrap(found) ?? found;", focus);
+        Assert.True(focus.IndexOf("SaHeadingHost.Wrap(found)", StringComparison.Ordinal) < focus.IndexOf("is SaHeadingHost heading) heading.FocusHeading()", StringComparison.Ordinal));
+
+        var primitive = AppSourceTree.CodeWithoutComments("Controls/Primitives/SaHeadingHost.cs");
+        var wrap = primitive[primitive.IndexOf("internal static SaHeadingHost? Wrap(FrameworkElement heading)", StringComparison.Ordinal)..primitive.IndexOf("protected override AutomationPeer OnCreateAutomationPeer()", StringComparison.Ordinal)];
+        // In place: the host takes the heading's slot in a panel, a border or a content control, and the heading goes inside.
+        Assert.Contains("panel.Children.RemoveAt(index);", wrap);
+        Assert.Contains("panel.Children.Insert(index, host);", wrap);
+        Assert.Contains("border.Child = host;", wrap);
+        Assert.Contains("control.Content = host;", wrap);
+        Assert.Contains("host.Content = heading;", wrap);
+        Assert.Contains("if (place is null) return null;", wrap);
+        Assert.Contains("if (parent is RelativePanel) return null;", wrap);
+        // The layout slot moves with it.
+        foreach (var slot in new[] { "Grid.SetRow(wrapper, Grid.GetRow(heading));", "Grid.SetColumn(wrapper, Grid.GetColumn(heading));",
+            "Grid.SetRowSpan(wrapper, Grid.GetRowSpan(heading));", "Grid.SetColumnSpan(wrapper, Grid.GetColumnSpan(heading));",
+            "Margin = heading.Margin", "heading.Margin = new Thickness(0);" })
+            Assert.Contains(slot, wrap);
+        // One level 1 heading afterwards, the host, so a later visit focuses it directly and Narrator reads it once.
+        Assert.Contains("AutomationProperties.SetHeadingLevel(wrapper, AutomationHeadingLevel.Level1);", wrap);
+        Assert.Contains("AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.None);", wrap);
+        Assert.Contains("if (heading is TextBlock) AutomationProperties.SetAccessibilityView(heading, AccessibilityView.Raw);", wrap);
+        Assert.Contains("AutomationProperties.SetName(wrapper, AutomationProperties.GetName(heading));", wrap);
+        Assert.True(wrap.IndexOf("place(wrapper);", StringComparison.Ordinal) < wrap.IndexOf("AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.None);", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TemporaryNavigation_IsRemoved_AndReturnSlotIsMigrated()
     {
         // Build strings from parts so the zero-use search also covers this guard's production-facing literals.
