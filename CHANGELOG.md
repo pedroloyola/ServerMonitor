@@ -14,11 +14,14 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+## [1.1.18] — 2026-12-01
+
 ### Extensões (interno)
 
 - **Título das páginas de servidor.** Uma página de servidor escolhe como o título aparece: só o título (o
   predefinido), "Título · servidor", "servidor · Título", ou nenhum, quando a própria página desenha o seu cabeçalho e
-  o shell mantém só o caminho de volta. As páginas que já usam `TitleNamesServer` continuam iguais.
+  o shell mantém só o caminho de volta. As páginas que já usam `TitleNamesServer` continuam iguais, e os ecrãs
+  existentes não mudam (#115).
 
 ## [1.1.7] — 2026-10-17
 
