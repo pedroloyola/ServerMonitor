@@ -209,10 +209,45 @@ public sealed class ServerPageNavigationTests
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData(" ")]
-    public void ABlankServerName_LeavesTheHeadingAsTheTitle(string? name) =>
-        Assert.Equal("Title", new ServerPageEntry("a.page", "Title", null, null, TitleNamesServer: true).HeadingFor(name));
+    [InlineData(null, ServerPageHeading.TitleThenServer)]
+    [InlineData(" ", ServerPageHeading.TitleThenServer)]
+    [InlineData(null, ServerPageHeading.ServerThenTitle)]
+    [InlineData(" ", ServerPageHeading.ServerThenTitle)]
+    public void ABlankServerName_LeavesTheHeadingAsTheTitle(string? name, ServerPageHeading heading) =>
+        Assert.Equal("Title", new ServerPageEntry("a.page", "Title", null, null, heading).HeadingFor(name));
+
+    [Theory]
+    [InlineData(ServerPageHeading.Title, "Containers", true)]
+    [InlineData(ServerPageHeading.TitleThenServer, "Containers · prod-web-01", true)]
+    [InlineData(ServerPageHeading.ServerThenTitle, "prod-web-01 · Containers", true)]
+    [InlineData(ServerPageHeading.OwnedByPage, "Containers", false)]
+    public void TheHeading_IsDrawnAsThePageAsks(ServerPageHeading heading, string expected, bool shellDraws)
+    {
+        var entry = new ServerPageEntry("a.page", "Containers", null, null, heading);
+
+        Assert.Equal(expected, entry.HeadingFor("prod-web-01"));
+        Assert.Equal(shellDraws, entry.ShellDrawsHeading);
+    }
+
+    [Fact]
+    public void TheHost_CarriesEachPagesHeading_AndDrawsAnUndefinedOneAsTheTitle()
+    {
+        var host = Host(ShellContributions.Empty.WithServerPages(
+        [
+            Page("a.page", 0),
+            new ServerPage("b.page", 1, "TitleKey.b.page", serverId => new View(serverId)) { Heading = ServerPageHeading.ServerThenTitle },
+            new ServerPage("c.page", 2, "TitleKey.c.page", serverId => new View(serverId)) { Heading = ServerPageHeading.OwnedByPage },
+            new ServerPage("d.page", 3, "TitleKey.d.page", serverId => new View(serverId)) { TitleNamesServer = true },
+            new ServerPage("e.page", 4, "TitleKey.e.page", serverId => new View(serverId)) { Heading = (ServerPageHeading)42 },
+        ]));
+
+        Assert.Equal(
+            [ServerPageHeading.Title, ServerPageHeading.ServerThenTitle, ServerPageHeading.OwnedByPage, ServerPageHeading.TitleThenServer, ServerPageHeading.Title],
+            host.ServerPageEntries.Select(entry => entry.Heading));
+        Assert.Equal("web · Title of TitleKey.b.page", host.ServerPageEntries[1].HeadingFor("web"));
+        Assert.Equal("Title of TitleKey.e.page", host.ServerPageEntries[4].HeadingFor("web"));
+        Assert.True(host.ServerPageEntries[4].ShellDrawsHeading);
+    }
 
     [Fact]
     public async Task TheWayBack_IsThatServersDetailPage_WithItsOrigin_AndFocusReturnsToTheRow()
@@ -374,6 +409,12 @@ public sealed class ServerPageNavigationTests
         Assert.Contains("_navigation.ReturnToServerDetail(_serverId)", code, StringComparison.Ordinal);
         Assert.Contains("Breadcrumb.ParentText = serverName;", code, StringComparison.Ordinal);
         Assert.Contains("PageTitle.Text = page.HeadingFor(serverName);", code, StringComparison.Ordinal);
+        // A page that draws its own header (OwnedByPage) shows a single one: the shell's heading leaves the tree, so the
+        // focus on open finds the view's level 1 heading, and the way back stays.
+        Assert.Contains(xaml.Descendants(), e => e.Name.LocalName == "SaHeadingHost" && e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "PageHeading"));
+        Assert.Contains("if (!page.ShellDrawsHeading)", code, StringComparison.Ordinal);
+        Assert.Contains("PageRoot.Children.Remove(PageHeading);", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("Breadcrumb.Visibility", code, StringComparison.Ordinal);
         Assert.True(typeof(IDisposable).IsAssignableFrom(typeof(ServerExtensionPage)));
         Assert.DoesNotContain("Unloaded", code, StringComparison.Ordinal); // a theme remount keeps the module's view
         Assert.True(typeof(IServerPageView).IsAssignableFrom(typeof(ServerExtensionPage)));

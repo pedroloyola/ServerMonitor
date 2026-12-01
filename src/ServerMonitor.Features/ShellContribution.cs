@@ -274,16 +274,53 @@ public sealed class ServerPage
     public string? IconPathData { get; }
 
     /// <summary>
-    /// When true, the page's heading names the server after the title ("Title · server"); the way back and the row keep
-    /// the title alone. False (the default) keeps the heading as the title.
+    /// How the shell draws the page's heading: the title (the default), "Title · server", "server · Title", or none at
+    /// all because the page's view draws its own (<see cref="ServerPageHeading"/>). The way back and the row keep the
+    /// title alone whatever it is. An undefined value is drawn as the title.
     /// </summary>
-    public bool TitleNamesServer { get; init; }
+    public ServerPageHeading Heading { get; init; }
+
+    /// <summary>
+    /// When true, the page's heading names the server after the title ("Title · server"): the same as
+    /// <see cref="Heading"/> = <see cref="ServerPageHeading.TitleThenServer"/>, kept for pages written before
+    /// <see cref="Heading"/>. False leaves any other heading as it is and turns "Title · server" back into the title.
+    /// When both are set, the last one set wins.
+    /// </summary>
+    public bool TitleNamesServer
+    {
+        get => Heading == ServerPageHeading.TitleThenServer;
+        init => Heading = value
+            ? ServerPageHeading.TitleThenServer
+            : Heading == ServerPageHeading.TitleThenServer ? ServerPageHeading.Title : Heading;
+    }
 
     /// <summary>The sidebar entry shown as selected while the page is open: <see cref="ServerPageSidebarEntry.Servers"/>
     /// (the default) or another of the shell's own entries. Never a contributed entry.</summary>
     public ServerPageSidebarEntry SidebarEntry { get; init; }
 
     public override string ToString() => $"{Id} (order {Order})";
+}
+
+/// <summary>How the shell draws the heading of an open <see cref="ServerPage"/>. A blank server name always leaves the
+/// title alone.</summary>
+public enum ServerPageHeading
+{
+    /// <summary>The title alone.</summary>
+    Title = 0,
+
+    /// <summary>"Title · server".</summary>
+    TitleThenServer,
+
+    /// <summary>"server · Title", for a page about the server itself (e.g. "prod-web-01 · Containers e serviços").</summary>
+    ServerThenTitle,
+
+    /// <summary>
+    /// No heading from the shell: the page's view draws its own, so the page shows a single header. The shell keeps the
+    /// way back. The view should mark its heading as the page's level 1 heading
+    /// (<c>AutomationProperties.HeadingLevel="Level1"</c>), which is where the shell puts the focus when the page opens. A
+    /// plain TextBlock is enough: the shell puts it in its focusable heading host, in the same place, the first time.
+    /// </summary>
+    OwnedByPage,
 }
 
 /// <summary>The shell's own sidebar entry a <see cref="ServerPage"/> belongs to while it is open.</summary>

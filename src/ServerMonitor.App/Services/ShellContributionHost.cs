@@ -22,20 +22,37 @@ public sealed record RealizedShellContribution(string Id, string Title, object V
 /// <param name="Title">The title, resolved from the page's resource key (the row, the page and its way back).</param>
 /// <param name="Detail">The row's second line, or null for none.</param>
 /// <param name="IconPathData">The row's icon as path markup data, or null for the shell's generic icon.</param>
-/// <param name="TitleNamesServer">The page's heading names the server after the title (<see cref="ServerPage.TitleNamesServer"/>).</param>
+/// <param name="Heading">How the shell draws the page's heading (<see cref="ServerPage.Heading"/>); always a defined value.</param>
 /// <param name="SidebarEntry">The sidebar entry selected while the page is open (<see cref="ServerPage.SidebarEntry"/>).</param>
 public sealed record ServerPageEntry(
     string Id,
     string Title,
     string? Detail,
     string? IconPathData,
-    bool TitleNamesServer = false,
+    ServerPageHeading Heading = ServerPageHeading.Title,
     ServerPageSidebarEntry SidebarEntry = ServerPageSidebarEntry.Servers)
 {
-    /// <summary>The page's heading for <paramref name="serverName"/>: the title, or "Title · server" when the page asks
-    /// for it and the name is not blank.</summary>
-    public string HeadingFor(string? serverName) =>
-        TitleNamesServer && !string.IsNullOrWhiteSpace(serverName) ? $"{Title} · {serverName}" : Title;
+    /// <summary>False when the page's view draws its own heading (<see cref="ServerPageHeading.OwnedByPage"/>): the shell
+    /// then leaves its heading out and keeps only the way back.</summary>
+    public bool ShellDrawsHeading => Heading != ServerPageHeading.OwnedByPage;
+
+    /// <summary>The page's heading for <paramref name="serverName"/>: the title, "Title · server" or "server · Title" as the
+    /// page asks; the title when the name is blank. A page that owns its heading gets the title (the shell does not
+    /// draw it).</summary>
+    public string HeadingFor(string? serverName)
+    {
+        if (string.IsNullOrWhiteSpace(serverName))
+        {
+            return Title;
+        }
+
+        return Heading switch
+        {
+            ServerPageHeading.TitleThenServer => $"{Title} · {serverName}",
+            ServerPageHeading.ServerThenTitle => $"{serverName} · {Title}",
+            _ => Title,
+        };
+    }
 }
 
 /// <summary>
@@ -467,7 +484,7 @@ public sealed class ShellContributionHost
                 TitleOf(page.Id, page.TitleResourceKey, "server page"),
                 page.DetailResourceKey is { } detail ? Lookup(detail) : null,
                 IconOf(page.Id, page.IconPathData, "server page"),
-                page.TitleNamesServer,
+                Enum.IsDefined(page.Heading) ? page.Heading : ServerPageHeading.Title,
                 Enum.IsDefined(page.SidebarEntry) ? page.SidebarEntry : ServerPageSidebarEntry.Servers)),
         ];
     }

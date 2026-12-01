@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace ServerMonitor.App.Controls.Primitives;
 
@@ -26,6 +28,75 @@ public sealed class SaHeadingHost : ContentControl
         var focused = Focus(FocusState.Programmatic);
         if (!focused) IsTabStop = false;
         return focused;
+    }
+
+    /// <summary>
+    /// Puts a page's own level 1 heading (a plain element, usually a TextBlock) into a host, in its place, so the
+    /// programmatic heading focus can land on it. The host takes the heading level, the name and the layout slot (Grid and
+    /// Canvas cells, margin, alignment); text goes raw inside it like every other heading. Once wrapped, the host is the level
+    /// 1 heading, so a later visit focuses it directly. Null when the parent can't take the host in the heading's place: the
+    /// heading then stays as it is, without focus.
+    /// </summary>
+    internal static SaHeadingHost? Wrap(FrameworkElement heading)
+    {
+        var parent = heading.Parent;
+        // A content control's content may report its template's ContentPresenter, or nothing, as its parent; the slot to take
+        // is the control's own Content.
+        if (parent is null or ContentPresenter) parent = ContentOwner(heading) ?? parent;
+        if (parent is RelativePanel) return null; // its layout names the heading; a host in its place would break it
+        Action<SaHeadingHost>? place = parent switch
+        {
+            Panel panel when panel.Children.Contains(heading) => host =>
+            {
+                var index = panel.Children.IndexOf(heading);
+                panel.Children.RemoveAt(index);
+                host.Content = heading;
+                panel.Children.Insert(index, host);
+            },
+            Border border when ReferenceEquals(border.Child, heading) => host =>
+            {
+                border.Child = null;
+                host.Content = heading;
+                border.Child = host;
+            },
+            ContentControl control when ReferenceEquals(control.Content, heading) => host =>
+            {
+                control.Content = null;
+                host.Content = heading;
+                control.Content = host;
+            },
+            _ => null,
+        };
+        if (place is null) return null;
+
+        var wrapper = new SaHeadingHost { Margin = heading.Margin, VerticalAlignment = heading.VerticalAlignment };
+        if (heading.HorizontalAlignment != HorizontalAlignment.Stretch) wrapper.HorizontalAlignment = heading.HorizontalAlignment;
+        Grid.SetRow(wrapper, Grid.GetRow(heading));
+        Grid.SetColumn(wrapper, Grid.GetColumn(heading));
+        Grid.SetRowSpan(wrapper, Grid.GetRowSpan(heading));
+        Grid.SetColumnSpan(wrapper, Grid.GetColumnSpan(heading));
+        Canvas.SetLeft(wrapper, Canvas.GetLeft(heading));
+        Canvas.SetTop(wrapper, Canvas.GetTop(heading));
+        Canvas.SetZIndex(wrapper, Canvas.GetZIndex(heading));
+        AutomationProperties.SetHeadingLevel(wrapper, AutomationHeadingLevel.Level1);
+        AutomationProperties.SetName(wrapper, AutomationProperties.GetName(heading));
+
+        place(wrapper);
+        heading.Margin = new Thickness(0);
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.None);
+        if (heading is TextBlock) AutomationProperties.SetAccessibilityView(heading, AccessibilityView.Raw);
+        return wrapper;
+    }
+
+    /// <summary>The nearest content control up the visual tree, when the heading is its Content; null otherwise.</summary>
+    private static ContentControl? ContentOwner(FrameworkElement heading)
+    {
+        for (var node = VisualTreeHelper.GetParent(heading); node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is ContentControl control) return ReferenceEquals(control.Content, heading) ? control : null;
+        }
+
+        return null;
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new HeadingPeer(this);
