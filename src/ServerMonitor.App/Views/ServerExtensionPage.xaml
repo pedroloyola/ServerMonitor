@@ -5,7 +5,8 @@
     xmlns:primitives="using:ServerMonitor.App.Controls.Primitives">
     <!-- M16: the shell's page around a contributed server page. Only existing pieces, laid out like the Server Detail page
          (Figma 112:1785): the page scroll and padding, the two-level breadcrumb (112:1786, "‹ server" back to that server's
-         detail) and the H1 page title, left out for a page that draws its own header (Logs, 116:4726). The module's view
+         detail) and the H1 page title, left out for a page that draws its own header (Logs, 116:4726). Such a page may swap
+         the breadcrumb for its inner state's own way back ("‹ label") while it is in that state. The module's view
          fills the rest; the shell adds no surface of its own. -->
     <Grid>
         <VisualStateManager.VisualStateGroups>
@@ -31,6 +32,17 @@
                 <primitives:SaBreadcrumb
                     x:Name="Breadcrumb"
                     ParentInvoked="OnBreadcrumbParentInvoked" />
+
+                <!-- The way back of the page's inner state (ServerPageBackTarget), shown instead of the breadcrumb while the
+                     page sets one: one level, "‹ label", the History detail's back button. -->
+                <Button
+                    x:Name="InnerBack"
+                    Visibility="Collapsed"
+                    Height="22" HorizontalAlignment="Left" VerticalAlignment="Top"
+                    Click="OnInnerBackClick"
+                    Style="{StaticResource SaBreadcrumbParentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><primitives:SaIcon Data="{StaticResource SaIconArrowRight01Data}" Size="16" RenderTransformOrigin="0.5,0.5"><primitives:SaIcon.RenderTransform><RotateTransform Angle="180"/></primitives:SaIcon.RenderTransform></primitives:SaIcon><TextBlock x:Name="InnerBackText" TextTrimming="CharacterEllipsis" /></StackPanel>
+                </Button>
 
                 <primitives:SaHeadingHost x:Name="PageHeading" AutomationProperties.HeadingLevel="Level1" IsTabStop="False">
                     <TextBlock

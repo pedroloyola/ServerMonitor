@@ -135,7 +135,7 @@ public sealed class Ui6ViewContractTests
         // (keyboard and Narrator on a page-owned heading) is the Windows QA's.
         var shell = AppSourceTree.CodeWithoutComments("Views/ShellPageFocus.cs");
         var focus = shell[shell.IndexOf("public static void FocusHeading(", StringComparison.Ordinal)..shell.IndexOf("public static FrameworkElement? FindHeading(", StringComparison.Ordinal)];
-        Assert.Contains("var found = FindHeading(page);", focus);
+        Assert.Contains("var found = FindHeading(page, visibleOnly);", focus);
         Assert.Contains("if (found is not null and not SaHeadingHost) found = SaHeadingHost.Wrap(found) ?? found;", focus);
         Assert.True(focus.IndexOf("SaHeadingHost.Wrap(found)", StringComparison.Ordinal) < focus.IndexOf("is SaHeadingHost heading) heading.FocusHeading()", StringComparison.Ordinal));
 
