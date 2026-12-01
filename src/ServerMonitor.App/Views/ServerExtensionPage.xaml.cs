@@ -8,7 +8,8 @@ namespace ServerMonitor.App.Views;
 /// <summary>
 /// M16: the shell's page around a contributed server page (<see cref="ServerMonitor.Features.ServerPage"/>). Fresh per
 /// visit. The shell draws the way back ("‹ server", to that server's detail page, through navigation like every way back)
-/// and the title; the module's view, created for this visit, goes below. The module never navigates.
+/// and the title (unless the page draws its own, <see cref="ServerMonitor.Features.ServerPageHeading.OwnedByPage"/>); the
+/// module's view, created for this visit, goes below. The module never navigates.
 /// </summary>
 public sealed partial class ServerExtensionPage : Page, IServerPageView, IDisposable
 {
@@ -34,6 +35,13 @@ public sealed partial class ServerExtensionPage : Page, IServerPageView, IDispos
         Breadcrumb.ParentText = serverName;
         Breadcrumb.CurrentText = page.Title;
         PageTitle.Text = page.HeadingFor(serverName);
+        if (!page.ShellDrawsHeading)
+        {
+            // The module's view draws the page's only header. The shell's heading leaves the tree, not just the layout,
+            // so the focus on open goes to the view's level 1 heading instead of a collapsed one.
+            PageRoot.Children.Remove(PageHeading);
+        }
+
         ModuleContent.Children.Clear();
         try
         {
