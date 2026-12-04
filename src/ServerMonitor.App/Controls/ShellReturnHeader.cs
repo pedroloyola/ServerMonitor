@@ -44,6 +44,32 @@ internal static class ShellReturnHeader
     /// <summary>The page moves down by this while the header is shown, so the header never covers it.</summary>
     internal const double FrameOffset = 30;
 
+    /// <summary>
+    /// The top of what the page shows, in the page's own coordinates: the header's bottom edge. Above it the page is
+    /// clipped, so content scrolled up disappears at the header's edge instead of showing through it. A clip, not a fill:
+    /// the window's material stays behind the header, the same in every theme and in High Contrast.
+    /// </summary>
+    internal const double ClipTop = Top + Height - FrameOffset;
+
+    /// <summary>The page's visible area while the header is shown, for a page of <paramref name="width"/> x
+    /// <paramref name="height"/>: everything below <see cref="ClipTop"/>.</summary>
+    internal static Windows.Foundation.Rect ClipFor(double width, double height) =>
+        new(0, ClipTop, Math.Max(0, width), Math.Max(0, height - ClipTop));
+
+    /// <summary>
+    /// The label of the shown page's inner way back (<see cref="ServerMonitor.Features.ServerPageBackTarget"/>), shown in
+    /// place of "Definições", or null for "Definições": only while the target is set with a label that is not blank.
+    /// </summary>
+    internal static string? InnerLabel(ServerMonitor.Features.ServerPageBackTarget? target) =>
+        target is { IsSet: true, Label: { } label } && !string.IsNullOrWhiteSpace(label) ? label : null;
+
+    /// <summary>Shows <paramref name="text"/> on the header, named <paramref name="name"/> for the Narrator.</summary>
+    internal static void SetLabel(Button button, string text, string name)
+    {
+        if (button.Content is StackPanel panel && panel.Children.Count > 1 && panel.Children[1] is TextBlock label) label.Text = text;
+        AutomationProperties.SetName(button, name);
+    }
+
     internal static Button Create(string text, string name, Action activate)
     {
         var icon = new SaIcon
