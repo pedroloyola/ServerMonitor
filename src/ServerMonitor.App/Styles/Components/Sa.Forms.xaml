@@ -266,7 +266,7 @@
         </Grid>
     </ControlTemplate>
 
-    <!-- TextField 112:3337 / 112:3498: h40, radius 12, pad-x 14, input fill .65/.34, 1px subtle border, 13 Regular.
+    <!-- TextField 112:3337 / 112:3498: h40, radius 12, pad-x 14, input fill .65 / light #E8E8E8, 1px subtle border, 13 Regular.
          Placeholder uses SaTextSecondaryBrush (a11y deviation from Figma #808080/#7A7A7A, Boss B-2). -->
     <Style x:Key="SaTextFieldStyle" TargetType="TextBox">
         <Setter Property="Template" Value="{StaticResource SaTextFieldTemplate}" />
@@ -469,8 +469,7 @@
     </Style>
 
     <!-- ===== CheckBox 155:240 / 159:394: box 15x15 radius 4; unchecked 1px neutral border, no fill; checked fill =
-         text colour + tick 11 in the input fill colour (exactly the Figma rgba(36,36,36,.65) / rgba(255,255,255,.34)
-         glyph); label 13 Regular muted, gap 8. Indeterminate is DERIVED (a bar). WinUI's CombinedStates names. ===== -->
+         text colour + tick 11 in the input fill colour (dark rgba(36,36,36,.65), light #E8E8E8); label 13 Regular muted, gap 8. Indeterminate is DERIVED (a bar). WinUI's CombinedStates names. ===== -->
     <Style x:Key="SaCheckBoxStyle" TargetType="CheckBox">
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
         <Setter Property="FontFamily" Value="{StaticResource SaFontText}" />

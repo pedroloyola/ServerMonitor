@@ -265,7 +265,7 @@
         <Setter Property="Foreground" Value="{ThemeResource SaPrimaryTextBrush}" />
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeButton}" />
     </Style>
-    <!-- Secondary pill 112:3323 / 112:3484 (also disabled 112:3399): h42, radius h/2, fill rgba(82,82,82,.23) / rgba(255,255,255,.5) = SaSecondaryFillBrush (R1 MF-4: ButtonFace + ButtonText border in HC), no border, inner highlight, 13 Medium. -->
+    <!-- Secondary pill 112:3323 / 112:3484 (also disabled 112:3399): h42, radius h/2, fill rgba(82,82,82,.23) / light #E8E8E8 (116:7874) = SaSecondaryFillBrush (R1 MF-4: ButtonFace + ButtonText border in HC), no border, inner highlight, 13 Medium. -->
     <Style x:Key="SaSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource SaButtonBaseStyle}">
         <Setter Property="Height" Value="42" />
         <Setter Property="Padding" Value="18,0" />
