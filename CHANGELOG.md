@@ -14,6 +14,15 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+## [1.1.21] — 2026-12-04
+
+### Produto
+
+- **Campos e botões secundários visíveis no tema claro.** As caixas de texto, as listas de escolha, os botões
+  secundários e os botões de intervalo do histórico passam a ter um fundo cinzento opaco (#E8E8E8), como no Figma,
+  em vez de um branco translúcido que quase desaparecia sobre os cartões claros. O tema escuro e o Alto Contraste
+  não mudam (#124).
+
 ## [1.1.20] — 2026-12-04
 
 ### Extensões (interno)
