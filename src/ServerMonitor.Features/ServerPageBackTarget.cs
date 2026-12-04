@@ -6,6 +6,12 @@ namespace ServerMonitor.Features;
 /// detail inside the page, say) can take over the shell's way back while it is shown. The shell reads
 /// <see cref="BackTarget"/> once, when it places the view; a page whose heading the shell draws keeps the shell's way back
 /// whatever the view implements. A view that does not implement it changes nothing.
+/// <para>
+/// The view of an unlisted page (<see cref="ShellContributions.UnlistedPages"/>) may implement it too: while its target
+/// is set, the window's "‹ Definições" above the page shows "‹ <see cref="ServerPageBackTarget.Label"/>" and runs the
+/// page's own action instead of returning to Settings. The window reads <see cref="BackTarget"/> each time the page is
+/// shown, and the view is shown again on later visits, so the page clears its target whenever it shows its outer state.
+/// </para>
 /// </summary>
 public interface IServerPageBackTargetOwner
 {

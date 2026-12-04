@@ -14,6 +14,16 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+### Extensões (interno)
+
+- **O conteúdo deixa de se ver por trás do "‹ Definições".** Numa página aberta a partir das Definições, o conteúdo
+  que sobe ao fazer scroll desaparece na margem de baixo do "‹ Definições", em vez de aparecer por trás dele. É um
+  recorte, não um fundo: o material da janela continua por trás, igual nos temas escuro e claro e em Alto Contraste.
+- **Caminho de volta dentro de uma página aberta a partir das Definições.** Estas páginas podem agora usar o mesmo
+  caminho de volta interno das páginas de servidor (#118): num estado interno, trocam o "‹ Definições" por um seu
+  ("‹ Lista"), que volta ao estado anterior da página em vez de ir para as Definições. Ao limpá-lo, o "‹ Definições"
+  volta. As páginas que não usam isto não mudam.
+
 ## [1.1.19] — 2026-12-01
 
 ### Extensões (interno)

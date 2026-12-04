@@ -374,6 +374,12 @@ public sealed partial class MainWindow : Window
     }
 
     private Microsoft.UI.Xaml.Controls.Button? _returnHeader;
+    private string _returnText = string.Empty;
+    private string _returnName = string.Empty;
+
+    /// <summary>The shown unlisted page's inner way back (<see cref="ServerMonitor.Features.IServerPageBackTargetOwner"/>),
+    /// or null: read when the page is shown, released when it leaves.</summary>
+    private ServerMonitor.Features.ServerPageBackTarget? _returnBackTarget;
 
     /// <summary>
     /// M15.4a: the host-drawn way back above an unlisted page (<see cref="Controls.ShellReturnHeader"/>), created only
@@ -382,10 +388,9 @@ public sealed partial class MainWindow : Window
     private void AddReturnHeader(ILocalizationService localization)
     {
         if (!Shell.HasUnlistedPages) return;
-        _returnHeader = Controls.ShellReturnHeader.Create(
-            localization.GetString(Controls.ShellReturnHeader.TextResourceKey),
-            localization.GetString(Controls.ShellReturnHeader.NameResourceKey),
-            Shell.ReturnToSettings);
+        _returnText = localization.GetString(Controls.ShellReturnHeader.TextResourceKey);
+        _returnName = localization.GetString(Controls.ShellReturnHeader.NameResourceKey);
+        _returnHeader = Controls.ShellReturnHeader.Create(_returnText, _returnName, OnReturnHeaderInvoked);
         Microsoft.UI.Xaml.Controls.Grid.SetColumn(_returnHeader, 1);
         ShellSurface.Children.Add(_returnHeader);
         Shell.PropertyChanged += OnShellReturnChanged;
@@ -401,6 +406,7 @@ public sealed partial class MainWindow : Window
     private void OnContentFrameSizeChanged(object sender, SizeChangedEventArgs args)
     {
         if (_returnHeader is not null) _returnHeader.Margin = Controls.ShellReturnHeader.MarginFor(args.NewSize.Width);
+        if (ContentFrame.Clip is { } clip) clip.Rect = Controls.ShellReturnHeader.ClipFor(args.NewSize.Width, args.NewSize.Height);
     }
 
     private void UpdateReturnHeader()
@@ -410,7 +416,89 @@ public sealed partial class MainWindow : Window
         var shown = Shell.IsUnlistedPageShown;
         _returnHeader.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         ContentFrame.Margin = shown ? new Thickness(0, Controls.ShellReturnHeader.FrameOffset, 0, 0) : default;
+        // Content scrolled up stops at the header's bottom edge instead of showing through it.
+        ContentFrame.Clip = shown
+            ? new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = Controls.ShellReturnHeader.ClipFor(ContentFrame.ActualWidth, ContentFrame.ActualHeight) }
+            : null;
+        AttachReturnBackTarget(shown ? ContentFrame.Content : null);
+        ShowReturnLabel();
     }
+
+    /// <summary>
+    /// An unlisted page's view may give the header its inner way back, as a server page's view does (#118): while its
+    /// target is set, the header shows "‹ label" and runs the page's own action instead of returning to Settings.
+    /// </summary>
+    private void AttachReturnBackTarget(object? content)
+    {
+        ServerMonitor.Features.ServerPageBackTarget? target = null;
+        if (content is ServerMonitor.Features.IServerPageBackTargetOwner owner)
+        {
+            try
+            {
+                target = owner.BackTarget;
+            }
+            catch (Exception exception)
+            {
+                // Never fatal: the header keeps its way back to Settings.
+                _logger.LogError("An unlisted page's back target could not be read. Exception type: {ExceptionType}.", exception.GetType().Name);
+            }
+        }
+
+        if (ReferenceEquals(target, _returnBackTarget)) return;
+        DetachReturnBackTarget();
+        _returnBackTarget = target;
+        if (target is null) return;
+        target.Changed += OnReturnBackTargetChanged;
+        target.HeadingFocusRequested += OnReturnHeadingFocusRequested;
+    }
+
+    private void DetachReturnBackTarget()
+    {
+        if (_returnBackTarget is null) return;
+        _returnBackTarget.Changed -= OnReturnBackTargetChanged;
+        _returnBackTarget.HeadingFocusRequested -= OnReturnHeadingFocusRequested;
+        _returnBackTarget = null;
+    }
+
+    /// <summary>One way back at a time: "‹ Definições", or the page's inner one ("‹ label").</summary>
+    private void ShowReturnLabel()
+    {
+        if (_returnHeader is null) return;
+        var label = Controls.ShellReturnHeader.InnerLabel(_returnBackTarget);
+        Controls.ShellReturnHeader.SetLabel(_returnHeader, label ?? _returnText, label ?? _returnName);
+    }
+
+    private void OnReturnHeaderInvoked()
+    {
+        if (_returnBackTarget is not { IsSet: true } target)
+        {
+            Shell.ReturnToSettings();
+            return;
+        }
+
+        if (!target.TryInvoke(out var failure) && failure is not null)
+        {
+            // Never fatal: the target clears itself, so "‹ Definições" comes back.
+            _logger.LogError("An unlisted page's way back failed. Exception type: {ExceptionType}.", failure.GetType().Name);
+        }
+
+        ShowReturnLabel();
+    }
+
+    private void OnReturnBackTargetChanged(object? sender, EventArgs args)
+    {
+        if (DispatcherQueue.HasThreadAccess) ShowReturnLabel();
+        else DispatcherQueue.TryEnqueue(ShowReturnLabel);
+    }
+
+    /// <summary>The page changed state: the focus goes to its current level 1 heading. A request still queued when the
+    /// page has left (the target is gone) does nothing.</summary>
+    private void OnReturnHeadingFocusRequested(object? sender, EventArgs args) =>
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (_returnBackTarget is null || ContentFrame.Content is not Microsoft.UI.Xaml.Controls.Page page) return;
+            ShellPageFocus.FocusHeading(page, force: true, visibleOnly: true);
+        });
 
     /// <summary>
     /// Prism R-3: decides, from MEASURED widths, whether "Expandir" shows its text, and whether the mark / wordmark fit
@@ -691,6 +779,7 @@ public sealed partial class MainWindow : Window
         {
             Shell.PropertyChanged -= OnShellReturnChanged;
             ContentFrame.SizeChanged -= OnContentFrameSizeChanged;
+            DetachReturnBackTarget();
         }
         Closed -= OnWindowClosed;
     }

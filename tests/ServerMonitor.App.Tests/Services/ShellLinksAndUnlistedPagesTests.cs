@@ -257,7 +257,8 @@ public sealed class ShellLinksAndUnlistedPagesTests
         Assert.Contains("AutomationProperties.SetName(button, name);", header, StringComparison.Ordinal);
         Assert.Contains("button.Click += (_, _) => activate();", header, StringComparison.Ordinal);
         Assert.Contains("SaBreadcrumbParentButtonStyle", header, StringComparison.Ordinal);
-        Assert.Contains("Shell.ReturnToSettings);", window, StringComparison.Ordinal);
+        Assert.Contains("_returnHeader = Controls.ShellReturnHeader.Create(_returnText, _returnName, OnReturnHeaderInvoked);", window, StringComparison.Ordinal);
+        Assert.Contains("Shell.ReturnToSettings();", window, StringComparison.Ordinal);
         Assert.Contains("_returnHeader.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;", window, StringComparison.Ordinal);
         Assert.Contains("public void ReturnToSettings() => _navigation.GoToSettings();",
             AppSourceTree.CodeWithoutComments("ViewModels/ShellViewModel.cs"), StringComparison.Ordinal);
@@ -748,6 +749,80 @@ public sealed class ShellLinksAndUnlistedPagesTests
         Assert.Contains("ContentFrame.SizeChanged -= OnContentFrameSizeChanged;", window, StringComparison.Ordinal);
         Assert.Contains("_returnHeader.Margin = Controls.ShellReturnHeader.MarginFor(args.NewSize.Width);", window, StringComparison.Ordinal);
         Assert.Contains("_returnHeader.Margin = Controls.ShellReturnHeader.MarginFor(ContentFrame.ActualWidth);", window, StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- the page scrolls under the way back, hidden
+
+    [Fact]
+    public void ThePage_IsClippedAtTheWayBacksBottomEdge_WhileItIsShown()
+    {
+        // The clip starts where the header ends, in the page's own coordinates (the page sits FrameOffset lower).
+        Assert.Equal(ShellReturnHeader.Top + ShellReturnHeader.Height, ShellReturnHeader.FrameOffset + ShellReturnHeader.ClipTop);
+        Assert.Equal(28, ShellReturnHeader.ClipTop);
+        Assert.Equal(new Windows.Foundation.Rect(0, 28, 800, 572), ShellReturnHeader.ClipFor(800, 600));
+        Assert.Equal(new Windows.Foundation.Rect(0, 28, 0, 0), ShellReturnHeader.ClipFor(0, 10));
+
+        // The page's own top padding is taller than the clip, so nothing is cut before the page scrolls.
+        var spacing = File.ReadAllText(AppSourceTree.Full("Styles/Tokens/Spacing.xaml"));
+        Assert.Contains($"<Thickness x:Key=\"SaPagePaddingCompact\">{ShellReturnHeader.CompactSide},40,", spacing, StringComparison.Ordinal);
+        Assert.True(ShellReturnHeader.ClipTop < 40);
+
+        var window = AppSourceTree.CodeWithoutComments("MainWindow.xaml.cs");
+        // Shown: clipped at the header's height, and the clip follows the page's size. Hidden: no clip.
+        Assert.Contains("? new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = Controls.ShellReturnHeader.ClipFor(ContentFrame.ActualWidth, ContentFrame.ActualHeight) }", window, StringComparison.Ordinal);
+        Assert.Contains("if (ContentFrame.Clip is { } clip) clip.Rect = Controls.ShellReturnHeader.ClipFor(args.NewSize.Width, args.NewSize.Height);", window, StringComparison.Ordinal);
+
+        // A clip, never a fill: no brush behind the header, so the window's material shows in dark, light and High Contrast.
+        var header = AppSourceTree.CodeWithoutComments("Controls/ShellReturnHeader.cs");
+        Assert.DoesNotContain("Background", header, StringComparison.Ordinal);
+        Assert.DoesNotContain("Brush", header, StringComparison.Ordinal);
+    }
+
+    // ---------------------------------------------------------------- an unlisted page can take over the way back
+
+    [Fact]
+    public void TheWayBack_ShowsTheUnlistedPagesInnerLabel_OnlyWhileItsTargetIsSet()
+    {
+        var target = new ServerPageBackTarget();
+        Assert.Null(ShellReturnHeader.InnerLabel(null));
+        Assert.Null(ShellReturnHeader.InnerLabel(target));
+
+        target.Set("Inner", () => { });
+        Assert.Equal("Inner", ShellReturnHeader.InnerLabel(target));
+
+        target.Set("  ", () => { }); // blank: cleared
+        Assert.Null(ShellReturnHeader.InnerLabel(target));
+
+        target.Set("Inner", () => throw new InvalidOperationException());
+        Assert.False(target.TryInvoke(out var failure));
+        Assert.NotNull(failure);
+        Assert.Null(ShellReturnHeader.InnerLabel(target)); // a failing action clears it: "‹ Definições" comes back
+    }
+
+    [Fact]
+    public void TheWindow_ReadsTheShownUnlistedPagesBackTarget_AndReleasesItWhenThePageLeaves()
+    {
+        var window = AppSourceTree.CodeWithoutComments("MainWindow.xaml.cs");
+
+        // Read from the shown page only, on every navigation; released when the page leaves and when the window closes.
+        Assert.Contains("AttachReturnBackTarget(shown ? ContentFrame.Content : null);", window, StringComparison.Ordinal);
+        Assert.Contains("if (content is ServerMonitor.Features.IServerPageBackTargetOwner owner)", window, StringComparison.Ordinal);
+        Assert.Contains("target.Changed += OnReturnBackTargetChanged;", window, StringComparison.Ordinal);
+        Assert.Contains("_returnBackTarget.Changed -= OnReturnBackTargetChanged;", window, StringComparison.Ordinal);
+        Assert.Contains("target.HeadingFocusRequested += OnReturnHeadingFocusRequested;", window, StringComparison.Ordinal);
+        Assert.Contains("_returnBackTarget.HeadingFocusRequested -= OnReturnHeadingFocusRequested;", window, StringComparison.Ordinal);
+        Assert.Matches(@"ContentFrame\.SizeChanged -= OnContentFrameSizeChanged;\s+DetachReturnBackTarget\(\);", window);
+
+        // One way back at a time: the page's inner label, else "Definições", both named for the Narrator.
+        Assert.Contains("Controls.ShellReturnHeader.SetLabel(_returnHeader, label ?? _returnText, label ?? _returnName);", window, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(button, name);", AppSourceTree.CodeWithoutComments("Controls/ShellReturnHeader.cs"), StringComparison.Ordinal);
+
+        // Invoked: the page's own action while its target is set (the page never navigates), else Settings.
+        AssertBefore(window, "if (_returnBackTarget is not { IsSet: true } target)", "Shell.ReturnToSettings();");
+        AssertBefore(window, "Shell.ReturnToSettings();", "if (!target.TryInvoke(out var failure) && failure is not null)");
+
+        // The page changed state: its visible level 1 heading takes the focus, as on a server page.
+        Assert.Contains("ShellPageFocus.FocusHeading(page, force: true, visibleOnly: true);", window, StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------- helpers
