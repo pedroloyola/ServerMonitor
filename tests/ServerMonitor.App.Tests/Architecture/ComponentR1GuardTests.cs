@@ -58,7 +58,7 @@ public sealed class ComponentR1GuardTests
         Assert.Equal("{ThemeResource SystemColorButtonFaceColor}", brushes["HighContrast"]["SaSecondaryFillBrush"]);
         Assert.Equal("{ThemeResource SystemColorButtonTextColor}", brushes["HighContrast"]["SaSecondaryBorderBrush"]);
         Assert.Equal("{StaticResource SaColorSelectedDark}", brushes["Dark"]["SaSecondaryFillBrush"]);
-        Assert.Equal("{StaticResource SaColorSelectedLight}", brushes["Light"]["SaSecondaryFillBrush"]);
+        Assert.Equal("{StaticResource SaColorInteriorLight}", brushes["Light"]["SaSecondaryFillBrush"]);
 
         var thickness = AppSourceTree.LoadXaml("Styles/Components/Sa.Surfaces.xaml").Descendants()
             .Where(e => e.Name.LocalName == "ResourceDictionary" && Key(e) is "Dark" or "Light" or "HighContrast")

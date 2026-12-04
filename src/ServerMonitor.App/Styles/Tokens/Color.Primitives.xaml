@@ -91,9 +91,9 @@
     <!-- primary text: D Manual text (Figma RAW #F0F0F0, D8), L inverted #FAFAFA 112:1216 -->
     <Color x:Key="SaColorPrimaryTextDark">#F5F5F5</Color>
     <Color x:Key="SaColorPrimaryTextLight">#FAFAFA</Color>
-    <!-- input fill rgba(36,36,36,.65) / rgba(255,255,255,.34), 112:3337 / 112:3498 -->
+    <!-- input fill rgba(36,36,36,.65), 112:3337 / light #E8E8E8 = interior (var 61:192), the light fields 116:7859 / 116:7863 / 116:7867 -->
     <Color x:Key="SaColorInputFillDark">#A6242424</Color>
-    <Color x:Key="SaColorInputFillLight">#57FFFFFF</Color>
+    <Color x:Key="SaColorInputFillLight">#E8E8E8</Color>
     <!-- page search fill rgba(102,102,102,.18) / rgba(255,255,255,.4), 112:1429 / 112:1611 -->
     <Color x:Key="SaColorSearchFillDark">#2E666666</Color>
     <Color x:Key="SaColorSearchFillLight">#66FFFFFF</Color>

@@ -142,7 +142,7 @@
             <SolidColorBrush x:Key="SaIconTileBrush" Color="{StaticResource SaColorIconTileLight}" />
             <SolidColorBrush x:Key="SaDialogButtonFillBrush" Color="{StaticResource SaColorDialogButtonFillLight}" />
             <SolidColorBrush x:Key="SaDialogButtonBorderBrush" Color="{StaticResource SaColorDialogButtonBorderLight}" />
-            <SolidColorBrush x:Key="SaSecondaryFillBrush" Color="{StaticResource SaColorSelectedLight}" />
+            <SolidColorBrush x:Key="SaSecondaryFillBrush" Color="{StaticResource SaColorInteriorLight}" />
             <SolidColorBrush x:Key="SaSecondaryBorderBrush" Color="Transparent" />
             <SolidColorBrush x:Key="SaToggleOnTrackBrush" Color="{StaticResource SaColorToggleOnTrackLight}" />
             <SolidColorBrush x:Key="SaToggleOnThumbBrush" Color="{StaticResource SaColorToggleOnThumbLight}" />
