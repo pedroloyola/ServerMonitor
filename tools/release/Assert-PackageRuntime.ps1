@@ -45,7 +45,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $PackagePath,
-    [string[]] $ExpectedExecutables = @('ServerMonitor.App.exe', 'ServerAlyzer.WidgetProvider.exe'),
+    [string[]] $ExpectedExecutables = @('ServerMonitor.App.exe', 'ServerAlyzer.WidgetProvider.exe', 'ServerAlyzer.Connector.exe'),
     [string[]] $RequiredRuntimeFiles = @(
         'hostfxr.dll',
         'hostpolicy.dll',

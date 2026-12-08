@@ -14,6 +14,14 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+### Extensões (interno)
+
+- **Comando `serveralyzer-mcp` no pacote.** O pacote passa a declarar o comando `serveralyzer-mcp`, que um cliente
+  de IA instalado no dispositivo pode chamar. O executável deste repositório por trás do comando só escreve
+  "ServerAlyzer is not running or the AI connection is off" e termina com um código de erro: não lê nada, não abre
+  nada e não envia nada. O nome do comando e o do executável ficam fixos depois de publicados, porque a
+  configuração dos clientes aponta para eles.
+
 ## [1.1.21] — 2026-12-04
 
 ### Produto

@@ -109,7 +109,7 @@ function New-SyntheticPackage {
     param(
         [Parameter(Mandatory)] [string] $Path,
         [string] $ManifestXml = (New-Manifest),
-        [hashtable] $Executables = @{ 'ServerMonitor.App.exe' = 2; 'ServerAlyzer.WidgetProvider.exe' = 2 },
+        [hashtable] $Executables = @{ 'ServerMonitor.App.exe' = 2; 'ServerAlyzer.WidgetProvider.exe' = 2; 'ServerAlyzer.Connector.exe' = 2 },
         [string[]] $ExtraFiles = @()
     )
 
@@ -202,6 +202,7 @@ try {
         param($p) New-SyntheticPackage -Path $p -Executables @{
             'ServerMonitor.App.exe' = $SUBSYSTEM_GUI
             'ServerAlyzer.WidgetProvider.exe' = $SUBSYSTEM_CONSOLE
+            'ServerAlyzer.Connector.exe' = $SUBSYSTEM_GUI
         }
     }
 
@@ -209,6 +210,15 @@ try {
         param($p) New-SyntheticPackage -Path $p -Executables @{
             'ServerMonitor.App.exe' = $SUBSYSTEM_CONSOLE
             'ServerAlyzer.WidgetProvider.exe' = $SUBSYSTEM_GUI
+            'ServerAlyzer.Connector.exe' = $SUBSYSTEM_GUI
+        }
+    }
+
+    Invoke-Case -Name 'console subsystem on the connector' -Expected 'fail' -ExpectedMessagePattern 'PE subsystem is 3' -Build {
+        param($p) New-SyntheticPackage -Path $p -Executables @{
+            'ServerMonitor.App.exe' = $SUBSYSTEM_GUI
+            'ServerAlyzer.WidgetProvider.exe' = $SUBSYSTEM_GUI
+            'ServerAlyzer.Connector.exe' = $SUBSYSTEM_CONSOLE
         }
     }
 
@@ -244,6 +254,7 @@ try {
         param($p) New-SyntheticPackage -Path $p -Executables @{
             'ServerMonitor.App.exe' = $SUBSYSTEM_GUI
             'ServerAlyzer.WidgetProvider.exe' = $SUBSYSTEM_GUI
+            'ServerAlyzer.Connector.exe' = $SUBSYSTEM_GUI
             'ServerAlyzer.Debug.exe' = $SUBSYSTEM_GUI
         }
     }
