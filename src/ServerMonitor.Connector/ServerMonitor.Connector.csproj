@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The executable behind the serveralyzer-mcp command-line alias of the package manifest, the command an AI client
+    installed on this device runs. This build answers every call the same way: one fixed line on standard error and a
+    non-zero exit code. It reads no input, no environment and no file, and opens nothing.
+
+    It must stay a leaf: no project or package reference, one source file, BCL only. ConnectorBoundaryTests enforces
+    that, and the packaged App build stages it next to the app the same way it stages the widget provider.
+
+    WinExe, as the widget provider: a console-subsystem exe started by a program that has no console makes Windows show
+    a console window. A client that starts it with redirected standard streams still reads the line.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>ServerAlyzer.Connector</AssemblyName>
+    <RootNamespace>ServerMonitor.Connector</RootNamespace>
+  </PropertyGroup>
+
+  <!-- REL.0C, as the widget provider: the packaged App publish is self-contained, and the package carries no
+       createdump.exe, so it is dropped before deps.json is written and deps.json names no missing file. -->
+  <Target Name="ExcludeCreateDumpFromPackage" AfterTargets="ResolveRuntimePackAssets"
+          Condition="'$(SelfContained)' == 'true'">
+    <ItemGroup>
+      <RuntimePackAsset Remove="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'createdump.exe'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ServerMonitor.Connector.Tests" />
+  </ItemGroup>
+
+</Project>

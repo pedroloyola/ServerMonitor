@@ -103,6 +103,20 @@
           </uap:Protocol>
         </uap:Extension>
 
+        <!-- Command-line alias for AI clients installed on this device. A client's configuration runs
+             serveralyzer-mcp, which starts ServerAlyzer.Connector.exe from this package; the alias survives
+             updates, so the configuration does too. This package's connector prints one fixed line and
+             exits with a non-zero code: it reads nothing, opens nothing and sends nothing. The alias, the
+             executable name and this extension are FROZEN once released: clients are configured against
+             them. Guarded by ConnectorBoundaryTests. -->
+        <uap3:Extension Category="windows.appExecutionAlias"
+                        Executable="ServerAlyzer.Connector.exe"
+                        EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="serveralyzer-mcp.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+
         <!-- M13 / ADR-018 - out-of-process Windows Widget provider. A SECOND, dedicated COM ExeServer:
              ServerAlyzer.WidgetProvider.exe, distinct from the notification activator above in both
              executable and CLSID. The provider reads only the sanitized widget snapshot; it never

@@ -438,6 +438,50 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    The executable behind the serveralyzer-mcp command-line alias (both Package*.appxmanifest files), staged into
+    EVERY packaged build exactly as the widget provider is above: published self-contained for the same RID on the
+    same dotnet host, and only its four unique files added at the package root, so it runs on the app's own .NET
+    runtime and adds no second runtime payload. Assert-PackageRuntime.ps1 and Assert-PackageIdentity.ps1 audit it in
+    the extracted package.
+
+    ConnectorProject names the project that provides ServerAlyzer.Connector.exe. It defaults to the public stub
+    (src/ServerMonitor.Connector); a composition built from this repository may set it to another project, which is
+    published under the same assembly name so the manifest entry never changes. Whatever it names must pass the same
+    staging checks: the four files, and a GUI-subsystem PE.
+  -->
+  <Target Name="StageConnectorForPackage" BeforeTargets="AssignTargetPaths"
+          Condition="'$(Packaged)' == 'true'">
+    <PropertyGroup>
+      <ConnectorProject Condition="'$(ConnectorProject)' == ''">$(MSBuildThisFileDirectory)..\ServerMonitor.Connector\ServerMonitor.Connector.csproj</ConnectorProject>
+      <ConnectorPackageStage>$(MSBuildThisFileDirectory)..\..\artifacts\connector-stage\$(Configuration)-$(RuntimeIdentifier)\</ConnectorPackageStage>
+      <ConnectorDotnet>$(DOTNET_HOST_PATH)</ConnectorDotnet>
+      <ConnectorDotnet Condition="'$(ConnectorDotnet)' == ''">dotnet</ConnectorDotnet>
+    </PropertyGroup>
+    <RemoveDir Directories="$(ConnectorPackageStage)" />
+    <Exec Command="&quot;$(ConnectorDotnet)&quot; publish &quot;$(ConnectorProject)&quot; -c $(Configuration) -p:AssemblyName=ServerAlyzer.Connector -p:SelfContained=true -p:RuntimeIdentifier=$(RuntimeIdentifier) --disable-build-servers -o &quot;$(ConnectorPackageStage)&quot;" />
+    <Error Condition="!Exists('$(ConnectorPackageStage)ServerAlyzer.Connector.exe')"
+           Text="Connector staging incomplete: ServerAlyzer.Connector.exe missing." />
+    <Error Condition="!Exists('$(ConnectorPackageStage)ServerAlyzer.Connector.dll')"
+           Text="Connector staging incomplete: ServerAlyzer.Connector.dll missing." />
+    <Error Condition="!Exists('$(ConnectorPackageStage)ServerAlyzer.Connector.deps.json')"
+           Text="Connector staging incomplete: ServerAlyzer.Connector.deps.json missing." />
+    <Error Condition="!Exists('$(ConnectorPackageStage)ServerAlyzer.Connector.runtimeconfig.json')"
+           Text="Connector staging incomplete: ServerAlyzer.Connector.runtimeconfig.json missing." />
+    <VerifyPeSubsystem ExecutablePath="$(ConnectorPackageStage)ServerAlyzer.Connector.exe"
+                       ExpectedSubsystem="2" />
+    <ItemGroup>
+      <Content Include="$(ConnectorPackageStage)ServerAlyzer.Connector.exe"
+               Link="ServerAlyzer.Connector.exe" CopyToOutputDirectory="PreserveNewest" KeepDuplicates="false" />
+      <Content Include="$(ConnectorPackageStage)ServerAlyzer.Connector.dll"
+               Link="ServerAlyzer.Connector.dll" CopyToOutputDirectory="PreserveNewest" KeepDuplicates="false" />
+      <Content Include="$(ConnectorPackageStage)ServerAlyzer.Connector.deps.json"
+               Link="ServerAlyzer.Connector.deps.json" CopyToOutputDirectory="PreserveNewest" KeepDuplicates="false" />
+      <Content Include="$(ConnectorPackageStage)ServerAlyzer.Connector.runtimeconfig.json"
+               Link="ServerAlyzer.Connector.runtimeconfig.json" CopyToOutputDirectory="PreserveNewest" KeepDuplicates="false" />
+    </ItemGroup>
+  </Target>
+
   <!-- Public folder declared by the widget AppExtension (PublicFolder="Public"): the host-facing widget
        icon + screenshot the Widgets picker reads. Part of every packaged build, DEV and production. -->
   <ItemGroup Condition="'$(Packaged)' == 'true'">
