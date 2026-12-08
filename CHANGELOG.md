@@ -14,13 +14,23 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+## [1.1.22] — 2026-12-08
+
 ### Extensões (interno)
 
 - **Comando `serveralyzer-mcp` no pacote.** O pacote passa a declarar o comando `serveralyzer-mcp`, que um cliente
   de IA instalado no dispositivo pode chamar. O executável deste repositório por trás do comando só escreve
   "ServerAlyzer is not running or the AI connection is off" e termina com um código de erro: não lê nada, não abre
   nada e não envia nada. O nome do comando e o do executável ficam fixos depois de publicados, porque a
-  configuração dos clientes aponta para eles.
+  configuração dos clientes aponta para eles (#126).
+
+### Documentação
+
+- **Clientes de IA na política de privacidade.** Os três ficheiros de privacidade (en, pt-PT, pt-BR) ganham uma
+  secção sobre clientes de IA instalados no dispositivo: se ligar um, o ServerAlyzer não envia nada; o cliente pode
+  enviar o que lê ao serviço de IA que usa, segundo as regras desse serviço; palavras-passe, chaves, tokens, registos
+  e dados da licença nunca são partilhados, e os nomes de servidores, contentores, imagens, serviços e máquinas
+  virtuais são (#127).
 
 ## [1.1.21] — 2026-12-04
 
