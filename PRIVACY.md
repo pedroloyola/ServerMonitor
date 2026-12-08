@@ -2,7 +2,7 @@
 
 **English** · [Português (Portugal)](PRIVACY.pt-PT.md) · [Português (Brasil)](PRIVACY.pt-BR.md)
 
-_Last updated: 2026-11-11 · applies to ServerAlyzer 1.1.7 and later for Windows_
+_Last updated: 2026-12-08 · applies to ServerAlyzer 1.1.7 and later for Windows_
 
 ServerAlyzer is a **local-first** Windows app for monitoring your own Linux and macOS servers over SSH. It is
 designed so that your data stays on your PC and under your control.
@@ -192,6 +192,14 @@ nowhere, and it can only be read on your PC with Windows diagnostic tools (event
   states that Windows diagnostic data is collected from the Widgets board according to your Windows diagnostic
   data settings, and that each widget is controlled by the settings of the app that powers it, here ServerAlyzer
   ([Microsoft Support: Widgets](https://support.microsoft.com/windows/stay-up-to-date-with-widgets-in-windows-7ba79aaa-dac6-4687-b460-ad16a06be6e4)).
+
+## AI clients on your device
+
+If you connect an AI client installed on your device to ServerAlyzer, that client can read the readings you
+allow it to read. ServerAlyzer itself sends nothing anywhere, but the client may send what it reads to the AI
+service it uses, outside your device, under that service's rules. Passwords, keys, tokens, logs and licence data
+are never shared. The names you gave your servers, and the names of containers, images, services and virtual
+machines, are shared.
 
 ## Windows and Microsoft components
 

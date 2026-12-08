@@ -2,7 +2,7 @@
 
 [English](PRIVACY.md) · [Português (Portugal)](PRIVACY.pt-PT.md) · **Português (Brasil)**
 
-_Última atualização: 2026-11-11 · vale para o ServerAlyzer 1.1.7 e posteriores para Windows_
+_Última atualização: 2026-12-08 · vale para o ServerAlyzer 1.1.7 e posteriores para Windows_
 
 O ServerAlyzer é um aplicativo Windows **local-first** para monitorar seus próprios servidores Linux e macOS
 por SSH. Ele foi projetado para que seus dados fiquem no seu PC e sob o seu controle.
@@ -203,6 +203,14 @@ no seu PC com ferramentas de diagnóstico do Windows (rastreamento de eventos ou
   diagnóstico do Windows a partir do painel de Widgets de acordo com suas configurações de dados de diagnóstico,
   e que cada widget é controlado pelas configurações do aplicativo que o fornece, aqui o ServerAlyzer
   ([Suporte da Microsoft: Widgets](https://support.microsoft.com/pt-br/windows/stay-up-to-date-with-widgets-in-windows-7ba79aaa-dac6-4687-b460-ad16a06be6e4)).
+
+## Clientes de IA no seu dispositivo
+
+Se você conectar ao ServerAlyzer um cliente de IA instalado no seu dispositivo, esse cliente pode ler as
+leituras que você permitir. O ServerAlyzer não envia esses dados para lugar nenhum, mas o cliente pode enviar o
+que lê ao serviço de IA que usa, fora do seu dispositivo, de acordo com as regras desse serviço. Senhas, chaves,
+tokens, logs e dados da licença nunca são compartilhados. Os nomes que você deu aos servidores, e os nomes de
+contêineres, imagens, serviços e máquinas virtuais, são compartilhados.
 
 ## Componentes do Windows e da Microsoft
 
