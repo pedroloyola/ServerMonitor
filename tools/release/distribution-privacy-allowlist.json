@@ -550,6 +550,16 @@
     "reason": "Windows App SDK 2.3.1 machine-learning native payload: hundreds of compiled-in upstream source paths from the Microsoft build agent. Bound to these exact bytes."
   },
   {
+    "file": "ServerAlyzer.Connector.exe",
+    "tokens": [
+      "6fa4f4f02075"
+    ],
+    "categories": [
+      "ci-runner-root"
+    ],
+    "reason": ".NET SDK apphost template: the CodeView path is the dotnet/runtime official build agent. The SDK re-stamps this file every build, so only that exact path is excused."
+  },
+  {
     "file": "ServerAlyzer.WidgetProvider.exe",
     "tokens": [
       "6fa4f4f02075"

@@ -93,6 +93,8 @@ param(
         'ServerMonitor.App.dll',
         'ServerAlyzer.WidgetProvider.exe',
         'ServerAlyzer.WidgetProvider.dll',
+        'ServerAlyzer.Connector.exe',
+        'ServerAlyzer.Connector.dll',
         'ServerMonitor.Core.dll',
         'ServerMonitor.Infrastructure.dll',
         'ServerMonitor.Collectors.dll',
@@ -214,7 +216,7 @@ function Get-EnvironmentTokens {
 
 # --------------------------------------------------------------------------------------- allowlist
 # Files whose bytes this repository's build produces. Their leaks are fixed in the build, never
-# excused. ServerMonitor.App.exe and ServerAlyzer.WidgetProvider.exe are deliberately NOT here: they
+# excused. ServerMonitor.App.exe, ServerAlyzer.WidgetProvider.exe and ServerAlyzer.Connector.exe are NOT here: they
 # are the SDK's apphost template, whose debug directory names the .NET runtime's own build machine.
 $FirstPartyNeverAllowlisted = '^(?:(?:ServerMonitor|ServerAlyzer)\..+\.(?:dll|pdb|json|pri)|resources\.pri|AppxManifest\.xml|AppxBlockMap\.xml|\[Content_Types\]\.xml)$'
 

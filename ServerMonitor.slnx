@@ -12,6 +12,7 @@
     <Project Path="src/ServerMonitor.WidgetProvider/ServerMonitor.WidgetProvider.csproj">
       <Platform Project="x64" />
     </Project>
+    <Project Path="src/ServerMonitor.Connector/ServerMonitor.Connector.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ServerMonitor.App.Tests/ServerMonitor.App.Tests.csproj">
@@ -26,5 +27,6 @@
     <Project Path="tests/ServerMonitor.WidgetProvider.Tests/ServerMonitor.WidgetProvider.Tests.csproj">
       <Platform Project="x64" />
     </Project>
+    <Project Path="tests/ServerMonitor.Connector.Tests/ServerMonitor.Connector.Tests.csproj" />
   </Folder>
 </Solution>

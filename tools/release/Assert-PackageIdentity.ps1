@@ -29,7 +29,7 @@ param(
     [string] $ExpectedIdentityName = 'PedroLoy.ServerAlyzer',
     [string] $ExpectedPublisher    = 'CN=32C0A056-FD57-422E-A59C-A8C26434951D',
     [string] $ExpectedArchitecture = 'x64',
-    [string[]] $ExpectedExecutables = @('ServerMonitor.App.exe', 'ServerAlyzer.WidgetProvider.exe'),
+    [string[]] $ExpectedExecutables = @('ServerMonitor.App.exe', 'ServerAlyzer.WidgetProvider.exe', 'ServerAlyzer.Connector.exe'),
     [string[]] $AllowedCapabilities = @('runFullTrust'),
     [string] $ExpectedSha256,
     [switch] $WriteChecksumFile

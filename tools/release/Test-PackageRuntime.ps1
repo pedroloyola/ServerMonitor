@@ -31,7 +31,7 @@ $Version = '10.0.13'
 $Floor = '10.0.13'
 $RuntimeFiles = @('hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll', 'clrjit.dll', 'System.Private.CoreLib.dll', 'System.Runtime.dll')
 $VersionedRuntimeFiles = @('hostfxr.dll', 'hostpolicy.dll', 'System.Private.CoreLib.dll', 'System.Runtime.dll')
-$Executables = @('ServerMonitor.App', 'ServerAlyzer.WidgetProvider')
+$Executables = @('ServerMonitor.App', 'ServerAlyzer.WidgetProvider', 'ServerAlyzer.Connector')
 
 # A minimal PE (an empty class library) with a Win32 version resource: FileVersionInfo reads its
 # ProductVersion exactly as it reads the real runtime files'. Cached per version string.
