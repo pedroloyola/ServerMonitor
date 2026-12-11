@@ -42,8 +42,8 @@ Store listing.
 
 ## Current contents
 
-Notes for **1.1.22** (package 1.1.22.0, tag `v1.1.22`). 1.1.11 is pending in the Store and 1.1.12 through
-1.1.21 were released on GitHub only, so these notes describe the user-visible changes since 1.1.11: the server detail
+Notes for **1.1.23** (package 1.1.23.0, tag `v1.1.23`). 1.1.11 is pending in the Store and 1.1.12 through
+1.1.22 were released on GitHub only, so these notes describe the user-visible changes since 1.1.11: the server detail
 CPU card shows the 1, 5 and 15 minute load average next to the CPU count on Linux and macOS (never 0 when the server
 does not report it), the 1-minute load average is recorded in the local history (both from 1.1.12), and the server
 detail can open extra per-server pages added by modules, with a way back to that server (from 1.1.13; the existing
@@ -58,7 +58,9 @@ adds nothing to these notes either. 1.1.21 only gives text fields, selectors and
 fill in the light theme; it is listed in the site changelog and adds nothing to these notes either. 1.1.22 only
 adds the `serveralyzer-mcp` command that an AI client installed on the device can call (in this build it only says
 that ServerAlyzer is not running or the AI connection is off) and a privacy section on AI clients; both are listed in
-the site changelog and add nothing to these notes either.
+the site changelog and add nothing to these notes either. 1.1.23 only adds internal groundwork for actions on a
+server that you start yourself with a click; this build registers none, so nothing changes in how the app looks or
+works. It is listed in the site changelog and adds nothing to these notes either.
 
-Known issues that are **not** fixed in 1.1.22 (large text size, switching between two high contrast
-themes) are listed in `docs/release/1.1.22-known-issues.md`. Do not describe them as fixed here.
+Known issues that are **not** fixed in 1.1.23 (large text size, switching between two high contrast
+themes) are listed in `docs/release/1.1.23-known-issues.md`. Do not describe them as fixed here.

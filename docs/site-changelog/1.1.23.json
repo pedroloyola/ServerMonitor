@@ -1,0 +1,108 @@
+{
+  "version": "1.1.23",
+  "date": "2026-12-11",
+  "en": {
+    "title": "Load average for Linux and macOS servers, and module pages",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "The server details CPU card shows the load average over the last 1, 5 and 15 minutes, next to the number of CPUs.",
+          "When a server does not report its load average, nothing is shown: a missing value is never shown as 0.",
+          "The 1-minute load average is also recorded in the local history on your PC.",
+          "The server details page can open extra pages that modules add for a server, with a way back to that server. The existing screens do not change.",
+          "A module's server page can choose how its heading is drawn. The existing screens do not change.",
+          "A module's server page can offer its own way back inside the page. The existing screens do not change.",
+          "On settings pages that scroll, the content no longer shows through the way-back link at the top.",
+          "In the light theme, text fields, selectors and secondary buttons have a visible grey fill instead of nearly disappearing on the cards. The dark and high contrast themes do not change.",
+          "The app package includes the serveralyzer-mcp command, which an AI client installed on your device can call. In this version it only says that ServerAlyzer is not running or the AI connection is off: it reads nothing, opens nothing and sends nothing.",
+          "The privacy policy has a new section on AI clients: if you connect one installed on your device, ServerAlyzer itself sends nothing, the client may send what it reads to the AI service it uses, and passwords, keys, tokens, logs and licence data are never shared.",
+          "Internal changes to how server checks are scheduled and run. Nothing changes in how the app looks or works.",
+          "Internal groundwork for actions on a server that you start yourself with a click. This version adds none, so nothing changes in how the app looks or works."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: at a Windows text size of about 175% or larger, some text in Settings can be cut off and wrapped descriptions can overlap. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again. Fixes are planned for a later version."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Carga média dos servidores Linux e macOS, e páginas de módulos",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "O cartão do CPU nos detalhes do servidor mostra a carga média do último minuto, dos últimos 5 e dos últimos 15 minutos, junto ao número de CPUs.",
+          "Quando um servidor não indica a carga média, não aparece nada: um valor em falta nunca é mostrado como 0.",
+          "A carga média de 1 minuto passa também a ser guardada no histórico local do seu PC.",
+          "Os detalhes do servidor podem abrir páginas extra que os módulos acrescentam para um servidor, com regresso a esse servidor. Os ecrãs existentes não mudam.",
+          "Uma página de servidor de um módulo pode escolher como o seu título é desenhado. Os ecrãs existentes não mudam.",
+          "Uma página de servidor de um módulo pode oferecer o seu próprio caminho de volta dentro da página. Os ecrãs existentes não mudam.",
+          "Nas páginas das Definições com scroll, o conteúdo deixa de se ver por trás da ligação de regresso no topo.",
+          "No tema claro, as caixas de texto, as listas de escolha e os botões secundários têm um fundo cinzento visível, em vez de quase desaparecerem sobre os cartões. Os temas escuro e de alto contraste não mudam.",
+          "O pacote da aplicação inclui o comando serveralyzer-mcp, que um cliente de IA instalado no seu dispositivo pode chamar. Nesta versão só indica que o ServerAlyzer não está em execução ou que a ligação de IA está desligada: não lê nada, não abre nada e não envia nada.",
+          "A política de privacidade tem uma secção nova sobre clientes de IA: se ligar um instalado no seu dispositivo, o ServerAlyzer não envia nada, o cliente pode enviar o que lê ao serviço de IA que usa, e palavras-passe, chaves, tokens, registos e dados da licença nunca são partilhados.",
+          "Alterações internas na forma como as verificações dos servidores são agendadas e executadas. Nada muda no aspeto nem no funcionamento da aplicação.",
+          "Preparação interna para ações num servidor que o utilizador inicia com um clique. Esta versão não acrescenta nenhuma, por isso nada muda no aspeto nem no funcionamento da aplicação."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o tamanho do texto do Windows a cerca de 175% ou mais, algum texto nas Definições pode ficar cortado e descrições em várias linhas podem sobrepor-se. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação. Estão previstas correções numa versão futura."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Carga média dos servidores Linux e macOS, e páginas de módulos",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "O cartão da CPU nos detalhes do servidor mostra a carga média do último minuto, dos últimos 5 e dos últimos 15 minutos, ao lado do número de CPUs.",
+          "Quando um servidor não informa a carga média, nada aparece: um valor ausente nunca é mostrado como 0.",
+          "A carga média de 1 minuto passa a ser salva também no histórico local do seu PC.",
+          "Os detalhes do servidor podem abrir páginas extras que os módulos adicionam para um servidor, com retorno a esse servidor. As telas existentes não mudam.",
+          "Uma página de servidor de um módulo pode escolher como o título dela é desenhado. As telas existentes não mudam.",
+          "Uma página de servidor de um módulo pode oferecer o próprio caminho de volta dentro da página. As telas existentes não mudam.",
+          "Nas páginas das Configurações com rolagem, o conteúdo não aparece mais por trás do link de volta no topo.",
+          "No tema claro, as caixas de texto, as listas de seleção e os botões secundários têm um fundo cinza visível, em vez de quase sumirem sobre os cartões. Os temas escuro e de alto contraste não mudam.",
+          "O pacote do aplicativo inclui o comando serveralyzer-mcp, que um cliente de IA instalado no seu dispositivo pode chamar. Nesta versão ele só informa que o ServerAlyzer não está em execução ou que a conexão de IA está desligada: não lê nada, não abre nada e não envia nada.",
+          "A política de privacidade tem uma seção nova sobre clientes de IA: se você conectar um instalado no seu dispositivo, o ServerAlyzer não envia nada, o cliente pode enviar o que lê ao serviço de IA que usa, e senhas, chaves, tokens, logs e dados da licença nunca são compartilhados.",
+          "Mudanças internas na forma como as verificações dos servidores são agendadas e executadas. Nada muda na aparência nem no funcionamento do aplicativo.",
+          "Preparação interna para ações em um servidor que você inicia com um clique. Esta versão não adiciona nenhuma, então nada muda na aparência nem no funcionamento do aplicativo."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o tamanho de texto do Windows em cerca de 175% ou mais, alguns textos nas Configurações podem ficar cortados e descrições em várias linhas podem se sobrepor. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo. Correções estão previstas para uma versão futura."
+      }
+    ]
+  },
+  "es": {
+    "title": "Carga media de los servidores Linux y macOS, y páginas de módulos",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "La tarjeta de CPU en los detalles del servidor muestra la carga media del último minuto, de los últimos 5 y de los últimos 15 minutos, junto al número de CPU.",
+          "Cuando un servidor no informa de su carga media, no se muestra nada: un valor que falta nunca se muestra como 0.",
+          "La carga media de 1 minuto también se guarda en el historial local de tu PC.",
+          "Los detalles del servidor pueden abrir páginas adicionales que los módulos añaden para un servidor, con regreso a ese servidor. Las pantallas existentes no cambian.",
+          "Una página de servidor de un módulo puede elegir cómo se dibuja su título. Las pantallas existentes no cambian.",
+          "Una página de servidor de un módulo puede ofrecer su propio camino de regreso dentro de la página. Las pantallas existentes no cambian.",
+          "En las páginas de Settings con desplazamiento, el contenido ya no se ve detrás del enlace de regreso de arriba.",
+          "En el tema claro, los campos de texto, las listas de selección y los botones secundarios tienen un fondo gris visible, en lugar de casi desaparecer sobre las tarjetas. Los temas oscuro y de alto contraste no cambian.",
+          "El paquete de la aplicación incluye el comando serveralyzer-mcp, que un cliente de IA instalado en tu dispositivo puede llamar. En esta versión solo indica que ServerAlyzer no se está ejecutando o que la conexión de IA está desactivada: no lee nada, no abre nada y no envía nada.",
+          "La política de privacidad tiene una sección nueva sobre clientes de IA: si conectas uno instalado en tu dispositivo, ServerAlyzer no envía nada, el cliente puede enviar lo que lee al servicio de IA que usa, y las contraseñas, claves, tokens, registros y datos de la licencia nunca se comparten.",
+          "Cambios internos en la forma en que se programan y ejecutan las comprobaciones de los servidores. No cambia nada en el aspecto ni en el funcionamiento de la aplicación.",
+          "Preparación interna para acciones en un servidor que inicias tú mismo con un clic. Esta versión no añade ninguna, así que no cambia nada en el aspecto ni en el funcionamiento de la aplicación."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto de Windows de aproximadamente el 175 % o más, parte del texto de Settings puede cortarse y las descripciones en varias líneas pueden solaparse. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación. Hay correcciones previstas para una versión posterior."
+      }
+    ]
+  }
+}
