@@ -851,6 +851,15 @@ public partial class App : Application
                 sp.GetRequiredService<IServerWorkloadStore>(),
                 sp.GetRequiredService<SshConnectionService>(),
                 sp.GetRequiredService<ILogger<RemoteReadRunner>>()));
+            // User-started remote actions (ADR-035), run only with a gesture from a click; none is registered here.
+            services.AddSingleton(_ => new RemoteActionGestures());
+            services.AddSingleton<IRemoteActionRunner>(sp => RemoteProbeComposition.CreateActionRunner(
+                sp.GetServices<IRemoteAction>(),
+                sp.GetRequiredService<RemoteActionGestures>(),
+                sp.GetRequiredService<IServerService>(),
+                sp.GetRequiredService<IServerWorkloadStore>(),
+                sp.GetRequiredService<SshConnectionService>(),
+                sp.GetRequiredService<ILogger<RemoteActionRunner>>()));
             services.AddSingleton(sp => new MonitoringEngine(
                 sp.GetRequiredService<IServerService>(),
                 sp.GetRequiredService<IServerMetricsStore>(),

@@ -51,6 +51,35 @@ internal static class RemoteProbeComposition
         return new RemoteReadRunner(registry, servers, workloads, ssh);
     }
 
+    /// <summary>
+    /// Builds the one <see cref="IRemoteActionRunner"/> over the registered actions and logs, once at startup, every
+    /// action it left out: position and reason only, never the script or the payload.
+    /// </summary>
+    internal static RemoteActionRunner CreateActionRunner(
+        IEnumerable<IRemoteAction> actions,
+        RemoteActionGestures gestures,
+        IServerService servers,
+        IServerWorkloadStore workloads,
+        SshConnectionService ssh,
+        ILogger logger)
+    {
+        var registry = CreateActionRegistry(actions, logger);
+        return new RemoteActionRunner(registry, gestures, servers, workloads, ssh);
+    }
+
+    internal static RemoteActionRegistry CreateActionRegistry(IEnumerable<IRemoteAction> actions, ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+
+        var registry = new RemoteActionRegistry(actions);
+        foreach (var reason in registry.Rejected)
+        {
+            logger.LogWarning("A remote action was left out: {Reason}.", reason);
+        }
+
+        return registry;
+    }
+
     internal static RemoteReadRegistry CreateReadRegistry(
         IEnumerable<IRemoteRead> reads,
         IEnumerable<string> probeIds,

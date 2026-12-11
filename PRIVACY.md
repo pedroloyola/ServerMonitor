@@ -110,7 +110,9 @@ you can complain to the Autoridade Nacional de Proteção de Dados (ANPD).
   Trusted keys are stored on your PC.
 - The app runs **read-only** commands: system metrics (CPU, memory, disk, uptime, host name, OS version), the
   Docker container list and the list of system services (systemd or launchd). It does not install anything,
-  change settings or use `sudo` on your servers.
+  change settings or use `sudo` on your servers. The code has a way for a build to add actions that you start
+  yourself with a click (see `docs/decisions/ADR-035-user-started-remote-actions.md`), but the app built from
+  this source code registers none.
 - It connects while the app is open and, if you turn on background monitoring, while it runs in the
   notification area.
 

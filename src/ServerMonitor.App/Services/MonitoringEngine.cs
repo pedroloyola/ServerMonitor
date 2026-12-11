@@ -257,6 +257,9 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
     private async Task RunLoopAsync(ServerMonitor monitor)
     {
         var token = monitor.Cts.Token;
+
+        // The poll loop is background work: a remote action asked for from here is refused (ADR-035).
+        using var background = RemoteActionContext.EnterBackground();
         try
         {
             await DelayOrWakeAsync(monitor, monitor.InitialDelay, token).ConfigureAwait(false);
