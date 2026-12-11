@@ -141,6 +141,50 @@ public sealed class SshNetSessionReadTests
         Assert.Empty(harness.CommandTexts);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1000)]
+    [InlineData(4 * 1024 * 1024)]
+    public async Task An_action_runs_its_script_as_the_command_and_writes_only_its_payload_then_end_of_file(int size)
+    {
+        var payload = new byte[size];
+        new Random(size).NextBytes(payload);
+        var command = new FakeCommand { Output = Encoding.UTF8.GetBytes("done\n"), ExitStatus = 0 };
+        using var harness = new Harness(command);
+
+        var result = await harness.RunAsync(
+            new RemoteReadExec("sh -c 'cat > \"$HOME/file.new\" && echo done'", payload, 1024, TimeSpan.FromSeconds(10)));
+
+        Assert.Equal(SshConnectionErrorCode.None, result.ErrorCode);
+        Assert.Equal(["sh -c 'cat > \"$HOME/file.new\" && echo done'"], harness.CommandTexts);
+        Assert.Equal(payload, command.WrittenInput);
+        Assert.True(command.InputClosed);
+        var read = Assert.IsType<RemoteReadExecution>(result.RemoteRead);
+        Assert.Equal("done\n", read.StandardOutput);
+    }
+
+    [Theory]
+    [InlineData("sh -c 'echo a'\''b'")]
+    [InlineData("sh -c 'echo a\\'")]
+    [InlineData("sh -c 'echo a'; id")]
+    [InlineData("sh -c ''")]
+    [InlineData("sh -c 'echo a\necho b'")]
+    [InlineData("sh -c 'echo a!'")]
+    [InlineData("bash -c 'echo a'")]
+    [InlineData("sh -c 'echo a\r\n'")]
+    public async Task An_action_command_that_breaks_the_script_rules_is_refused_before_a_command_is_created(string text)
+    {
+        var command = new FakeCommand { Output = Encoding.UTF8.GetBytes("never"), ExitStatus = 0 };
+        using var harness = new Harness(command);
+
+        var result = await harness.RunAsync(Exec() with { CommandText = text });
+
+        Assert.NotEqual(SshConnectionErrorCode.None, result.ErrorCode);
+        Assert.Null(result.RemoteRead);
+        Assert.Empty(harness.CommandTexts);
+    }
+
     [Fact]
     public async Task Output_that_is_not_utf8_is_returned_as_no_output()
     {
@@ -211,7 +255,7 @@ public sealed class SshNetSessionReadTests
 
     private sealed class FakeCommand : IRemoteCommand
     {
-        private readonly MemoryStream _input = new();
+        private readonly ClosingStream _input = new();
         private TrackingStream? _error;
 
         public byte[] Output { get; init; } = [];
@@ -231,6 +275,8 @@ public sealed class SshNetSessionReadTests
         public bool ErrorFullyRead => _error?.ReachedEnd == true;
 
         public byte[] WrittenInput => _input.ToArray();
+
+        public bool InputClosed => _input.Closed;
 
         public Stream OutputStream => new MemoryStream(Output, writable: false);
 
@@ -269,6 +315,23 @@ public sealed class SshNetSessionReadTests
             var read = await base.ReadAsync(buffer, cancellationToken);
             ReachedEnd |= read == 0;
             return read;
+        }
+    }
+
+    private sealed class ClosingStream : MemoryStream
+    {
+        public bool Closed { get; private set; }
+
+        public override ValueTask DisposeAsync()
+        {
+            Closed = true;
+            return base.DisposeAsync();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Closed = true;
+            base.Dispose(disposing);
         }
     }
 

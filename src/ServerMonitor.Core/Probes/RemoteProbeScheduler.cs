@@ -330,7 +330,7 @@ public sealed class RemoteProbeScheduler
     }
 
     // U+2028 and U+2029 are not control characters to char.IsControl, yet some tools treat them as line breaks.
-    private static bool IsLineOrParagraphSeparator(char character) =>
+    internal static bool IsLineOrParagraphSeparator(char character) =>
         character == (char)0x2028 || character == (char)0x2029;
 
     internal static bool IsWellFormedId(string? id)
@@ -484,6 +484,8 @@ public sealed class RemoteProbeBatch
     {
         ArgumentNullException.ThrowIfNull(execute);
 
+        // Probes are background work: a remote action asked for from here is refused (ADR-035).
+        using var background = RemoteActionContext.EnterBackground();
         foreach (var (request, probe) in _items)
         {
             if (IsStale)

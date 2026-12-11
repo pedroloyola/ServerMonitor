@@ -169,6 +169,88 @@ public sealed class RemoteProbeCompositionTests
         Assert.Contains("CreateReadRegistry(reads, scheduler.ProbeIds, logger)", composition, StringComparison.Ordinal);
     }
 
+    private sealed class Action(string id, string command, int payloadBytes = 0) : IRemoteAction
+    {
+        public string Id { get; } = id;
+
+        public ServerOperatingSystem OperatingSystem => ServerOperatingSystem.Linux;
+
+        public string Command { get; } = command;
+
+        public ReadOnlyMemory<byte> Payload { get; } = new byte[payloadBytes];
+
+        public int OutputLimitBytes => 1024;
+
+        public TimeSpan Timeout => TimeSpan.FromSeconds(5);
+    }
+
+    [Fact]
+    public void Each_rejected_action_is_logged_once_as_a_warning_without_its_script()
+    {
+        var logger = new RecordingLogger();
+        var actions = new IRemoteAction[]
+        {
+            new Action("good", "echo done"),
+            new Action("multi", Decoy + "\necho done"),                                  // two lines: rejected
+            new Action("quote", Decoy + " 'x'"),                                         // single quote: rejected
+            new Action("big", "cat", RemoteActionLimits.MaxPayloadBytes + 1),            // payload too large: rejected
+            new Action("good", "echo again"),                                            // repeated id: rejected
+        };
+
+        var registry = RemoteProbeComposition.CreateActionRegistry(actions, logger);
+
+        Assert.Equal(1, registry.Count);
+        var warnings = logger.Entries.Where(entry => entry.Level == LogLevel.Warning).ToList();
+        Assert.Equal(4, warnings.Count);
+        Assert.All(warnings, warning => Assert.StartsWith("A remote action was left out: action #", warning.Message, StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning.Message.Contains("action #4: another action already has its id", StringComparison.Ordinal));
+        Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("decoy", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains("echo", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Nothing_is_logged_when_no_action_is_registered()
+    {
+        var logger = new RecordingLogger();
+
+        var registry = RemoteProbeComposition.CreateActionRegistry([], logger);
+
+        Assert.Equal(0, registry.Count);
+        Assert.Empty(logger.Entries);
+    }
+
+    [Fact]
+    public void The_source_build_registers_no_action_and_builds_its_runner_through_the_logging_composition()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ServerMonitor.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var source = Path.Combine(directory.FullName, "src");
+        var app = File.ReadAllText(Path.Combine(source, "ServerMonitor.App", "App.xaml.cs"));
+        var engine = File.ReadAllText(Path.Combine(source, "ServerMonitor.App", "Services", "MonitoringEngine.cs"));
+
+        Assert.Contains("services.AddSingleton<IRemoteActionRunner>(sp => RemoteProbeComposition.CreateActionRunner(", app, StringComparison.Ordinal);
+        Assert.Contains("sp.GetServices<IRemoteAction>()", app, StringComparison.Ordinal);
+        Assert.DoesNotContain("new RemoteActionRunner(", app, StringComparison.Ordinal);
+        Assert.DoesNotContain("new RemoteActionRegistry(", app, StringComparison.Ordinal);
+        Assert.Contains("using var background = RemoteActionContext.EnterBackground();", engine, StringComparison.Ordinal);
+
+        // No action is registered anywhere in the source build: nothing implements IRemoteAction, and nothing adds one.
+        var files = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                           && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(file);
+            Assert.DoesNotMatch(@":\s*(?:[\w.]+,\s*)*IRemoteAction\b(?!Runner)", text);
+            Assert.DoesNotMatch(@"Add\w+<IRemoteAction\b(?!Runner)", text);
+        }
+    }
+
     private sealed class PageProbe : IRemoteProbe
     {
         public string Id => "page";

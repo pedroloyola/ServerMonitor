@@ -263,6 +263,25 @@ public sealed class RemoteProbeSchedulerTests
     }
 
     [Fact]
+    public async Task Run_IsBackgroundWork_SoNoRemoteActionCanBeStartedFromAProbe()
+    {
+        var scheduler = new RemoteProbeScheduler([new FakeProbe("p")], new HistoryGeneration());
+        var batch = scheduler.TryReserve(ServerA, CancellationToken.None)!.Begin(ServerOperatingSystem.Linux)!;
+        var seen = new List<bool>();
+
+        Assert.False(RemoteActionContext.IsBackground);
+        await batch.RunAsync((_, _) =>
+        {
+            seen.Add(RemoteActionContext.IsBackground);
+            Assert.Throws<InvalidOperationException>(() => new RemoteActionGestures().Issue(ServerA, "tool.install"));
+            return Task.FromResult(Ok);
+        });
+
+        Assert.Equal([true], seen);
+        Assert.False(RemoteActionContext.IsBackground);
+    }
+
+    [Fact]
     public async Task NonZeroExit_IsDeliveredAsCompleted_WithItsStatusAndOutput()
     {
         var probe = new FakeProbe("p");

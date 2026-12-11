@@ -510,7 +510,10 @@ internal sealed class SshNetSession(
     /// </summary>
     private async Task<RemoteReadExecution> ExecuteReadAsync(RemoteReadExec read, CancellationToken cancellationToken)
     {
-        if (!string.Equals(read.CommandText, ProbeShellInvocation.CommandText, StringComparison.Ordinal))
+        // A user-started action (RemoteActionInvocation) takes this same path, with its script as the command and only
+        // its payload on standard input. Any other command text is refused.
+        if (!string.Equals(read.CommandText, ProbeShellInvocation.CommandText, StringComparison.Ordinal)
+            && !RemoteActionInvocation.IsActionCommand(read.CommandText))
         {
             throw new InvalidOperationException("A remote read runs only as the constant shell invocation.");
         }

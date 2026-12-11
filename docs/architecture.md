@@ -57,6 +57,8 @@ ViewModel → ISshConnectionService → probe sem credencial
 
 Detalhes de transporte, política criptográfica e credenciais constam das ADR-006 e ADR-007.
 
+Sondas e leituras registadas (ADR-027) e ações remotas iniciadas pelo utilizador (ADR-035) usam este mesmo caminho: a chave do host tem de estar já confiada, e nenhum deles confia no primeiro uso. Uma ação só corre com um gesto de uso único emitido num clique, nunca a partir do ciclo de monitorização. A build de origem não regista nenhuma ação.
+
 ## Pipeline manual de métricas Linux e macOS
 
 ```text
