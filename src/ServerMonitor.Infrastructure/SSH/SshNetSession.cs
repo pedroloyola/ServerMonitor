@@ -503,19 +503,24 @@ internal sealed class SshNetSession(
 
     /// <summary>
     /// One registered read: ONE exec of the constant <c>sh -s</c>, with the fixed first line and the script on standard
-    /// input (<see cref="RemoteReadInvocation"/>), with the read's own output cap and timeout. Any other command text is
-    /// refused before anything runs. Only standard output is kept: standard error is read to its end and dropped, at any
+    /// input (<see cref="RemoteReadInvocation"/>), with the read's own output cap and timeout. A user-started action
+    /// (<see cref="RemoteActionInvocation"/>) takes this same path, with its script as the command and only its payload on
+    /// standard input. The command text must match the exec's kind: a read runs only <c>sh -s</c>, an action only a
+    /// rule-valid <c>sh -c '&lt;script&gt;'</c>. Anything else, a mix of the two included, is refused before anything runs. Only standard output is kept: standard error is read to its end and dropped, at any
     /// size, so a script that writes much to it (as <c>docker logs</c> does) still returns its output. Nothing here logs
     /// the standard input or the output.
     /// </summary>
     private async Task<RemoteReadExecution> ExecuteReadAsync(RemoteReadExec read, CancellationToken cancellationToken)
     {
-        // A user-started action (RemoteActionInvocation) takes this same path, with its script as the command and only
-        // its payload on standard input. Any other command text is refused.
-        if (!string.Equals(read.CommandText, ProbeShellInvocation.CommandText, StringComparison.Ordinal)
-            && !RemoteActionInvocation.IsActionCommand(read.CommandText))
+        var allowed = read.Kind switch
         {
-            throw new InvalidOperationException("A remote read runs only as the constant shell invocation.");
+            RemoteExecKind.Read => string.Equals(read.CommandText, ProbeShellInvocation.CommandText, StringComparison.Ordinal),
+            RemoteExecKind.Action => RemoteActionInvocation.IsActionCommand(read.CommandText),
+            _ => false,
+        };
+        if (!allowed)
+        {
+            throw new InvalidOperationException("The command text does not match the exec's kind.");
         }
 
         using var timeout = new CancellationTokenSource(read.Timeout);

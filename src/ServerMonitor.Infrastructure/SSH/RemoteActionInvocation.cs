@@ -28,7 +28,8 @@ internal static class RemoteActionInvocation
             CommandText(action.Command),
             action.Payload.ToArray(),
             action.OutputLimitBytes,
-            action.Timeout);
+            action.Timeout,
+            RemoteExecKind.Action);
     }
 
     /// <summary>The exec command for <paramref name="script"/>. Throws, without echoing it, when the script breaks the rules.</summary>
@@ -44,7 +45,7 @@ internal static class RemoteActionInvocation
 
     /// <summary>
     /// True when <paramref name="commandText"/> is exactly what <see cref="CommandText"/> builds for some valid script:
-    /// the SSH layer runs nothing else on the action path.
+    /// the SSH layer runs nothing else for an exec of kind <see cref="RemoteExecKind.Action"/>.
     /// </summary>
     internal static bool IsActionCommand(string? commandText) =>
         commandText is not null
