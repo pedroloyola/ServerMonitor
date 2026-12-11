@@ -919,7 +919,7 @@ public sealed class SshConnectionServiceTests
             ReadExecution = new RemoteReadExecution(true, 0, "out", false, false)
         };
         fixture.Factory.Enqueue(session);
-        var exec = new RemoteReadExec("sh -s", "set -- 'a.service'\necho \"$1\"\n"u8.ToArray(), 1024, TimeSpan.FromSeconds(5));
+        var exec = new RemoteReadExec("sh -s", "set -- 'a.service'\necho \"$1\"\n"u8.ToArray(), 1024, TimeSpan.FromSeconds(5), RemoteExecKind.Read);
 
         var result = await ((IRemoteReadTransport)fixture.Service)
             .ExecuteAsync(Request().Server, exec, TimeSpan.FromSeconds(2), CancellationToken.None);
@@ -939,7 +939,7 @@ public sealed class SshConnectionServiceTests
     {
         var fixture = new Fixture();
         fixture.Factory.Enqueue(new FakeSession(Identity(1), SshConnectionErrorCode.HostKeyMismatch));
-        var exec = new RemoteReadExec("sh -s", "set -- 'a.service'\n"u8.ToArray(), 1024, TimeSpan.FromSeconds(5));
+        var exec = new RemoteReadExec("sh -s", "set -- 'a.service'\n"u8.ToArray(), 1024, TimeSpan.FromSeconds(5), RemoteExecKind.Read);
 
         var result = await ((IRemoteReadTransport)fixture.Service)
             .ExecuteAsync(Request().Server, exec, TimeSpan.FromSeconds(2), CancellationToken.None);

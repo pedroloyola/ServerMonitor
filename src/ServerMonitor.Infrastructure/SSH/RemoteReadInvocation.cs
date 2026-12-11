@@ -23,7 +23,8 @@ internal static class RemoteReadInvocation
             ProbeShellInvocation.CommandText,
             StandardInput(read.ArgumentKind, argument, read.Command),
             read.OutputLimitBytes,
-            read.Timeout);
+            read.Timeout,
+            RemoteExecKind.Read);
     }
 
     /// <summary>The bytes written to standard input: the fixed first line, then the script, ending in one LF.</summary>
@@ -42,13 +43,32 @@ internal static class RemoteReadInvocation
 }
 
 /// <summary>
-/// One exec for a read: the command text, the standard input bytes, the output cap and the timeout.
+/// What one exec is, said by the builder that made it: <see cref="RemoteReadInvocation.Build"/> makes only
+/// <see cref="Read"/>, <see cref="RemoteActionInvocation.Build"/> makes only <see cref="Action"/>. The SSH session checks
+/// the command text against the kind, so a read can never run an action's command, nor an action a read's.
+/// </summary>
+internal enum RemoteExecKind
+{
+    /// <summary>A registered read: the constant <c>sh -s</c>, with the script on standard input.</summary>
+    Read = 1,
+
+    /// <summary>A user-started action: <c>sh -c '&lt;script&gt;'</c>, with only the payload on standard input.</summary>
+    Action = 2,
+}
+
+/// <summary>
+/// One exec for a read or an action: the command text, the standard input bytes, the output cap, the timeout and the kind.
 /// <see cref="ToString"/> carries neither the standard input nor the argument in it.
 /// </summary>
-internal sealed record RemoteReadExec(string CommandText, byte[] StandardInput, int OutputLimitBytes, TimeSpan Timeout)
+internal sealed record RemoteReadExec(
+    string CommandText,
+    byte[] StandardInput,
+    int OutputLimitBytes,
+    TimeSpan Timeout,
+    RemoteExecKind Kind)
 {
     public override string ToString() =>
-        $"RemoteReadExec {{ CommandText = {CommandText}, OutputLimitBytes = {OutputLimitBytes}, Timeout = {Timeout} }}";
+        $"RemoteReadExec {{ Kind = {Kind}, CommandText = {CommandText}, OutputLimitBytes = {OutputLimitBytes}, Timeout = {Timeout} }}";
 }
 
 /// <summary>What the session reports for one read. Standard error is never kept.</summary>

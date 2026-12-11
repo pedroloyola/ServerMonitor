@@ -125,9 +125,10 @@ internal interface ISshSession : IDisposable
     }
 
     /// <summary>
-    /// One registered read in this one session: ONE exec of <see cref="RemoteReadExec.CommandText"/>, which must be the
-    /// constant <see cref="ProbeShellInvocation.CommandText"/>, with <see cref="RemoteReadExec.StandardInput"/> on standard
-    /// input. The result carries <see cref="SshSessionResult.RemoteRead"/>. This default runs nothing and fails.
+    /// One registered read or user-started action in this one session: ONE exec of <see cref="RemoteReadExec.CommandText"/>,
+    /// which must match <see cref="RemoteReadExec.Kind"/> (the constant <see cref="ProbeShellInvocation.CommandText"/> for a
+    /// read, a rule-valid <c>sh -c '&lt;script&gt;'</c> for an action), with <see cref="RemoteReadExec.StandardInput"/> on
+    /// standard input. The result carries <see cref="SshSessionResult.RemoteRead"/>. This default runs nothing and fails.
     /// </summary>
     Task<SshSessionResult> RunReadAsync(
         Func<HostKeyIdentity, bool> hostKeyVerifier,

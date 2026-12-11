@@ -144,7 +144,8 @@ public sealed class RemoteReadRunnerTests
             "sh -s -- '" + argument + "'",
             ProbeShellInvocation.StandardInput(read.Command),
             read.OutputLimitBytes,
-            read.Timeout));
+            read.Timeout,
+            RemoteExecKind.Read));
 
         await fixture.Runner.RunAsync("unit.log", LinuxServer, "ssh.service", CancellationToken.None);
 
@@ -159,12 +160,52 @@ public sealed class RemoteReadRunnerTests
             ProbeShellInvocation.CommandText,
             ProbeShellInvocation.StandardInput(read.Command.Replace("\"$1\"", "'" + argument + "'", StringComparison.Ordinal)),
             read.OutputLimitBytes,
-            read.Timeout));
+            read.Timeout,
+            RemoteExecKind.Read));
 
         await fixture.Runner.RunAsync("unit.log", LinuxServer, "ssh.service", CancellationToken.None);
 
         var exec = Assert.Single(fixture.Transport.Calls).Exec;
         Assert.ThrowsAny<XunitException>(() => AssertSafeExec(exec, UnitScript, "ssh.service"));
+    }
+
+    [Theory]
+    [InlineData("sh -c 'cat > \"$HOME/x\"' \"$1\"")]
+    [InlineData("exec sh -c 'rm -f \"$HOME/x\"' \"$1\"")]
+    [InlineData("echo \"$1\"; sh -c 'id'")]
+    public void Every_read_builds_the_constant_sh_s_exec_even_for_an_action_shaped_script(string script)
+    {
+        var registry = new RemoteReadRegistry(
+            [new Read("hostile.read", ServerOperatingSystem.Linux, script, RemoteReadArgumentKind.SystemdUnit)]);
+        Assert.True(registry.TryGet("hostile.read", out var read));
+
+        var exec = RemoteReadInvocation.Build(read, "ssh.service");
+
+        AssertSafeExec(exec, script, "ssh.service");
+    }
+
+    [Fact]
+    public async Task An_exec_of_kind_action_on_the_read_path_fails_before_any_ssh_work()
+    {
+        var fixture = new Fixture((read, argument) =>
+            RemoteReadInvocation.Build(read, argument) with { CommandText = "sh -c 'echo a'", Kind = RemoteExecKind.Action });
+
+        var outcome = await fixture.Runner.RunAsync("unit.log", LinuxServer, "ssh.service", CancellationToken.None);
+
+        Assert.Equal(RemoteReadOutcomeKind.Failed, outcome.Kind);
+        Assert.Empty(fixture.Transport.Calls);
+    }
+
+    [Fact]
+    public async Task An_exec_of_no_known_kind_on_the_read_path_fails_before_any_ssh_work()
+    {
+        var fixture = new Fixture((read, argument) =>
+            RemoteReadInvocation.Build(read, argument) with { Kind = (RemoteExecKind)0 });
+
+        var outcome = await fixture.Runner.RunAsync("unit.log", LinuxServer, "ssh.service", CancellationToken.None);
+
+        Assert.Equal(RemoteReadOutcomeKind.Failed, outcome.Kind);
+        Assert.Empty(fixture.Transport.Calls);
     }
 
     // ---- 3. Refused before any SSH work. ----
@@ -499,6 +540,7 @@ public sealed class RemoteReadRunnerTests
     /// <summary>The safety check of test 1. Throws an xUnit failure for any exec that breaks it.</summary>
     private static void AssertSafeExec(RemoteReadExec exec, string script, string argument)
     {
+        Assert.Equal(RemoteExecKind.Read, exec.Kind);
         Assert.Equal("sh -s", exec.CommandText);
         Assert.Equal(ProbeShellInvocation.CommandText, exec.CommandText);
 

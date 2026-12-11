@@ -154,7 +154,12 @@ public sealed class SshNetSessionReadTests
         using var harness = new Harness(command);
 
         var result = await harness.RunAsync(
-            new RemoteReadExec("sh -c 'cat > \"$HOME/file.new\" && echo done'", payload, 1024, TimeSpan.FromSeconds(10)));
+            new RemoteReadExec(
+                "sh -c 'cat > \"$HOME/file.new\" && echo done'",
+                payload,
+                1024,
+                TimeSpan.FromSeconds(10),
+                RemoteExecKind.Action));
 
         Assert.Equal(SshConnectionErrorCode.None, result.ErrorCode);
         Assert.Equal(["sh -c 'cat > \"$HOME/file.new\" && echo done'"], harness.CommandTexts);
@@ -178,7 +183,48 @@ public sealed class SshNetSessionReadTests
         var command = new FakeCommand { Output = Encoding.UTF8.GetBytes("never"), ExitStatus = 0 };
         using var harness = new Harness(command);
 
+        var result = await harness.RunAsync(Exec() with { CommandText = text, Kind = RemoteExecKind.Action });
+
+        Assert.NotEqual(SshConnectionErrorCode.None, result.ErrorCode);
+        Assert.Null(result.RemoteRead);
+        Assert.Empty(harness.CommandTexts);
+    }
+
+    [Theory]
+    [InlineData("sh -c 'echo a'")]
+    [InlineData("sh -c 'cat > \"$HOME/file.new\" && echo done'")]
+    public async Task A_read_carrying_a_valid_action_command_is_refused_before_a_command_is_created(string text)
+    {
+        var command = new FakeCommand { Output = Encoding.UTF8.GetBytes("never"), ExitStatus = 0 };
+        using var harness = new Harness(command);
+
         var result = await harness.RunAsync(Exec() with { CommandText = text });
+
+        Assert.NotEqual(SshConnectionErrorCode.None, result.ErrorCode);
+        Assert.Null(result.RemoteRead);
+        Assert.Empty(harness.CommandTexts);
+    }
+
+    [Fact]
+    public async Task An_action_carrying_the_read_command_is_refused_before_a_command_is_created()
+    {
+        var command = new FakeCommand { Output = Encoding.UTF8.GetBytes("never"), ExitStatus = 0 };
+        using var harness = new Harness(command);
+
+        var result = await harness.RunAsync(Exec() with { Kind = RemoteExecKind.Action });
+
+        Assert.NotEqual(SshConnectionErrorCode.None, result.ErrorCode);
+        Assert.Null(result.RemoteRead);
+        Assert.Empty(harness.CommandTexts);
+    }
+
+    [Fact]
+    public async Task An_exec_of_no_known_kind_is_refused_before_a_command_is_created()
+    {
+        var command = new FakeCommand { Output = Encoding.UTF8.GetBytes("never"), ExitStatus = 0 };
+        using var harness = new Harness(command);
+
+        var result = await harness.RunAsync(Exec() with { Kind = (RemoteExecKind)0 });
 
         Assert.NotEqual(SshConnectionErrorCode.None, result.ErrorCode);
         Assert.Null(result.RemoteRead);
@@ -222,7 +268,7 @@ public sealed class SshNetSessionReadTests
         || typeof(ILoggerProvider).IsAssignableFrom(type);
 
     private static RemoteReadExec Exec(int outputLimit = 64 * 1024, TimeSpan? timeout = null) =>
-        new(ProbeShellInvocation.CommandText, Script, outputLimit, timeout ?? TimeSpan.FromSeconds(10));
+        new(ProbeShellInvocation.CommandText, Script, outputLimit, timeout ?? TimeSpan.FromSeconds(10), RemoteExecKind.Read);
 
     private sealed class Harness : IDisposable
     {

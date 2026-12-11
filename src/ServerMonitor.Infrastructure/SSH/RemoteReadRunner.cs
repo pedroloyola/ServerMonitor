@@ -110,6 +110,11 @@ public sealed class RemoteReadRunner : IRemoteReadRunner
             try
             {
                 var exec = _buildExec(read, argument);
+                if (exec.Kind != RemoteExecKind.Read)
+                {
+                    throw new InvalidOperationException("A registered read runs only an exec of kind Read.");
+                }
+
                 result = await _transport
                     .ExecuteAsync(server, exec, ConnectionTimeout, cancellationToken)
                     .ConfigureAwait(false);
