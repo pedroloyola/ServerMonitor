@@ -506,9 +506,10 @@ internal sealed class SshNetSession(
     /// input (<see cref="RemoteReadInvocation"/>), with the read's own output cap and timeout. A user-started action
     /// (<see cref="RemoteActionInvocation"/>) takes this same path, with its script as the command and only its payload on
     /// standard input. The command text must match the exec's kind: a read runs only <c>sh -s</c>, an action only a
-    /// rule-valid <c>sh -c '&lt;script&gt;'</c>. Anything else, a mix of the two included, is refused before anything runs. Only standard output is kept: standard error is read to its end and dropped, at any
-    /// size, so a script that writes much to it (as <c>docker logs</c> does) still returns its output. Nothing here logs
-    /// the standard input or the output.
+    /// rule-valid <c>sh -c '&lt;script&gt;'</c>. Anything else, a mix of the two included, is refused before anything runs.
+    /// Only standard output is kept: standard error is read to its end and dropped, at any size, so a script that writes
+    /// much to it (as <c>docker logs</c> does) still returns its output. Nothing here logs the standard input or the
+    /// output.
     /// </summary>
     private async Task<RemoteReadExecution> ExecuteReadAsync(RemoteReadExec read, CancellationToken cancellationToken)
     {

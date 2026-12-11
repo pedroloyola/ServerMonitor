@@ -196,6 +196,18 @@ public sealed class RemoteReadRunnerTests
         Assert.Empty(fixture.Transport.Calls);
     }
 
+    [Fact]
+    public async Task An_exec_of_no_known_kind_on_the_read_path_fails_before_any_ssh_work()
+    {
+        var fixture = new Fixture((read, argument) =>
+            RemoteReadInvocation.Build(read, argument) with { Kind = (RemoteExecKind)0 });
+
+        var outcome = await fixture.Runner.RunAsync("unit.log", LinuxServer, "ssh.service", CancellationToken.None);
+
+        Assert.Equal(RemoteReadOutcomeKind.Failed, outcome.Kind);
+        Assert.Empty(fixture.Transport.Calls);
+    }
+
     // ---- 3. Refused before any SSH work. ----
 
     [Theory]
