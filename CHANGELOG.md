@@ -14,6 +14,18 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
   a versão nova (#95).
 
+## [1.1.23] — 2026-12-11
+
+### Extensões (interno)
+
+- **Ações remotas iniciadas pelo utilizador (ADR-035).** O código ganha uma forma de uma build acrescentar ações
+  num servidor que o utilizador inicia com um clique: cada ação corre só com um gesto de uso único emitido nesse
+  clique, nunca a partir do ciclo de monitorização, e só num servidor cuja chave já é confiada. A build deste
+  repositório não regista nenhuma ação, por isso a app não muda. A política de privacidade em inglês passa a
+  mencioná-lo (#129).
+- **Leituras e ações com tipo próprio.** Cada comando remoto passa a dizer se é uma leitura ou uma ação, e a sessão
+  SSH recusa um comando cujo texto não corresponda ao tipo (#130).
+
 ## [1.1.22] — 2026-12-08
 
 ### Extensões (interno)
