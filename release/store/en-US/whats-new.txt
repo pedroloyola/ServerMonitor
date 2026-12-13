@@ -2,6 +2,6 @@ ServerAlyzer 1.1.24 updates the privacy policy and makes internal changes. The s
 
 Privacy. The privacy policy has a new section on AI clients installed on your device. It explains what such a client could read, that it could send it to the AI service it uses, and that passwords, keys, tokens, logs and licence data are never shared.
 
-Command line. The app package now includes the serveralyzer-mcp command. In this version it only says that ServerAlyzer is not running or the AI connection is off: it reads nothing, opens nothing and sends nothing.
+Command line. The app package now includes the serveralyzer-mcp command. It has no use yet in this version: it gives no access to your data and sends nothing.
 
 Under the hood. Internal changes to how commands on your servers are run. Nothing changes in how the app looks or works.

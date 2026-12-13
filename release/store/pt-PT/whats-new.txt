@@ -2,6 +2,6 @@ O ServerAlyzer 1.1.24 atualiza a política de privacidade e traz alterações in
 
 Privacidade. A política de privacidade tem uma secção nova sobre clientes de IA instalados no seu dispositivo. Explica o que um cliente desses poderia ler, que o poderia enviar ao serviço de IA que usa, e que palavras-passe, chaves, tokens, registos e dados da licença nunca são partilhados.
 
-Linha de comandos. O pacote da aplicação inclui agora o comando serveralyzer-mcp. Nesta versão só indica que o ServerAlyzer não está em execução ou que a ligação de IA está desligada: não lê nada, não abre nada e não envia nada.
+Linha de comandos. O pacote da aplicação inclui agora o comando serveralyzer-mcp. Nesta versão ainda não tem utilidade: não dá acesso aos seus dados e não envia nada.
 
 Por dentro. Alterações internas na forma como os comandos são executados nos seus servidores. Nada muda no aspeto nem no funcionamento da aplicação.
