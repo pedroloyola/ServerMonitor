@@ -42,25 +42,15 @@ Store listing.
 
 ## Current contents
 
-Notes for **1.1.23** (package 1.1.23.0, tag `v1.1.23`). 1.1.11 is pending in the Store and 1.1.12 through
-1.1.22 were released on GitHub only, so these notes describe the user-visible changes since 1.1.11: the server detail
-CPU card shows the 1, 5 and 15 minute load average next to the CPU count on Linux and macOS (never 0 when the server
-does not report it), the 1-minute load average is recorded in the local history (both from 1.1.12), and the server
-detail can open extra per-server pages added by modules, with a way back to that server (from 1.1.13; the existing
-screens do not change). 1.1.14, 1.1.15 and 1.1.16 only change internal check plumbing (probe scheduling, on-request
-reads that nothing uses yet, and a way to add cycle observers that nothing registers yet), 1.1.17 only lets a
-module's server page name its server in the heading and keep another sidebar entry selected (off by default, so no
-page shown today changes), 1.1.18 only lets a module's server page choose how its heading is drawn, and 1.1.19 only
-lets a module's server page offer its own way back inside the page (in both, the existing screens do not change).
-None of them has a user-visible change, so they add nothing to these notes. 1.1.20 only stops the content of a
-settings page that scrolls from showing through the way-back link at the top; it is listed in the site changelog and
-adds nothing to these notes either. 1.1.21 only gives text fields, selectors and secondary buttons a visible grey
-fill in the light theme; it is listed in the site changelog and adds nothing to these notes either. 1.1.22 only
-adds the `serveralyzer-mcp` command that an AI client installed on the device can call (in this build it only says
-that ServerAlyzer is not running or the AI connection is off) and a privacy section on AI clients; both are listed in
-the site changelog and add nothing to these notes either. 1.1.23 only adds internal groundwork for actions on a
-server that you start yourself with a click; this build registers none, so nothing changes in how the app looks or
-works. It is listed in the site changelog and adds nothing to these notes either.
+Notes for **1.1.24** (package 1.1.24.0, tag `v1.1.24`). The Store is live at 1.1.21, so these notes cover only
+what changes for someone coming from 1.1.21: the privacy policy's new section on AI clients installed on the device
+(from 1.1.22), the `serveralyzer-mcp` command in the app package, which in this build only says that ServerAlyzer is
+not running or the AI connection is off and reads, opens and sends nothing (from 1.1.22), and internal changes to how
+remote commands are run (1.1.23: groundwork for actions on a server that you start yourself with a click, which this
+build does not register, and each remote command typed as a read or an action). 1.1.24 itself changes no app code.
+The existing screens do not change. The load average, the 1-minute load in the local history and the module pages
+(1.1.12, 1.1.13) and the light theme fills (1.1.21) are already in the Store and are not repeated here. Do not
+suggest that an AI client can be connected in this version.
 
-Known issues that are **not** fixed in 1.1.23 (large text size, switching between two high contrast
-themes) are listed in `docs/release/1.1.23-known-issues.md`. Do not describe them as fixed here.
+Known issues that are **not** fixed in 1.1.24 (large text size, switching between two high contrast
+themes) are listed in `docs/release/1.1.24-known-issues.md`. Do not describe them as fixed here.
