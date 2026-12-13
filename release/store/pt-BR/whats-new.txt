@@ -1,7 +1,7 @@
-O ServerAlyzer 1.1.23 mostra a carga média dos seus servidores Linux e macOS.
+O ServerAlyzer 1.1.24 atualiza a política de privacidade e traz mudanças internas. As telas que você já usa não mudam.
 
-Detalhes do servidor. O cartão da CPU mostra a carga média do último minuto, dos últimos 5 e dos últimos 15 minutos, ao lado do número de CPUs. Quando um servidor não informa esse valor, nada aparece: um valor ausente nunca é mostrado como 0.
+Privacidade. A política de privacidade tem uma seção nova sobre clientes de IA instalados no seu dispositivo. Ela explica o que um cliente desses poderia ler, que ele poderia enviar isso ao serviço de IA que usa, e que senhas, chaves, tokens, logs e dados da licença nunca são compartilhados.
 
-Histórico. O ServerAlyzer passa a salvar também a carga média de 1 minuto no histórico local do seu PC.
+Linha de comando. O pacote do aplicativo agora inclui o comando serveralyzer-mcp. Nesta versão ele ainda não tem utilidade: não dá acesso aos seus dados e não envia nada.
 
-Módulos. Os detalhes do servidor agora podem abrir páginas extras que os módulos adicionam para um servidor, com retorno a esse servidor. As telas existentes não mudam.
+Nos bastidores. Mudanças internas na forma como os comandos são executados nos seus servidores. Nada muda na aparência nem no funcionamento do aplicativo.

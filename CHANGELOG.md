@@ -5,14 +5,16 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
-### Produto
+## [1.1.24] — 2026-12-13
 
-- **Carga média no detalhe do servidor.** O cartão de CPU mostra a carga de 1, 5 e 15 minutos e o número de CPUs,
-  quando o servidor a reporta (#95).
-- **Histórico na versão 3 do esquema.** O histórico local ganha uma coluna para a carga de 1 minuto. A migração
-  mantém todas as amostras antigas. Atenção: depois de a nova versão abrir o histórico, uma versão anterior da app
-  deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
-  a versão nova (#95).
+### Documentação
+
+- **Notas da Microsoft Store a partir da 1.1.21.** A Store já oferece a 1.1.21, por isso o texto "What's new" (en-US,
+  pt-PT, pt-BR) passa a descrever só o que muda para quem vem da 1.1.21: a secção da política de privacidade sobre
+  clientes de IA, o comando `serveralyzer-mcp` e as alterações internas da 1.1.23. Deixa de anunciar a carga média e
+  as páginas de módulos, que já estavam na Store. O código da app não muda.
+- **"Por publicar" corrigido.** A carga média e o esquema v3 do histórico (#95) saíram na 1.1.12 e passam para essa
+  versão neste ficheiro.
 
 ## [1.1.23] — 2026-12-11
 
@@ -85,6 +87,17 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   predefinido), "Título · servidor", "servidor · Título", ou nenhum, quando a própria página desenha o seu cabeçalho e
   o shell mantém só o caminho de volta. As páginas que já usam `TitleNamesServer` continuam iguais, e os ecrãs
   existentes não mudam (#115).
+
+## [1.1.12] — 2026-11-18
+
+### Produto
+
+- **Carga média no detalhe do servidor.** O cartão de CPU mostra a carga de 1, 5 e 15 minutos e o número de CPUs,
+  quando o servidor a reporta (#95).
+- **Histórico na versão 3 do esquema.** O histórico local ganha uma coluna para a carga de 1 minuto. A migração
+  mantém todas as amostras antigas. Atenção: depois de a nova versão abrir o histórico, uma versão anterior da app
+  deixa de o conseguir usar. Desliga o histórico, mas não apaga nem altera os dados, e volta a funcionar ao reinstalar
+  a versão nova (#95).
 
 ## [1.1.7] — 2026-10-17
 
