@@ -61,6 +61,9 @@ Requisitos:
 Este repositório **não** publica instaladores para download direto: as
 [GitHub Releases](https://github.com/pedroloyola/ServerMonitor/releases) contêm as notas de versão e o código-fonte.
 Para compilar a partir do código, vê [Compilar a partir do código](#compilar-a-partir-do-código).
+O pacote da Microsoft Store é construído e submetido a partir de um repositório comercial privado, que usa
+este como submódulo; o build público, os scripts de `tools/release/` e a descrição do processo
+([`docs/release-automation.md`](docs/release-automation.md)) ficam aqui.
 
 ## Primeiros passos
 

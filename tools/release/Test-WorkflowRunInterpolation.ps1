@@ -29,7 +29,11 @@ function Assert-RunText([string] $Text) {
         if ($expression.Value -match '\b(inputs|steps|needs)\s*[.\[]|\bgithub\s*\.\s*event\s*[.\[]') { throw 'Unsafe workflow interpolation in run block.' }
     }
 }
-$names = @('store-submit.yml', 'store-certify.yml', 'store-status.yml', 'release-build.yml')
+# release-build.yml always. The Store workflows left this repository in December 2026 (ST-0 in
+# Test-ReleaseWorkflowShape.ps1 keeps them out); the private commercial repository runs this guard on its own
+# copies with -RepositoryRoot, so each is checked wherever it exists, and its own guard requires all four there.
+$names = @(@('store-submit.yml', 'store-certify.yml', 'store-status.yml') |
+    Where-Object { Test-Path -LiteralPath (Join-Path $RepositoryRoot ".github/workflows/$_") -PathType Leaf }) + @('release-build.yml')
 foreach ($name in $names) {
     $text = Get-Content -LiteralPath (Join-Path $RepositoryRoot ".github/workflows/$name") -Raw
     Assert-RunText $text

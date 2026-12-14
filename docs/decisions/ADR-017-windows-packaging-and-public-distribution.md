@@ -298,7 +298,9 @@ construído até publicarmos outro. Por isso:
   `Assert-PackageRuntime.ps1` falha fechado se o `Microsoft.NETCore.App` embutido (os `runtimeconfig.json`,
   os `deps.json` e a versão reportada pelos próprios ficheiros do runtime) estiver abaixo. Corre no CI, no
   `release-build.yml` e no `store-submit.yml` com o floor do checkout atual: um artefacto antigo ainda
-  descarregável deixa de ser submetível quando o floor o ultrapassa.
+  descarregável deixa de ser submetível quando o floor o ultrapassa. *(Nota, dezembro de 2026: o
+  `store-submit.yml` saiu deste repositório; as releases da Store saem de um repositório comercial
+  privado, que corre o mesmo `Assert-PackageRuntime.ps1` antes de submeter.)*
 - **Rastreabilidade.** Cada build empacotado regista commit, SDK, runtime embutido, floor, dependência do
   Windows App Runtime e SHA-256 (`<pacote>.build.json`, junto do artefacto, e no resumo do job).
 - **Processo.** Avaliação **mensal** das releases de servicing do .NET. Objetivo: uma atualização segura

@@ -1,7 +1,7 @@
-<# G8. Every action used by a workflow that holds Store secrets or writes GitHub Releases must be pinned
-   to a full 40-character commit SHA, with the release it corresponds to in a trailing comment. A tag
-   (@v4) or a branch is a moving reference: whoever controls that repository decides what runs next to
-   the credentials. No third-party YAML dependency; unsupported shapes fail closed. #>
+<# G8. Every action used by a workflow that writes GitHub Releases or holds Store secrets (where the Store
+   workflows run) must be pinned to a full 40-character commit SHA, with the release it corresponds to in a
+   trailing comment. A tag (@v4) or a branch is a moving reference: whoever controls that repository decides
+   what runs next to the credentials. No third-party YAML dependency; unsupported shapes fail closed. #>
 [CmdletBinding()]
 param([string] $RepositoryRoot = (Join-Path $PSScriptRoot '../..'), [switch] $SelfTest)
 Set-StrictMode -Version Latest
@@ -24,7 +24,11 @@ function Assert-ActionPins([string] $Text) {
     return $count
 }
 
-$names = @('release-build.yml', 'store-submit.yml', 'store-certify.yml', 'store-status.yml')
+# release-build.yml always. The Store workflows left this repository in December 2026 (ST-0 in
+# Test-ReleaseWorkflowShape.ps1 keeps them out); the private commercial repository runs this guard on its own
+# copies with -RepositoryRoot, so each is checked wherever it exists, and its own guard requires all four there.
+$names = @('release-build.yml') + @(@('store-submit.yml', 'store-certify.yml', 'store-status.yml') |
+    Where-Object { Test-Path -LiteralPath (Join-Path $RepositoryRoot ".github/workflows/$_") -PathType Leaf })
 foreach ($name in $names) {
     $text = Get-Content -LiteralPath (Join-Path $RepositoryRoot ".github/workflows/$name") -Raw
     $count = Assert-ActionPins $text
