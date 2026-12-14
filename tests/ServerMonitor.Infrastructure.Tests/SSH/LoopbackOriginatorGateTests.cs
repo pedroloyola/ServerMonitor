@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using ServerMonitor.Infrastructure.SSH;
+using Xunit.Sdk;
 
 namespace ServerMonitor.Infrastructure.Tests.SSH;
 
@@ -45,37 +46,114 @@ public sealed class LoopbackOriginatorGateTests
         Assert.False(sealedAgain.Admitted);
     }
 
+    /// <summary>
+    /// Only a failure path waits this long: a healthy child connects in milliseconds, and the accept also ends
+    /// as soon as the child exits, so this bound never decides a passing run.
+    /// </summary>
+    private static readonly TimeSpan AcceptFailsafe = TimeSpan.FromMinutes(2);
+
+    private const string ForeignAdmitted = "a foreign connection must be rejected while armed";
+    private const string ArmConsumed = "a rejected foreign connection must not consume the arm";
+
+    /// <summary>Repeated in every normal run, so a start-up race shows up as a failed round, not a rare flake.</summary>
+    public static TheoryData<int> Rounds()
+    {
+        var rounds = new TheoryData<int>();
+        for (var round = 1; round <= 20; round++)
+        {
+            rounds.Add(round);
+        }
+
+        return rounds;
+    }
+
+    [Theory]
+    [MemberData(nameof(Rounds))]
+    public async Task A_connection_from_a_child_process_is_rejected_even_while_armed_and_does_not_consume_the_arm(int round)
+    {
+        _ = round;
+        await RunChildConnectionScenarioAsync(gate => new RealGate(gate));
+    }
+
     [Fact]
-    public async Task A_connection_from_a_child_process_is_rejected_even_while_armed_and_does_not_consume_the_arm()
+    public async Task Counterproof_a_gate_that_admits_a_foreign_owner_fails_the_child_scenario()
+    {
+        var failure = await Assert.ThrowsAnyAsync<XunitException>(
+            () => RunChildConnectionScenarioAsync(gate => new AdmitsForeignOwnerGate(gate)));
+        Assert.Contains(ForeignAdmitted, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Counterproof_a_gate_that_consumes_the_arm_on_a_foreign_owner_fails_the_child_scenario()
+    {
+        var failure = await Assert.ThrowsAnyAsync<XunitException>(
+            () => RunChildConnectionScenarioAsync(gate => new ConsumesArmGate(gate)));
+        Assert.Contains(ArmConsumed, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Counterproof_a_child_that_never_connects_fails_clearly_and_is_not_left_running()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var decoy = new TcpListener(IPAddress.Loopback, 0);
+        decoy.Start();
+        var decoyPort = (uint)((IPEndPoint)decoy.LocalEndpoint).Port;
+
+        // The child is alive and holds a connection, but to the decoy: it never reaches the listener under test.
+        Process watcher;
+        XunitException failure;
+        using (var child = ChildProcess.ConnectAndHold(decoyPort))
+        {
+            watcher = Process.GetProcessById(child.Pid);
+            failure = await Assert.ThrowsAnyAsync<XunitException>(
+                () => AcceptChildOrFailAsync(listener, child, TimeSpan.FromSeconds(2)));
+        }
+
+        using (watcher)
+        {
+            Assert.Contains("did not connect within the 2 s failsafe", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("Child exited: no", failure.Message, StringComparison.Ordinal);
+            Assert.True(watcher.WaitForExit(5000), "the child must not outlive its test");
+        }
+    }
+
+    /// <summary>
+    /// The child scenario against the REAL gate, or against a test-side mutant wrapped around it: a connection
+    /// from another process is rejected (sealed and armed, logged with the child's PID), the rejection leaves the
+    /// arm in place, and our own connection is then admitted with that same arm.
+    /// </summary>
+    private static async Task RunChildConnectionScenarioAsync(Func<LoopbackOriginatorGate, IGateUnderTest> wrap)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var boundPort = (uint)((IPEndPoint)listener.LocalEndpoint).Port;
 
         using var child = ChildProcess.ConnectAndHold(boundPort);
-        using var acceptTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        using var accepted = await AcceptChildOrFailAsync(listener, child, acceptTimeout.Token);
+        using var accepted = await AcceptChildOrFailAsync(listener, child, AcceptFailsafe);
         var originatorPort = (uint)((IPEndPoint)accepted.Client.RemoteEndPoint!).Port;
-        var gate = new LoopbackOriginatorGate();
+        var gate = wrap(new LoopbackOriginatorGate());
 
         var sealedDecision = gate.Evaluate("127.0.0.1", originatorPort, boundPort);
-        Assert.False(sealedDecision.Admitted);
+        Assert.False(sealedDecision.Admitted, "a foreign connection must be rejected while sealed");
         Assert.Equal(child.Pid, sealedDecision.OwnerPid); // logged with the originator's PID
+        Assert.NotEqual(Environment.ProcessId, child.Pid); // really another process
 
         gate.ArmNext();
         var decision = gate.Evaluate("127.0.0.1", originatorPort, boundPort);
 
-        Assert.False(decision.Admitted);
+        Assert.False(decision.Admitted, ForeignAdmitted);
         Assert.Equal(OriginatorRejection.ForeignOwner, decision.Rejection);
         Assert.Equal(child.Pid, decision.OwnerPid);
-        Assert.True(gate.IsArmed);
+        Assert.True(gate.IsArmed, ArmConsumed);
 
         // Control: our own connection to the same listener is still admitted with the SAME arm.
         using var own = new TcpClient(AddressFamily.InterNetwork);
         await own.ConnectAsync(IPAddress.Loopback, (int)boundPort);
-        using var ownAccepted = await listener.AcceptTcpClientAsync(acceptTimeout.Token);
+        using var ownAcceptTimeout = new CancellationTokenSource(AcceptFailsafe);
+        using var ownAccepted = await listener.AcceptTcpClientAsync(ownAcceptTimeout.Token);
         var ownPort = (uint)((IPEndPoint)ownAccepted.Client.RemoteEndPoint!).Port;
-        Assert.True(gate.Evaluate("127.0.0.1", ownPort, boundPort).Admitted);
+        Assert.True(gate.Evaluate("127.0.0.1", ownPort, boundPort).Admitted, "our own connection must be admitted with the same arm");
     }
 
     [Fact]
@@ -122,23 +200,43 @@ public sealed class LoopbackOriginatorGateTests
     }
 
     /// <summary>
-    /// Accepts the child's connection; when the budget expires, fails with ONE message describing the child
-    /// (exited or not, exit code, bounded sanitized stdout/stderr tails) instead of a bare cancellation.
+    /// Accepts the child's connection, racing the accept against the child's exit: it returns as soon as the
+    /// child connects and fails as soon as the child exits. The failsafe only bounds a child that neither connects
+    /// nor exits, and it can only fail the test. Every failure is ONE message describing the child (exited or not,
+    /// exit code, bounded sanitized stdout/stderr tails) instead of a bare cancellation.
     /// </summary>
     private static async Task<TcpClient> AcceptChildOrFailAsync(
         TcpListener listener,
         ChildProcess child,
-        CancellationToken budget)
+        TimeSpan failsafe)
     {
-        try
+        using var stop = new CancellationTokenSource(failsafe);
+        var accept = listener.AcceptTcpClientAsync(stop.Token).AsTask();
+        var exit = child.WaitForExitAsync(stop.Token);
+        var first = await Task.WhenAny(accept, exit);
+        if (first == accept && accept.IsCompletedSuccessfully)
         {
-            return await listener.AcceptTcpClientAsync(budget);
+            stop.Cancel();
+            await Task.WhenAny(exit); // observed, never thrown
+            return accept.Result;
         }
-        catch (OperationCanceledException) when (budget.IsCancellationRequested)
+
+        var what = exit.IsCompletedSuccessfully
+            ? "exited before its connection was accepted"
+            : $"did not connect within the {failsafe.TotalSeconds.ToString("0.##", CultureInfo.InvariantCulture)} s failsafe";
+        stop.Cancel();
+        await Task.WhenAny(Task.WhenAll(accept, exit)); // observed, never thrown
+        if (accept.IsCompletedSuccessfully)
         {
-            Assert.Fail(child.DescribeAcceptFailure());
-            throw new UnreachableException();
+            accept.Result.Dispose(); // a late connection is not used
         }
+        else if (accept.IsFaulted)
+        {
+            await accept; // a real accept error, not the child's
+        }
+
+        Assert.Fail(child.DescribeAcceptFailure(what));
+        throw new UnreachableException();
     }
 
     private sealed class ThrowingLookup : ITcpOwnerLookup
@@ -148,8 +246,69 @@ public sealed class LoopbackOriginatorGateTests
         public bool IsLoopbackListenerOwnedBy(int port, int processId) => throw new InvalidOperationException();
     }
 
+    /// <summary>The gate as the child scenario drives it: the production gate, or a test-side mutant around it.</summary>
+    private interface IGateUnderTest
+    {
+        bool IsArmed { get; }
+
+        void ArmNext();
+
+        OriginatorDecision Evaluate(string? originatorHost, uint originatorPort, uint boundPort);
+    }
+
+    private sealed class RealGate(LoopbackOriginatorGate gate) : IGateUnderTest
+    {
+        public bool IsArmed => gate.IsArmed;
+
+        public void ArmNext() => gate.ArmNext();
+
+        public OriginatorDecision Evaluate(string? originatorHost, uint originatorPort, uint boundPort) =>
+            gate.Evaluate(originatorHost, originatorPort, boundPort);
+    }
+
+    /// <summary>Counterproof mutant: admits (and seals on) a foreign owner while armed.</summary>
+    private sealed class AdmitsForeignOwnerGate(LoopbackOriginatorGate gate) : IGateUnderTest
+    {
+        public bool IsArmed => gate.IsArmed;
+
+        public void ArmNext() => gate.ArmNext();
+
+        public OriginatorDecision Evaluate(string? originatorHost, uint originatorPort, uint boundPort)
+        {
+            var decision = gate.Evaluate(originatorHost, originatorPort, boundPort);
+            if (decision.Rejection == OriginatorRejection.ForeignOwner && gate.IsArmed)
+            {
+                gate.Seal();
+                return OriginatorDecision.Admit(decision.OwnerPid!.Value);
+            }
+
+            return decision;
+        }
+    }
+
+    /// <summary>Counterproof mutant: still rejects a foreign owner, but consumes the arm doing so.</summary>
+    private sealed class ConsumesArmGate(LoopbackOriginatorGate gate) : IGateUnderTest
+    {
+        public bool IsArmed => gate.IsArmed;
+
+        public void ArmNext() => gate.ArmNext();
+
+        public OriginatorDecision Evaluate(string? originatorHost, uint originatorPort, uint boundPort)
+        {
+            var decision = gate.Evaluate(originatorHost, originatorPort, boundPort);
+            if (decision.Rejection == OriginatorRejection.ForeignOwner)
+            {
+                gate.Seal();
+            }
+
+            return decision;
+        }
+    }
+
     /// <summary>
-    /// A child Windows PowerShell that connects to <c>127.0.0.1:port</c> and holds the socket. Identity (PID,
+    /// A child that connects to <c>127.0.0.1:port</c> and holds the socket: the system's native <c>curl.exe</c> in
+    /// telnet mode, which connects within milliseconds (no runtime to warm up, unlike Windows PowerShell), sends
+    /// nothing, and keeps the connection while its redirected stdin stays open. Identity (PID,
     /// image, start time) is recorded at start and revalidated before that exact PID - and only that PID - is
     /// killed (BOSS §17). stdout/stderr are drained asynchronously from start so the child can never block on a
     /// full pipe; each line is sanitized as it arrives and only the last whole lines (up to
@@ -178,22 +337,26 @@ public sealed class LoopbackOriginatorGateTests
 
         public static ChildProcess ConnectAndHold(uint port)
         {
-            var powershell = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.System),
-                "WindowsPowerShell",
-                "v1.0",
-                "powershell.exe");
-            var info = new ProcessStartInfo(powershell)
+            var curl = Path.Combine(Environment.SystemDirectory, "curl.exe");
+            if (!File.Exists(curl))
+            {
+                throw new InvalidOperationException($"The child needs the system curl.exe, which was not found at {curl}.");
+            }
+
+            // stdin is redirected and left open until Dispose: telnet mode holds the connection while it can still
+            // read input. -q ignores any curlrc; --noproxy keeps the connection direct.
+            var info = new ProcessStartInfo(curl)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                RedirectStandardInput = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
             foreach (var argument in new[]
                      {
-                         "-NoProfile", "-NonInteractive", "-Command",
-                         $"$c = New-Object System.Net.Sockets.TcpClient; $c.Connect('127.0.0.1', {port}); Start-Sleep -Seconds 60"
+                         "-q", "--silent", "--show-error", "--noproxy", "*",
+                         $"telnet://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}"
                      })
             {
                 info.ArgumentList.Add(argument);
@@ -238,8 +401,10 @@ public sealed class LoopbackOriginatorGateTests
             }
         }
 
-        public string DescribeAcceptFailure() =>
-            Describe(Pid, "did not connect within the accept budget", DescribeExit(_process), false, _stdout, _stderr);
+        public Task WaitForExitAsync(CancellationToken cancellationToken) => _process.WaitForExitAsync(cancellationToken);
+
+        public string DescribeAcceptFailure(string what) =>
+            Describe(Pid, what, DescribeExit(_process), false, _stdout, _stderr);
 
         public void Dispose()
         {
