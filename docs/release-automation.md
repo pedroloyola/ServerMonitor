@@ -313,11 +313,13 @@ Inputs: the release tag, the run id of that tag's `release-build` run, the packa
    only while it processes the commit (documented and inferred, not yet observed: first live proof
    at 1.1.9). The step reads the submission (`msstore submission get`) at
    most 30 times, 20 s apart, while it is `CommitStarted` or `PreProcessing`, and stops at the first
-   other status. It then requires `Certification` or `PendingPublication` and, on a re-read of the
+   other status. It then requires `Certification`, `Release` or `PendingPublication` (exact, case
+   included; `Release` can follow `PreProcessing` directly, as it did for 1.1.24) and, on a re-read of the
    same submission id, `targetPublishMode` still `Manual` (the hold survived the commit), the package
    named `ServerAlyzer_<version>_x64_<sha7>.msix` as `Uploaded` with `version` equal to the expected
    one and no other live package of that or a newer version.
-   `CommitFailed`, `PreProcessingFailed` or any other status, a version mismatch, another submission
+   `CommitFailed`, `PreProcessingFailed`, `ReleaseFailed`, `Publishing`, `Published` or any other
+   status, a version mismatch, another submission
    id and a timeout fail the run. The submission is then left as it is: nothing can go live, because
    of the publishing hold; to stop it, cancel it in Partner Center (R4). It prints only status, id
    and the packages' `fileName / fileStatus / version`, never the submission JSON; like the other
@@ -823,8 +825,8 @@ Everything the workflows rely on runs offline:
 ./tools/release/Get-SubmissionState.ps1 -SelfTest        # status mapping, 18 cases
 ./tools/release/Assert-NoPendingSubmission.ps1 -SelfTest # in-flight guard through its default allowed statuses (pinned); status must be one string, a Partner Center status never printed raw (no workflow command), 25 cases
 ./tools/release/Assert-StagedSubmission.ps1 -SelfTest    # staged draft (P-1): PendingCommit, id, hold, visibility, one pending upload under the tag-bound file name, version optional before the commit (STORE-PIPE-1), each a single JSON string (never a one-element array); applicationPackages a JSON array; a non-string fileStatus refused; SVA-9 regression, 56 cases + 3 main-path cases (-ListingReport, step summary and output: no SAS, no workflow command)
-./tools/release/Wait-CommittedSubmission.ps1 -SelfTest   # store-certify after the commit (STORE-PIPE-1): bounded wait through CommitStarted/PreProcessing, end state, re-read, package Uploaded as the expected version, the hold re-asserted, SAS URL never printed, no workflow command, 34 cases
-./tools/release/Test-StoreStageCertify.ps1                # weaken each staged-draft / in-flight / post-commit check in a copy; the named case must fail, 39 mutations
+./tools/release/Wait-CommittedSubmission.ps1 -SelfTest   # store-certify after the commit (STORE-PIPE-1): bounded wait through CommitStarted/PreProcessing, end state, re-read, package Uploaded as the expected version, the hold re-asserted, Release as a processed status, SAS URL never printed, no workflow command, 45 cases
+./tools/release/Test-StoreStageCertify.ps1                # weaken each staged-draft / in-flight / post-commit check in a copy; the named case must fail, 42 mutations
 ./tools/release/Test-ReleaseRunProvenance.ps1             # release run provenance (G4), 40 cases
 ./tools/release/Test-ManualPublishMode.ps1                # publishing hold in store-status (G6), 20 cases
 ./tools/release/Test-HardeningMutations.ps1               # weaken each G4/G6 check and the pin/wiring guards; require detection

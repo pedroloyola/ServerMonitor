@@ -14,13 +14,19 @@
       * the submission must be the committed one (same numeric id); anything else fails;
       * while the status is CommitStarted or PreProcessing it waits -IntervalSeconds and reads again, at most
         -MaxReads reads in all, and fails on timeout;
-      * the first status that is not one of those ends the wait. Certification or PendingPublication goes on;
-        CommitFailed, PreProcessingFailed, any other failure, any other status (including PendingCommit: the
-        commit did not take) and an unreadable read fail;
-      * then a RE-READ, which must still be the same submission in Certification or PendingPublication, in
-        which the package with -ExpectedPackageFileName is 'Uploaded' with version == -ExpectedPackageVersion,
+      * the first status that is not one of those ends the wait. Certification, Release or PendingPublication
+        goes on; CommitFailed, PreProcessingFailed, ReleaseFailed, any other failure, any other status
+        (including PendingCommit: the commit did not take; Publishing; Published) and an unreadable read fail.
+        Statuses match exactly, letter case included;
+      * then a RE-READ, which must still be the same submission in Certification, Release or
+        PendingPublication, with targetPublishMode Manual (the hold), in which the package with -ExpectedPackageFileName is 'Uploaded' with version == -ExpectedPackageVersion,
         no other package of that name or of a newer or equal version is live, and every fileStatus and version
         is a single string (PR #56 Relay L-4).
+
+    Release is a status Partner Center can report right after PreProcessing (seen at the 1.1.24
+    certification: CommitStarted, PreProcessing, then Release, with the hold kept and the package Uploaded);
+    store-status reports it as CERTIFICATION IN PROGRESS. It is treated like Certification: the same re-read
+    must prove the submission id, the hold and the package.
 
     A failure leaves the submission as it is. Nothing can go live: the commit kept the publishing hold. Recovery
     is R4 (cancel the submission in Partner Center).
@@ -52,7 +58,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $STATUS_IN_PROGRESS = @('CommitStarted', 'PreProcessing')
-$STATUS_PROCESSED = @('Certification', 'PendingPublication')
+$STATUS_PROCESSED = @('Certification', 'Release', 'PendingPublication')
 
 function ConvertTo-LogSafe($Value) {
     <# STORE-PIPE-1 round 2 (Vigil L-1): a value read from Partner Center is printed only if it is plainly
@@ -154,14 +160,14 @@ function Wait-CommittedSubmission {
         break
     }
     if ($STATUS_PROCESSED -cnotcontains $status) {
-        return & $fail "the committed submission ended in status '$(ConvertTo-LogSafe $status)', not Certification or PendingPublication" $reads
+        return & $fail "the committed submission ended in status '$(ConvertTo-LogSafe $status)', not Certification, Release or PendingPublication" $reads
     }
 
     # The re-read: the state the package proof is made on.
     $reads++
     $read = Read-Committed $Reader $ExpectedSubmissionId
     if ($read.ContainsKey('Error')) { return & $fail $read.Error $reads }
-    if ($STATUS_PROCESSED -cnotcontains $read.Status) { return & $fail "on the re-read the submission is in status '$(ConvertTo-LogSafe $read.Status)', not Certification or PendingPublication" $reads }
+    if ($STATUS_PROCESSED -cnotcontains $read.Status) { return & $fail "on the re-read the submission is in status '$(ConvertTo-LogSafe $read.Status)', not Certification, Release or PendingPublication" $reads }
     # STORE-PIPE-1 round 2 (Vigil, optional): the commit must have kept the publishing hold.
     $mode = Get-ScalarField $read.Submission 'targetPublishMode'
     if (-not ($mode -is [string] -and [string]::Equals($mode, 'Manual', [StringComparison]::OrdinalIgnoreCase))) {
@@ -198,6 +204,18 @@ if ($SelfTest) {
         @{ Name = 'already PendingPublication'; Reads = @((New-Read 'PendingPublication' $processed), (New-Read 'PendingPublication' $processed)); Ok = $true; ExpectReads = 2 }
         @{ Name = 'PascalCase package fields'; Reads = @((New-Read 'Certification' @([ordered] @{ FileName = $file; FileStatus = 'Uploaded'; Version = '1.1.8.0' })), (New-Read 'Certification' @([ordered] @{ FileName = $file; FileStatus = 'Uploaded'; Version = '1.1.8.0' }))); Ok = $true; ExpectReads = 2 }
         @{ Name = 'old package left PendingDelete'; Reads = @((New-Read 'Certification' @($processed[0], [ordered] @{ fileName = 'ServerAlyzer_1.1.7.0_x64_1ff0fe3.msix'; fileStatus = 'PendingDelete'; version = '1.1.7.0' })), (New-Read 'Certification' @($processed[0], [ordered] @{ fileName = 'ServerAlyzer_1.1.7.0_x64_1ff0fe3.msix'; fileStatus = 'PendingDelete'; version = '1.1.7.0' }))); Ok = $true; ExpectReads = 2 }
+        # Release after PreProcessing (seen at the 1.1.24 certification): processed, with the same re-read proof.
+        @{ Name = 'PreProcessing -> Release, version filled in'; Reads = @((New-Read 'PreProcessing'), (New-Read 'Release' $processed), (New-Read 'Release' $processed)); Ok = $true; ExpectReads = 3 }
+        @{ Name = 'Certification -> Release on the re-read'; Reads = @((New-Read 'Certification' $processed), (New-Read 'Release' $processed)); Ok = $true; ExpectReads = 2 }
+        @{ Name = 'Release with the hold lost (Immediate)'; Reads = @((New-Read 'Release' $processed), (New-Read 'Release' $processed -Mode 'Immediate')); Ok = $false; ExpectReads = 2 }
+        @{ Name = 'Release with the package not Uploaded'; Reads = @((New-Read 'Release' @([ordered] @{ fileName = $file; fileStatus = 'PendingUpload'; version = '1.1.8.0' })), (New-Read 'Release' @([ordered] @{ fileName = $file; fileStatus = 'PendingUpload'; version = '1.1.8.0' }))); Ok = $false; ExpectReads = 2 }
+        @{ Name = 'Release with another version'; Reads = @((New-Read 'Release' @([ordered] @{ fileName = $file; fileStatus = 'Uploaded'; version = '1.1.9.0' })), (New-Read 'Release' @([ordered] @{ fileName = $file; fileStatus = 'Uploaded'; version = '1.1.9.0' }))); Ok = $false; ExpectReads = 2 }
+        @{ Name = 'Release in other case'; Reads = @((New-Read 'release' $processed), (New-Read 'release' $processed)); Ok = $false; ExpectReads = 1 }
+        @{ Name = 'ends in ReleaseFailed'; Reads = @((New-Read 'PreProcessing'), (New-Read 'ReleaseFailed' $processed)); Ok = $false; ExpectReads = 2 }
+        @{ Name = 're-read moved on to ReleaseFailed'; Reads = @((New-Read 'Release' $processed), (New-Read 'ReleaseFailed' $processed)); Ok = $false; ExpectReads = 2 }
+        @{ Name = 'ends in Publishing'; Reads = @((New-Read 'PreProcessing'), (New-Read 'Publishing' $processed)); Ok = $false; ExpectReads = 2 }
+        @{ Name = 'ends in Published'; Reads = @((New-Read 'PreProcessing'), (New-Read 'Published' $processed)); Ok = $false; ExpectReads = 2 }
+        @{ Name = 're-read moved on to Published'; Reads = @((New-Read 'Release' $processed), (New-Read 'Published' $processed)); Ok = $false; ExpectReads = 2 }
         @{ Name = 'ends in PreProcessingFailed'; Reads = @((New-Read 'CommitStarted'), (New-Read 'PreProcessingFailed')); Ok = $false; ExpectReads = 2 }
         @{ Name = 'ends in CommitFailed'; Reads = @((New-Read 'CommitFailed')); Ok = $false; ExpectReads = 1 }
         @{ Name = 'ends in CertificationFailed'; Reads = @((New-Read 'PreProcessing'), (New-Read 'CertificationFailed')); Ok = $false; ExpectReads = 2 }

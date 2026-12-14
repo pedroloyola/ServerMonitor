@@ -234,7 +234,7 @@ jobs:
 
       # STORE-PIPE-1: Partner Center fills in the package version only while it processes the commit
       # (CommitStarted, PreProcessing). Wait for that, bounded (30 reads, 20 s apart), stopping at the first
-      # end state; then require Certification or PendingPublication and, on a re-read, the uploaded file
+      # end state; then require Certification, Release or PendingPublication and, on a re-read, the uploaded file
       # Uploaded as the expected version with nothing newer. A failure or a timeout fails the run and leaves
       # the submission as it is (the publishing hold still holds; to stop it, cancel it in Partner Center, R4).
       - name: Wait for Partner Center to process the commit and prove the package

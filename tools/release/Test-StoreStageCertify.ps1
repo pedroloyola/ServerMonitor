@@ -84,6 +84,13 @@ $mutations = @(
        Old = 'if ($reads -ge $MaxReads) {'; New = 'if ($false) {'; Case = 'never leaves PreProcessing (timeout)' }
     @{ Name = 'failed end state accepted'; Guard = 'Wait-CommittedSubmission.ps1'
        Old = 'if ($STATUS_PROCESSED -cnotcontains $status) {'; New = 'if ($false) {'; Case = 'ends in PreProcessingFailed' }
+    # Release is a processed status (seen at the 1.1.24 certification), matched exactly like the others.
+    @{ Name = 'Release not accepted as processed'; Guard = 'Wait-CommittedSubmission.ps1'
+       Old = "`$STATUS_PROCESSED = @('Certification', 'Release', 'PendingPublication')"; New = "`$STATUS_PROCESSED = @('Certification', 'PendingPublication')"; Case = 'PreProcessing -> Release, version filled in' }
+    @{ Name = 'Release waited on as in progress'; Guard = 'Wait-CommittedSubmission.ps1'
+       Old = "`$STATUS_IN_PROGRESS = @('CommitStarted', 'PreProcessing')"; New = "`$STATUS_IN_PROGRESS = @('CommitStarted', 'PreProcessing', 'Release')"; Case = 'PreProcessing -> Release, version filled in' }
+    @{ Name = 'end state matched case-insensitively'; Guard = 'Wait-CommittedSubmission.ps1'
+       Old = 'if ($STATUS_PROCESSED -cnotcontains $status) {'; New = 'if ($STATUS_PROCESSED -notcontains $status) {'; Case = 'Release in other case' }
     @{ Name = 're-read status not checked'; Guard = 'Wait-CommittedSubmission.ps1'
        Old = 'if ($STATUS_PROCESSED -cnotcontains $read.Status) {'; New = 'if ($false) {'; Case = 're-read regressed to a failure' }
     @{ Name = 'committed submission id not bound'; Guard = 'Wait-CommittedSubmission.ps1'
