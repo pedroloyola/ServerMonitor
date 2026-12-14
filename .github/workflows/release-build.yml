@@ -5,9 +5,10 @@ name: Release build
 # explicit manual dispatch with create_release=true (G2): a tag push builds and checks, and
 # never publishes anything outside the run.
 #
-# This workflow never talks to the Microsoft Store. It holds no Store secrets and has no
-# access to the `microsoft-store` environment. Submitting is store-submit.yml's job, and it
-# starts from the artifact this workflow produced.
+# This workflow never talks to the Microsoft Store and holds no Store secrets. Store releases
+# are built and submitted from the private commercial repository (since December 2026), which
+# runs the scripts in tools/release from this repository; Test-ReleaseWorkflowShape.ps1 (ST-0)
+# fails if any workflow here reaches the Store again.
 
 on:
   push:
@@ -169,8 +170,8 @@ jobs:
 
           $version = $env:PACKAGE_VERSION
           # The commit actually built (the checked-out tag), not github.sha: on a manual dispatch
-          # github.sha is the commit of the ref the dispatch ran on. store-submit binds this name to
-          # the tag commit (G4).
+          # github.sha is the commit of the ref the dispatch ran on. The Store submission binds this
+          # name to the tag commit (G4).
           $builtCommit = (git rev-parse HEAD).Trim()
           if ($builtCommit -cnotmatch '\A[0-9a-f]{40}\z') { throw 'Could not resolve the built commit.' }
           $shortSha = $builtCommit.Substring(0, 7)

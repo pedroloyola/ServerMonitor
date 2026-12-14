@@ -3,6 +3,15 @@
 How a ServerAlyzer release goes from a tag to a Microsoft Store submission, what each
 workflow is allowed to do, and what still needs a person.
 
+> **Store releases go out from the private commercial repository (December 2026).** That
+> repository pins this one as a submodule, builds the Store package from the same tag and runs the
+> Store workflows (`store-submit`, `store-certify`, `store-status`), calling the scripts in
+> `tools/release/` from here. Those three workflows, and every Store environment and secret, were
+> removed from this repository; `Test-ReleaseWorkflowShape.ps1` (ST-0) fails CI if a workflow here
+> uses `msstore`, joins an environment or names a Store secret again. This repository keeps
+> `release-build.yml` (the public MSIX, checked), `ci.yml`, the release scripts with their self-tests,
+> `release/store/` and this description of the Store stages, which the commercial workflows follow.
+
 The design principle throughout: **the pipeline can prepare and submit, but it can never
 make the product public.** Publishing stays a human act. Since REL.0E (P-1) preparing and
 submitting are also separate human decisions: `store-submit` only **stages** a draft, and only a
@@ -12,15 +21,14 @@ Center UI after a manual edit there (owner decision (ii), step 5b of the human p
 
 ## The four workflows
 
-| workflow | trigger | talks to the Store | commits to certification | can publish |
-| --- | --- | --- | --- | --- |
-| `release-build.yml` | tag `v*` builds and checks; a GitHub Release only by manual dispatch | no | no | no |
-| `store-submit.yml` | manual dispatch only (`STAGE`); provenance job, then the `microsoft-store` environment | yes: uploads into a draft | **no** | no |
-| `store-certify.yml` | manual dispatch only (`CERTIFY <version>`); provenance job, then the `microsoft-store` environment | yes: commits the staged draft, only if nobody edited it in Partner Center (otherwise step 5b, in the Partner Center UI) | yes | no |
-| `store-status.yml` | manual dispatch only, `microsoft-store-status` environment | reads only | no | no |
+| workflow | where it runs | trigger | talks to the Store | commits to certification | can publish |
+| --- | --- | --- | --- | --- | --- |
+| `release-build.yml` | this repository (the public MSIX) | tag `v*` builds and checks; a GitHub Release only by manual dispatch | no | no | no |
+| `store-submit.yml` | the private commercial repository | manual dispatch only (`STAGE`); provenance job, then the `microsoft-store` environment | yes: uploads into a draft | **no** | no |
+| `store-certify.yml` | the private commercial repository | manual dispatch only (`CERTIFY <version>`); provenance job, then the `microsoft-store` environment | yes: commits the staged draft, only if nobody edited it in Partner Center (otherwise step 5b, in the Partner Center UI) | yes | no |
+| `store-status.yml` | the private commercial repository | manual dispatch only, `microsoft-store-status` environment | reads only | no | no |
 
-`release-build.yml` holds no Store secrets at all: it is not attached to the environment
-that carries them.
+No workflow of this repository holds a Store secret or joins an environment (ST-0).
 
 ### 1. `release-build.yml`
 
@@ -78,11 +86,17 @@ with `contents: write`. `attach_package` stays `false` by default. The MSIX name
 that was actually checked out (`git rev-parse HEAD`), not `github.sha`, which on a manual dispatch is
 the commit of the branch the dispatch ran on.
 
+> **Sections 2, 2b and 3** describe the Store workflows as they ran in this repository until
+> December 2026. The commercial repository's workflows of the same names keep these stages and call
+> the same scripts; their runner, environments and secrets are set up there, and their run logs are
+> that repository's. Where these sections say a shape guard here enforces something, that held while
+> the workflows lived here.
+
 ### 2. `store-submit.yml` (stage only)
 
 Takes the artifact from a `release-build` run and **stages** it in a Partner Center draft of the
 existing product. It never commits: there is no commit step in the workflow, and
-`Test-ReleaseWorkflowShape.ps1` fails CI if one is added (P-1).
+`Test-ReleaseWorkflowShape.ps1` failed CI if one was added (P-1).
 
 It never builds. The package must arrive from a specific run id and its SHA-256 must match
 what the operator types in, so the thing that gets certified is provably the thing that was
@@ -259,7 +273,7 @@ only other steps are the repository's own `run:` steps and two pinned actions, `
 (store-submit) `actions/download-artifact`; none of the `run:` steps writes `GITHUB_PATH` (VERIFIED by
 search), and neither action is expected to (HYPOTHESIS). A change adding one is a workflow change under
 review (Vigil #66 Nit-2). `Test-ReleaseWorkflowShape.ps1` (M-1)
-refuses the action, any other download of `msstore-cli`, an installer call with arguments, a condition
+refused the action, any other download of `msstore-cli`, an installer call with arguments, a condition
 or `continue-on-error` on it, and any `msstore` use before it.
 
 **Updating the CLI is a reviewed pull request:** take every value of the pin from the new release
@@ -273,7 +287,7 @@ downloaded archive. Dependabot cannot track a release-asset hash.
 Commits to certification the draft that `store-submit` staged, after a person reviewed it. A
 **second dispatch**, with its own inputs, its own confirmation phrase and its own approval of the
 `microsoft-store` environment (each run is approved separately). It uploads nothing, edits nothing
-and deletes nothing (`Test-ReleaseWorkflowShape.ps1` enforces this).
+and deletes nothing (`Test-ReleaseWorkflowShape.ps1` enforced this).
 
 **Only for a draft nobody edited in Partner Center (owner decision (ii), STORE-PIPE-1).** Microsoft
 documents that a submission created through the API and then changed in Partner Center can no
@@ -339,11 +353,11 @@ whose exact form, one `Remove-Item` of named `.json` files, the shape guard pins
 `::stop-commands::<token>` and `::<token>::`, with a fresh random token per step that is never printed
 before its stop line, so a value in the output cannot run as a workflow command (a forged `::error::`
 or `::notice::` at the gate, Vigil V-1). No `msstore` call may run with `--verbose` / `-v`, since the
-pinned CLI logs the SAS upload URL at Information level (Vigil V-3). The shape guard enforces both.
+pinned CLI logs the SAS upload URL at Information level (Vigil V-3). The shape guard enforced both.
 
-**Limits of the shape guard.** `Test-ReleaseWorkflowShape.ps1` reads the workflow **text**. It catches
+**Limits of the shape guard.** `Test-ReleaseWorkflowShape.ps1` read the workflow **text**. It caught
 regressions written the ordinary way: a commit step put back, `--noCommit` dropped, a guard removed,
-reordered, made conditional or widened. It does not try to recognise a deliberately disguised command,
+reordered, made conditional or widened. It did not try to recognise a deliberately disguised command,
 for example a verb held in a variable (`msstore submission $verb`) or a direct REST call to the
 submission's `commit` endpoint (PR #56 Relay W1/W2). Against a hostile edit the controls are the pull
 request review and the branch protection on `main`, which the Store environment's deployment rule
@@ -387,21 +401,27 @@ with a file name matching `\A[A-Za-z0-9._-]+\.msix\z`; reparse points and nested
 are rejected. The upload step receives the path through `env`, revalidates it and passes
 it as a quoted argument. Inputs, step outputs, other jobs' outputs (`needs.*`) and the event
 payload (`github.event.*`) must not be interpolated into `run` scripts;
-`Test-WorkflowRunInterpolation.ps1 -SelfTest` checks all three release workflows and proves
-detection by reintroducing each kind of interpolation in memory.
+`Test-WorkflowRunInterpolation.ps1 -SelfTest` checks `release-build.yml`, and each Store workflow
+wherever it exists (the commercial repository runs it on its own copies with `-RepositoryRoot`), and
+proves detection by reintroducing each kind of interpolation in memory.
 
-**Actions are pinned to full commit SHAs (G8)** in the three release workflows, with the release
+**Actions are pinned to full commit SHAs (G8)** in `release-build.yml` and the Store workflows, with the release
 in a trailing comment (`uses: actions/checkout@<40 hex> # v4.4.0`). A tag or branch is a moving
 reference, and these jobs hold Store secrets or write Releases. `Test-WorkflowActionPins.ps1
--SelfTest` fails on any other form. Dependabot keeps proposing updates for SHA-pinned actions;
+-SelfTest` fails on any other form; like the interpolation guard, it checks each Store workflow wherever
+it exists. Dependabot keeps proposing updates for SHA-pinned actions;
 review each one as a supply-chain change (the release notes and the diff of the action), and keep
 the comment in step with the SHA. `ci.yml` (no secrets, read-only token) still uses major tags.
 
 `Test-ReleaseWorkflowShape.ps1 -SelfTest` checks the wiring itself: the Release only from the
-dispatch-only job, the provenance job before the Store environment and without secrets, every gate
-(floor, name binding, identity, privacy, runtime) before the Store CLI is configured, and
-`store-status` failing when a submission in flight is not on the publishing hold. Each rule is
-proven by breaking it in memory.
+dispatch-only job (G2), and ST-0: no workflow of this repository is named `store-*`, uses `msstore`
+(the CLI, its download or an action), names a `microsoft-store` environment or action, joins any
+environment, names a Store secret, reads a secret other than `GITHUB_TOKEN` or passes secrets to
+another workflow, or runs the pinned CLI installer other than as its self-test. Each rule is proven by
+breaking it in memory, and must be caught by its own rule. Until December 2026 it also checked the
+wiring of the Store workflows (provenance before the Store environment, every gate before the Store CLI
+is configured, `store-status` failing off the publishing hold); those checks were removed with the
+workflows.
 
 ## Package version floor
 
@@ -583,8 +603,14 @@ Center under *Additional Testing Info*, and stay there.
 
 ## Secrets
 
+> **None in this repository since December 2026.** The Store secrets are environment secrets of the
+> private commercial repository, where the Store workflows run. The environments of the same names in
+> this repository are deleted by the owner, and the client secret is rotated then, so the old value is
+> useless wherever it was. The table and the rotation steps below describe the secrets wherever the
+> Store workflows run.
+
 Stored as GitHub **environment** secrets on `microsoft-store` and
-`microsoft-store-status`. Never in the repository, never printed.
+`microsoft-store-status`. Never in a repository, never printed.
 
 > **`microsoft-store-status` is not a privilege boundary.** Both environments carry the same
 > Entra application, and that application holds the Manager role in Partner Center — it can
@@ -652,6 +678,9 @@ repository, not in an issue, not in a run log.
 
 ## Running a release
 
+Steps 3 to 8 run from the private commercial repository, on its own tag of the same version (see the
+note at the top).
+
 1. Land the version bump on `main` and tag that commit (`vX.Y.Z`).
 2. `release-build.yml` runs on the tag push. Record the **run id**, the package name and the
    SHA-256 from the run summary, and keep the build record (SDK, bundled .NET runtime, commit) with
@@ -684,6 +713,9 @@ Center after a manual edit), publish (Partner Center only).
 
 ## Staged release: the human procedure
 
+> **Since December 2026** the `store-submit`, `store-certify` and `store-status` runs below are
+> dispatched in the private commercial repository; the Partner Center steps are unchanged.
+>
 > **Changed by STORE-PIPE-1 (2026-11-09), owner decision (ii).** The REL.0E audit (2026-10-16)
 > blocked steps 2-5 as written for two reasons. Both are now handled, but the API path has **not yet
 > run end to end live** after the change; 1.1.9 is its first run.
@@ -725,7 +757,7 @@ API path proved automatically (G4, the package bound to the tag-push run) is pro
 | P3. Backup | person, read-only | Product idle (no draft, publishing hold `Manual`); **Export listings** (CSV) to private evidence | CSV + date |
 | P4. Draft | person, Partner Center | *Update* the product (the draft is a copy of the last published submission); upload **the P2c file**, and only that file; check the version, architecture and identity Partner Center shows. Partner Center does not show the hash | screenshot |
 | P5. Listing | person, in this draft | Steps 3a and 3b below (text, release notes from `whats-new.txt`, screenshots in order with captions); their note about step 5b concerns only the API path. Touch nothing else | — |
-| P6. Verify | person, read-only | *Submission options*: **Publish manually** (the hold) still selected; all three languages present; **Export listings** of the draft and diff it against the repository text; then read the package back: either dispatch **`store-status`** with **`include_metadata: true`** (`gh workflow run store-status.yml -f include_metadata=true`; read-only `GET`) and read `ApplicationPackages[].FileName` in the redacted submission JSON of its log, or read it on the draft's *Packages* page in Partner Center. Without `include_metadata` the run prints only the package versions, not the file name. The live package must be `ServerAlyzer_<version>_x64_<sha7>.msix` (sha7 = the tag commit) and, if already filled in, `Version` `<version>`. The JSON dump redacts the upload SAS URL and other credential-like values, but the log is readable by anyone who can read this public repository's Actions logs: check it shows nothing else sensitive before relying on it. HYPOTHESIS until seen: `store-status` reads a portal-created draft without changing it (it only calls `apps get` and `submission get`) | draft CSV + diff, `store-status` run id |
+| P6. Verify | person, read-only | *Submission options*: **Publish manually** (the hold) still selected; all three languages present; **Export listings** of the draft and diff it against the repository text; then read the package back: either dispatch **`store-status`** with **`include_metadata: true`** (`gh workflow run store-status.yml -f include_metadata=true`; read-only `GET`) and read `ApplicationPackages[].FileName` in the redacted submission JSON of its log, or read it on the draft's *Packages* page in Partner Center. Without `include_metadata` the run prints only the package versions, not the file name. The live package must be `ServerAlyzer_<version>_x64_<sha7>.msix` (sha7 = the tag commit) and, if already filled in, `Version` `<version>`. The JSON dump redacts the upload SAS URL and other credential-like values, but the log is readable by anyone who can read the Actions logs of the repository that runs it: check it shows nothing else sensitive before relying on it. HYPOTHESIS until seen: `store-status` reads a portal-created draft without changing it (it only calls `apps get` and `submission get`) | draft CSV + diff, `store-status` run id |
 | P7. Certify | person (**certification GO**) | *Submit to the Store* in Partner Center, with *Publish manually* still selected | date, submission id |
 | P8. Publish | person (**publication GO**) | After certification: **Publish now** | — |
 
@@ -782,7 +814,7 @@ progress.
 | 3b. Screenshots (only if they change) | person, in this draft | Per language: remove the old screenshots not on the list, upload `01…NN` **in order** with the caption of the matching `NN-slug` line. Count and compare names before uploading: Partner Center does not de-duplicate. **Any edit here means step 5 is 5b** | only if you compare first | — |
 | 4. Verify | person, read-only | *Submission options*: **Publish manually** (the hold) still selected; all three languages present; **the draft's package file name in the read-back log of the `store-submit` run**: the `PendingUpload` line must be `ServerAlyzer_<version>_x64_<sha7>.msix` (sha7 = the tag commit); **Export listings** of the draft and diff it against the repository text; `store-status` reports `DRAFT (not submitted)`. Do **not** look for the new version on *Packages*: before the commit Partner Center has not processed the upload, so that page shows the draft as unchanged, with the previous package (see §2 *Before the commit*) | yes | read-back log, draft CSV + diff |
 | 5a. Certify, draft not edited in Partner Center | workflow `store-certify` (**certification GO**) | Only if steps 3a and 3b were not done. `CERTIFY <version>` + submission id; the run re-proves the draft (id, `PendingCommit`, hold, visibility, pending upload by file name), commits it, waits for Partner Center to process it and proves the package version (§2b step 5). Check that the listing report in its log matches what you reviewed | yes: once committed, the draft is no longer `PendingCommit`, so a second run refuses | run id, state `CERTIFICATION IN PROGRESS` or `CERTIFIED` |
-| 5b. Certify, draft edited in Partner Center | person (**certification GO**), Partner Center | **HYPOTHESIS until first seen live**: that Partner Center certifies, from its UI, a draft staged through the API, with the staged upload. After step 3a or 3b: *Submit for certification* in the Partner Center UI, with *Publish manually* still selected. Do **not** dispatch `store-certify`: an API-created submission changed in Partner Center can no longer be committed through the API. **Never upload an MSIX by hand on this path** (the staged upload is the file the stage run proved). Once processing is done, dispatch `store-status` (`include_metadata: true` (`include_metadata` writes the redacted submission JSON to this public repository's Actions log: check it shows nothing sensitive, see P6)) and check that the submission has the new package `ServerAlyzer_<version>_x64_<sha7>.msix` with version `<version>`. No new package, a package that is not `<version>`, or an error state: **R3c** (certified with the old package: **R3d**), and **never Publish now** | no (one submission) | date, submission id, `store-status` run id |
+| 5b. Certify, draft edited in Partner Center | person (**certification GO**), Partner Center | **HYPOTHESIS until first seen live**: that Partner Center certifies, from its UI, a draft staged through the API, with the staged upload. After step 3a or 3b: *Submit for certification* in the Partner Center UI, with *Publish manually* still selected. Do **not** dispatch `store-certify`: an API-created submission changed in Partner Center can no longer be committed through the API. **Never upload an MSIX by hand on this path** (the staged upload is the file the stage run proved). Once processing is done, dispatch `store-status` (`include_metadata: true` (`include_metadata` writes the redacted submission JSON to the Actions log of the repository that runs it: check it shows nothing sensitive, see P6)) and check that the submission has the new package `ServerAlyzer_<version>_x64_<sha7>.msix` with version `<version>`. No new package, a package that is not `<version>`, or an error state: **R3c** (certified with the old package: **R3d**), and **never Publish now** | no (one submission) | date, submission id, `store-status` run id |
 | 6. Publish | person (**publication GO**) | After certification: **Publish now** in Partner Center | — | — |
 
 Alternative to 3a, **Import listings (CSV) into the draft**: start from the CSV exported for **this
@@ -798,7 +830,7 @@ in the CSV replace the language's set (H-2). Never import a CSV built from scrat
 | R1. Before certification (steps 2–4) | Partner Center → the draft → **Delete** | Customers see no change. The next `store-submit` starts a new draft from the last published submission (old listing) |
 | R2. The draft content is wrong, the package is fine | Fix it in the draft (or import the step-1 CSV into the draft), then repeat step 4 | Draft only |
 | R3. `store-certify` refused before the commit | Nothing was committed. Read the reason (another draft id, status, hold, visibility, package); fix it in Partner Center or restage (R1 + step 2), then certify again. If the draft was edited in Partner Center, certify it in the UI (step 5b) | — |
-| R3b. `store-certify` failed after the commit (wait timed out, `CommitFailed` / `PreProcessingFailed`, wrong package version) | The submission was committed and left as it is; the publishing hold still holds. `store-certify` cannot be rerun on it (it is no longer `PendingCommit`). **After a timeout**, first dispatch `store-status` (`include_metadata: true` (`include_metadata` writes the redacted submission JSON to this public repository's Actions log: check it shows nothing sensitive, see P6)): the submission may still progress; if it reaches certification with the package `ServerAlyzer_<version>_x64_<sha7>.msix` at version `<version>`, carry on from step 6. Otherwise (a failure status, another package or version, or no progress) **Cancel submission** (R4); after the cancel the product is idle again and a new `store-submit` (step 2) is allowed | Customers see no change |
+| R3b. `store-certify` failed after the commit (wait timed out, `CommitFailed` / `PreProcessingFailed`, wrong package version) | The submission was committed and left as it is; the publishing hold still holds. `store-certify` cannot be rerun on it (it is no longer `PendingCommit`). **After a timeout**, first dispatch `store-status` (`include_metadata: true` (`include_metadata` writes the redacted submission JSON to the Actions log of the repository that runs it: check it shows nothing sensitive, see P6)): the submission may still progress; if it reaches certification with the package `ServerAlyzer_<version>_x64_<sha7>.msix` at version `<version>`, carry on from step 6. Otherwise (a failure status, another package or version, or no progress) **Cancel submission** (R4); after the cancel the product is idle again and a new `store-submit` (step 2) is allowed | Customers see no change |
 | R3c. Step 5b did not take (`store-status` shows no new package, a package that is not `<version>`, or an error state) | **Never Publish now.** In certification: **Cancel submission** (R4); still a draft or in an error state: **Delete** it (R1). Then release through the *portal-only release* (P1-P8). Do not upload an MSIX into that submission by hand | Customers see no change; the hold still holds |
 | R3d. Step 5b certified, waiting for Publish now, but `store-status` shows the old package (or no package at `<version>`): the new listing would ship with the previous package | **Never Publish now.** Cancel it (R5), then release through the *portal-only release* (P1-P8) | Customers see no change; the hold still holds |
 | R4. Committed, in certification | **Cancel submission** in Partner Center | The published listing does not change |
@@ -829,10 +861,10 @@ Everything the workflows rely on runs offline:
 ./tools/release/Test-StoreStageCertify.ps1                # weaken each staged-draft / in-flight / post-commit check in a copy; the named case must fail, 42 mutations
 ./tools/release/Test-ReleaseRunProvenance.ps1             # release run provenance (G4), 40 cases
 ./tools/release/Test-ManualPublishMode.ps1                # publishing hold in store-status (G6), 20 cases
-./tools/release/Test-HardeningMutations.ps1               # weaken each G4/G6 check and the pin/wiring guards; require detection
-./tools/release/Test-WorkflowRunInterpolation.ps1 -SelfTest # no inputs/steps/needs/event in run blocks
-./tools/release/Test-WorkflowActionPins.ps1 -SelfTest     # actions pinned by full SHA (G8)
-./tools/release/Test-ReleaseWorkflowShape.ps1 -SelfTest   # G2/G4/G6/runtime + P-1 stage/certify + STORE-PIPE-1 file-name binding, post-commit wait, update by --payload and JSON cleanup + raw CLI output only inside stop-commands, no verbose msstore + M-1 pinned CLI wiring, 92 mutations
+./tools/release/Test-HardeningMutations.ps1               # weaken each G4/G6 check and the pin/wiring/ST-0 guards; require detection, 24 mutations
+./tools/release/Test-WorkflowRunInterpolation.ps1 -SelfTest # no inputs/steps/needs/event in run blocks (release-build, and each Store workflow where it exists)
+./tools/release/Test-WorkflowActionPins.ps1 -SelfTest     # actions pinned by full SHA (G8; release-build, and each Store workflow where it exists)
+./tools/release/Test-ReleaseWorkflowShape.ps1 -SelfTest   # G2 release wiring + ST-0 no Store access from any workflow here, 24 mutations
 ./tools/release/Install-MsStoreCli.ps1 -SelfTest          # pinned Store CLI: pin shape, hash/size before extraction on one held private copy (swap cases), signer + issuer, product version, PATH, 35 cases
 ```
 

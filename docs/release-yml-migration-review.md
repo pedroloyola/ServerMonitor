@@ -1,5 +1,10 @@
 # `release.yml` → `release-build.yml` migration review
 
+> **Note (December 2026).** The Store workflows this page names (`store-submit`, `store-certify`,
+> `store-status`) were removed from this repository: Store releases now go out from a private
+> commercial repository, with the same stages and the scripts in `tools/release/`. This page is kept as
+> a record.
+
 Scope: **only** whether every intentional responsibility of the removed
 `.github/workflows/release.yml` is preserved, explicitly replaced, or deliberately dropped
 with a reason. Nothing else about the product is reviewed here.

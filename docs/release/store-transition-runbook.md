@@ -1,5 +1,10 @@
 # Store transition runbook: Developer QA build → Store-managed (REL.0 C3)
 
+> **Note (December 2026).** The Store workflows this page names (`store-submit`, `store-certify`,
+> `store-status`) were removed from this repository: Store releases now go out from a private
+> commercial repository, with the same stages and the scripts in `tools/release/`. This page is kept as
+> a record.
+
 The maintainer's QA machine runs a **Developer-signed** build of the production identity (1.1.2.2, from
 the UI.9 packaged QA). REL.0 replaces it with the **Store-signed** package, keeps the user's data, and only
 then retires the test certificate (`test-certificate-removal.md`). This runbook is the procedure. **It does

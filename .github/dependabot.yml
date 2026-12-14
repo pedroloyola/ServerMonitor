@@ -1,11 +1,12 @@
-# Dependabot keeps the pinned GitHub Actions visible, so an update is a decision someone
-# makes rather than something that drifts in unnoticed.
+# Dependabot keeps the pinned GitHub Actions of ci.yml and release-build.yml visible, so an
+# update is a decision someone makes rather than something that drifts in unnoticed.
 #
-# The Microsoft Store CLI is not an action any more: tools/release/msstore-cli-pin.json pins
-# one msstore-cli release by URL, SHA-256, signer and product version, and
-# tools/release/Install-MsStoreCli.ps1 refuses anything else. Dependabot cannot see that pin;
-# updating it is a reviewed pull request (docs/release-automation.md). Never re-introduce
-# microsoft-store-apppublisher: it installs whatever msstore-cli release is latest.
+# No workflow here talks to the Microsoft Store: Store releases go out from the private
+# commercial repository, and Test-ReleaseWorkflowShape.ps1 (ST-0) fails if one does again.
+# tools/release/msstore-cli-pin.json, which Install-MsStoreCli.ps1 enforces where the Store
+# workflows run, pins one msstore-cli release by URL, SHA-256, signer and product version.
+# Dependabot cannot see that pin; updating it is a reviewed pull request
+# (docs/release-automation.md).
 version: 2
 updates:
   - package-ecosystem: github-actions

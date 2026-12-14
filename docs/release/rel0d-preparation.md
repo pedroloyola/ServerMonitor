@@ -1,5 +1,10 @@
 # REL.0D preparation — Store RC, install QA and operations
 
+> **Note (December 2026).** The Store workflows this page names (`store-submit`, `store-certify`,
+> `store-status`) were removed from this repository: Store releases now go out from a private
+> commercial repository, with the same stages and the scripts in `tools/release/`. This page is kept as
+> a record.
+
 What must be true, tested and decided before and after the Store release candidate is certified, and how
 it is operated and rolled back. Companion pages: `store-transition-runbook.md` (C3) and
 `test-certificate-removal.md` (C4). Nothing here is an authorization: tags, dispatches, Store actions,

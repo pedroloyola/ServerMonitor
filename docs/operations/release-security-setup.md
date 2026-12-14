@@ -10,6 +10,14 @@ Store environments trust `main`. Whoever can push to `main` can rewrite the chec
 below close that gap. **They are repository settings, changed by the owner, never by an agent or a
 workflow.** Every step has a read-only verification command.
 
+> **December 2026: the Store workflows left this repository.** Store releases are built and submitted
+> from a private commercial repository; no workflow here talks to the Store, joins an environment or
+> reads a Store secret (`Test-ReleaseWorkflowShape.ps1`, ST-0). The `microsoft-store` and
+> `microsoft-store-status` environments in sections 0, B, D (items 2 and 3) and E describe this
+> repository before that change; the owner deletes them here and keeps the same controls on the
+> environments where the Store workflows now run. Section A (protect `main` and the release tags) still
+> applies: the Store package is built from this repository's code.
+
 Labels: **VERIFIED** = read from the live repository with `gh api` (read-only), 2026-10-14 ·
 **DOC** = GitHub or Microsoft documentation · **HYPOTHESIS** = not verified; says how to check.
 
@@ -176,7 +184,7 @@ Keep `microsoft-store` as it is: required reviewer, deployments only from `main`
 
 ## C. Actions policy (optional, after one more change)
 
-The three release workflows pin every action to a full SHA. `ci.yml` still uses major tags, which
+`release-build.yml` pins every action to a full SHA (so did the Store workflows while they lived here). `ci.yml` still uses major tags, which
 lets Dependabot propose plain version bumps there. The repository setting "Require actions to be
 pinned to a full-length commit SHA" (`sha_pinning_required`) would turn the release-workflow rule
 into a repository-wide one. Before turning it on, pin `ci.yml` too. Otherwise CI fails.
