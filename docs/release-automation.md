@@ -7,8 +7,8 @@ workflow is allowed to do, and what still needs a person.
 > repository pins this one as a submodule, builds the Store package from the same tag and runs the
 > Store workflows (`store-submit`, `store-certify`, `store-status`), calling the scripts in
 > `tools/release/` from here. Those three workflows, and every Store environment and secret, were
-> removed from this repository; `Test-ReleaseWorkflowShape.ps1` (ST-0) fails CI if a workflow here
-> uses `msstore`, joins an environment or names a Store secret again. This repository keeps
+> removed from this repository; `Test-ReleaseWorkflowShape.ps1` (ST-0) fails CI if a workflow or a
+> local action here uses `msstore`, joins an environment or names a Store secret again. This repository keeps
 > `release-build.yml` (the public MSIX, checked), `ci.yml`, the release scripts with their self-tests,
 > `release/store/` and this description of the Store stages, which the commercial workflows follow.
 
@@ -28,7 +28,7 @@ Center UI after a manual edit there (owner decision (ii), step 5b of the human p
 | `store-certify.yml` | the private commercial repository | manual dispatch only (`CERTIFY <version>`); provenance job, then the `microsoft-store` environment | yes: commits the staged draft, only if nobody edited it in Partner Center (otherwise step 5b, in the Partner Center UI) | yes | no |
 | `store-status.yml` | the private commercial repository | manual dispatch only, `microsoft-store-status` environment | reads only | no | no |
 
-No workflow of this repository holds a Store secret or joins an environment (ST-0).
+No workflow or local action of this repository holds a Store secret or joins an environment (ST-0).
 
 ### 1. `release-build.yml`
 
@@ -414,11 +414,24 @@ review each one as a supply-chain change (the release notes and the diff of the 
 the comment in step with the SHA. `ci.yml` (no secrets, read-only token) still uses major tags.
 
 `Test-ReleaseWorkflowShape.ps1 -SelfTest` checks the wiring itself: the Release only from the
-dispatch-only job (G2), and ST-0: no workflow of this repository is named `store-*`, uses `msstore`
-(the CLI, its download or an action), names a `microsoft-store` environment or action, joins any
-environment, names a Store secret, reads a secret other than `GITHUB_TOKEN` or passes secrets to
-another workflow, or runs the pinned CLI installer other than as its self-test. Each rule is proven by
-breaking it in memory, and must be caught by its own rule. Until December 2026 it also checked the
+dispatch-only job (G2), and ST-0. ST-0 reads every workflow in `.github/workflows` (reusable ones
+included) and every file under `.github/actions` (`action.yml`, `action.yaml` and the scripts next to
+them). None of them may:
+
+- be named `store-*` (workflows);
+- use `msstore` (the CLI, its download or an action), in any case;
+- name the CLI under another spelling (`msstore_cli`, `MSStoreCLI`, `ms-store`);
+- name a `microsoft-store` environment or action;
+- join any environment, through a plain or a quoted (`"environment":`) key;
+- name a Store secret, or read a secret other than `GITHUB_TOKEN`;
+- pass secrets to another workflow, through a plain or a quoted (`"secrets":`) key;
+- ask for an OIDC token (`id-token` set to `write`) or grant `permissions: write-all`;
+- run the pinned CLI installer other than as its self-test.
+
+Each rule is proven by breaking it in memory (a planted local action is written to a scratch
+repository, so the reading of `.github/actions` is proven too), and must be caught by its own rule. A
+name built on purpose to hide from a text guard (`'ms' + 'store'`, a string decoded at run time) is out
+of scope: review catches that. Until December 2026 it also checked the
 wiring of the Store workflows (provenance before the Store environment, every gate before the Store CLI
 is configured, `store-status` failing off the publishing hold); those checks were removed with the
 workflows.
@@ -861,10 +874,10 @@ Everything the workflows rely on runs offline:
 ./tools/release/Test-StoreStageCertify.ps1                # weaken each staged-draft / in-flight / post-commit check in a copy; the named case must fail, 42 mutations
 ./tools/release/Test-ReleaseRunProvenance.ps1             # release run provenance (G4), 40 cases
 ./tools/release/Test-ManualPublishMode.ps1                # publishing hold in store-status (G6), 20 cases
-./tools/release/Test-HardeningMutations.ps1               # weaken each G4/G6 check and the pin/wiring/ST-0 guards; require detection, 24 mutations
+./tools/release/Test-HardeningMutations.ps1               # weaken each G4/G6 check and the pin/wiring/ST-0 guards; require detection, 32 mutations
 ./tools/release/Test-WorkflowRunInterpolation.ps1 -SelfTest # no inputs/steps/needs/event in run blocks (release-build, and each Store workflow where it exists)
 ./tools/release/Test-WorkflowActionPins.ps1 -SelfTest     # actions pinned by full SHA (G8; release-build, and each Store workflow where it exists)
-./tools/release/Test-ReleaseWorkflowShape.ps1 -SelfTest   # G2 release wiring + ST-0 no Store access from any workflow here, 24 mutations
+./tools/release/Test-ReleaseWorkflowShape.ps1 -SelfTest   # G2 release wiring + ST-0 no Store access from any workflow or local action here, 34 mutations
 ./tools/release/Install-MsStoreCli.ps1 -SelfTest          # pinned Store CLI: pin shape, hash/size before extraction on one held private copy (swap cases), signer + issuer, product version, PATH, 35 cases
 ```
 

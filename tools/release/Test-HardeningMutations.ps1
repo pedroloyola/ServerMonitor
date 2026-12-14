@@ -58,6 +58,22 @@ $selfTesting = @(
        Old = "-match '(?i)\bsecrets\b(?!\s*\.\s*GITHUB_TOKEN\b)'"; New = "-match '(?i)\bsecrets\s*\.\s*(?!GITHUB_TOKEN\b)'"; Marker = 'SURVIVED: ST-0 / secret by bracket' }
     @{ Name = 'ST-0 pinned CLI installer accepted with any arguments'; Guard = 'Test-ReleaseWorkflowShape.ps1'
        Old = '-match "(?i)Install-MsStoreCli\.ps1(?! -SelfTest'')"'; New = '-match "(?im)Install-MsStoreCli\.ps1[ \t]*`$"'; Marker = 'SURVIVED: ST-0 / pinned CLI installed with another switch' }
+    @{ Name = 'ST-0 other spellings of the Store CLI accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "-match '(?i)\bms[-_]?store')"; New = "-match '(?i)\bmsstore\b')"; Marker = 'SURVIVED: ST-0 / msstore_cli' }
+    @{ Name = 'ST-0 quoted environment key accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$Text -match '(?im)^[^#\n]*[`"'']environment[`"'']\s*:')"; New = "if (`$false)"; Marker = 'SURVIVED: ST-0 / quoted environment key' }
+    @{ Name = 'ST-0 quoted secrets key accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$Text -match '(?im)^[^#\n]*[`"'']secrets[`"'']\s*:')"; New = "if (`$false)"; Marker = 'SURVIVED: ST-0 / quoted secrets key' }
+    @{ Name = 'ST-0 OIDC token accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$Text -match '(?im)^[^#\n]*\bid-token"; New = "if (`$false -and `$Text -match '(?im)^[^#\n]*\bid-token"; Marker = 'SURVIVED: ST-0 / OIDC token' }
+    @{ Name = 'ST-0 write-all permissions accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$Text -match '(?im)^[^#\n]*\bpermissions"; New = "if (`$false -and `$Text -match '(?im)^[^#\n]*\bpermissions"; Marker = 'SURVIVED: ST-0 / write-all permissions' }
+    @{ Name = 'ST-0 local actions not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "`$directory = Join-Path `$Root '.github/actions'"; New = "`$directory = Join-Path `$Root '.github/no-actions'"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action' }
+    @{ Name = 'ST-0 only action.yml read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "Get-ChildItem -LiteralPath `$directory -File -Recurse -Force"; New = "Get-ChildItem -LiteralPath `$directory -File -Recurse -Force -Filter 'action.yml'"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action (.yaml)' }
+    @{ Name = 'ST-0 scripts next to a local action not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "Get-ChildItem -LiteralPath `$directory -File -Recurse -Force"; New = "Get-ChildItem -LiteralPath `$directory -File -Recurse -Force -Include 'action.yml', 'action.yaml'"; Marker = 'SURVIVED: ST-0 / Store CLI in a script next to a local action' }
 )
 
 function Assert-Suites {

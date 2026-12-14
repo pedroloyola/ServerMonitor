@@ -2,9 +2,13 @@
    G2   release-build: a GitHub Release only from a manual dispatch with create_release=true (default
         false), in its own job that needs the build; the build job is read-only.
    ST-0 (since December 2026) no workflow of this repository reaches the Microsoft Store: no workflow file
-        named store-*, no msstore (the CLI, its download or an action), no microsoft-store environment or
-        action, no job environment at all, no Store secret name, no secrets context other than
-        GITHUB_TOKEN, and the pinned CLI installer run only as its own self-test. Store releases are built
+        named store-*, no msstore (the CLI, its download or an action) under any spelling (msstore_cli,
+        MSStoreCLI, ms-store), no microsoft-store environment or action, no job environment at all (a
+        quoted key too), no Store secret name, no secrets context other than GITHUB_TOKEN, no secrets
+        passed on (a quoted key too), no OIDC token and no write-all permissions, and the pinned CLI
+        installer run only as its own self-test. The same rules read every file under .github/actions
+        (action.yml, action.yaml and the scripts next to them), since a local action runs inside a
+        workflow's job; reusable workflows live in .github/workflows and are read there. Store releases are built
         and submitted from the private commercial repository, which calls the scripts in tools/release
         from this one. The G4, G6, P-1, STORE-PIPE-1 and M-1 checks of the Store workflows were removed with
         them; they are in this repository's history until December 2026.
@@ -51,20 +55,40 @@ function Assert-ReleaseBuild([string] $Text) {
 }
 
 # ST-0. Read on the whole file text, comments included: a Store word in a comment is cheap to
-# rephrase, and a rule that skips comments is one more parser to trust.
+# rephrase, and a rule that skips comments is one more parser to trust. A name built on purpose to hide
+# from a text guard ('ms' + 'store', a string decoded at run time) is out of scope: review catches that.
 $storeSecretNames = @('AZURE_AD_APPLICATION_CLIENT_ID', 'AZURE_AD_APPLICATION_SECRET', 'AZURE_AD_TENANT_ID', 'SELLER_ID')
 function Assert-NoStoreAccess([string] $Name, [string] $Text) {
     if ($Name -match '(?i)\Astore[-_.]') { throw "Shape ST-0: $Name is a Store workflow; Store releases run from the private commercial repository." }
     if ($Text -match '(?i)\bmsstore\b') { throw "Shape ST-0: $Name names msstore (the Store CLI, its download or an action)." }
+    # The installer's own name (Install-MsStoreCli.ps1) has its rule below; any other ms-store, msstore_cli or
+    # MSStoreCLI is the CLI under another spelling.
+    if (($Text -replace '(?i)\bInstall-MsStoreCli\.ps1', '') -match '(?i)\bms[-_]?store') { throw "Shape ST-0: $Name names another spelling of the Store CLI (ms-store, msstore_cli, MSStoreCLI)." }
     if ($Text -match '(?i)microsoft-store') { throw "Shape ST-0: $Name names a microsoft-store environment or action." }
     if ($Text -match '(?im)^[^#\n]*\benvironment\s*:') { throw "Shape ST-0: $Name joins an environment; no public workflow holds environment secrets." }
+    if ($Text -match '(?im)^[^#\n]*["'']environment["'']\s*:') { throw "Shape ST-0: $Name joins an environment through a quoted key." }
     if ($Text -match ('(?i)\b(?:' + ($storeSecretNames -join '|') + ')\b')) { throw "Shape ST-0: $Name names a Store secret." }
     # The secrets context only means something inside an expression (or as a reusable-workflow secrets: key).
     foreach ($expression in [regex]::Matches($Text, '(?s)\$\{\{.*?\}\}')) {
         if ($expression.Value -match '(?i)\bsecrets\b(?!\s*\.\s*GITHUB_TOKEN\b)') { throw "Shape ST-0: $Name reads a secret other than GITHUB_TOKEN." }
     }
     if ($Text -match '(?im)^[^#\n]*\bsecrets\s*:') { throw "Shape ST-0: $Name passes secrets to another workflow." }
+    if ($Text -match '(?im)^[^#\n]*["'']secrets["'']\s*:') { throw "Shape ST-0: $Name passes secrets through a quoted key." }
+    if ($Text -match '(?im)^[^#\n]*\bid-token["'']?\s*:\s*["'']?write\b') { throw "Shape ST-0: $Name asks for an OIDC token (id-token with write); no public workflow signs in to a cloud." }
+    if ($Text -match '(?im)^[^#\n]*\bpermissions["'']?\s*:\s*["'']?write-all\b') { throw "Shape ST-0: $Name grants write-all permissions." }
     if ($Text -match "(?i)Install-MsStoreCli\.ps1(?! -SelfTest')") { throw "Shape ST-0: $Name installs the Store CLI (only its self-test may run here)." }
+}
+
+# Local actions and the scripts next to them (.github/actions/**), every file, read by the same rules.
+function Get-LocalActions([string] $Root) {
+    $actions = [ordered]@{}
+    $directory = Join-Path $Root '.github/actions'
+    if (-not (Test-Path -LiteralPath $directory)) { return $actions }
+    foreach ($file in (Get-ChildItem -LiteralPath $directory -File -Recurse -Force | Sort-Object FullName)) {
+        $relative = [IO.Path]::GetRelativePath($Root, $file.FullName) -replace '\\', '/'
+        $actions[$relative] = ([string] (Get-Content -LiteralPath $file.FullName -Raw)) -replace "`r`n", "`n"
+    }
+    return $actions
 }
 
 function Get-Workflows([string] $Root) {
@@ -96,6 +120,21 @@ $storeMutations = @(
     @{ Name = 'secrets inherited by a called workflow'; Reason = 'passes secrets to another'; Append = "`n  store:`n    uses: ./.github/workflows/other.yml`n    secrets: inherit`n" }
     @{ Name = 'pinned CLI installed'; Reason = 'installs the Store CLI'; Append = $storeJob + "          ./tools/release/Install-MsStoreCli.ps1`n" }
     @{ Name = 'pinned CLI installed with another switch'; Reason = 'installs the Store CLI'; Append = $storeJob + "          ./tools/release/Install-MsStoreCli.ps1 -NoPath`n" }
+    @{ Name = 'msstore_cli'; Reason = 'another spelling of the Store CLI'; Append = $storeJob + "          `$cli = Join-Path `$env:RUNNER_TEMP 'msstore_cli'`n" }
+    @{ Name = 'MSStoreCLI'; Reason = 'another spelling of the Store CLI'; Append = $storeJob + "          Expand-Archive MSStoreCLI-win-x64.zip -DestinationPath cli`n" }
+    @{ Name = 'ms-store'; Reason = 'another spelling of the Store CLI'; Append = $storeJob + "          Write-Host 'ms-store submission'`n" }
+    @{ Name = 'quoted environment key'; Reason = 'joins an environment through a quoted key'; Append = "`n  store:`n    runs-on: windows-latest`n    `"environment`": production`n    steps:`n      - run: echo`n" }
+    @{ Name = 'quoted secrets key'; Reason = 'passes secrets through a quoted key'; Append = "`n  store:`n    uses: ./.github/workflows/other.yml`n    'secrets': inherit`n" }
+    # Built from parts, so a scan for the literal scope does not read this file as a workflow that asks for it.
+    @{ Name = 'OIDC token'; Reason = 'asks for an OIDC token'; Append = "`n  store:`n    runs-on: windows-latest`n    permissions:`n      " + 'id-' + 'token: write' + "`n    steps:`n      - run: echo`n" }
+    @{ Name = 'write-all permissions'; Reason = 'grants write-all'; Append = "`n  store:`n    runs-on: windows-latest`n    permissions: write-all`n    steps:`n      - run: echo`n" }
+)
+# Each planted local action is written to a scratch repository and must be found by Get-LocalActions, then fail ST-0.
+$actionStep = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: `${{ github.action_path }}/run.ps1`n"
+$actionMutations = @(
+    @{ Name = 'Store CLI in a local action'; Reason = 'names msstore'; Files = @{ 'store/action.yml' = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: msstore apps list`n" } }
+    @{ Name = 'Store CLI in a local action (.yaml)'; Reason = 'names msstore'; Files = @{ 'nested/store/action.yaml' = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: msstore apps list`n" } }
+    @{ Name = 'Store CLI in a script next to a local action'; Reason = 'names msstore'; Files = @{ 'store/action.yml' = $actionStep; 'store/run.ps1' = "msstore apps list`n" } }
 )
 
 $checks = [ordered]@{
@@ -136,7 +175,9 @@ foreach ($name in $checks.Keys) {
 
 $workflows = Get-Workflows $RepositoryRoot
 foreach ($name in $workflows.Keys) { Assert-NoStoreAccess $name $workflows[$name] }
-Write-Host "PASS workflow shape ST-0 (no Store access): $($workflows.Keys -join ', ')"
+$actions = Get-LocalActions $RepositoryRoot
+foreach ($name in $actions.Keys) { Assert-NoStoreAccess $name $actions[$name] }
+Write-Host "PASS workflow shape ST-0 (no Store access): $($workflows.Keys -join ', '); local actions: $(if ($actions.Count -eq 0) { 'none' } else { $actions.Keys -join ', ' })"
 if ($SelfTest) {
     $base = $workflows['release-build.yml']
     if ($null -eq $base) { throw 'Shape ST-0: release-build.yml is required for the self-test.' }
@@ -153,7 +194,29 @@ if ($SelfTest) {
         Write-Host "MUTATION DETECTED: ST-0 / $($mutation.Name)"
         $total++
     }
+    foreach ($mutation in $actionMutations) {
+        $scratch = Join-Path ([IO.Path]::GetTempPath()) ('st0-actions-' + [guid]::NewGuid())
+        try {
+            foreach ($relative in $mutation.Files.Keys) {
+                $path = Join-Path $scratch ".github/actions/$relative"
+                New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+                Set-Content -LiteralPath $path -Value $mutation.Files[$relative] -NoNewline
+            }
+            $planted = Get-LocalActions $scratch
+            $caught = $false
+            try { foreach ($name in $planted.Keys) { Assert-NoStoreAccess $name $planted[$name] } } catch {
+                if (-not $_.Exception.Message.StartsWith('Shape ST-0')) { throw }
+                if (-not $_.Exception.Message.Contains($mutation.Reason)) { throw "SURVIVED: ST-0 / $($mutation.Name) (caught only by another rule: $($_.Exception.Message))" }
+                $caught = $true
+            }
+            if (-not $caught) { throw "SURVIVED: ST-0 / $($mutation.Name)" }
+        }
+        finally { if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force } }
+        Write-Host "MUTATION DETECTED: ST-0 / $($mutation.Name)"
+        $total++
+    }
     foreach ($name in $workflows.Keys) { Assert-NoStoreAccess $name $workflows[$name] }
+    foreach ($name in $actions.Keys) { Assert-NoStoreAccess $name $actions[$name] }
 }
 if ($SelfTest) { Write-Host "All $total workflow shape mutations detected; original workflows passed again." }
 # Explicit success. A native command or a stub inside the suite may have left $LASTEXITCODE non-zero,
