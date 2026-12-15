@@ -7,8 +7,10 @@
         quoted key too), no Store secret name, no secrets context other than GITHUB_TOKEN, no secrets
         passed on (a quoted key too), no OIDC token and no write-all permissions, and the pinned CLI
         installer run only as its own self-test. The same rules read every file under .github/actions
-        (action.yml, action.yaml and the scripts next to them), since a local action runs inside a
-        workflow's job; reusable workflows live in .github/workflows and are read there. Store releases are built
+        and under every directory a workflow or a local action names with uses: ./path anywhere in the
+        repository (action.yml, action.yaml and the scripts next to them), since a local action runs inside a
+        workflow's job; a local path missing from the checkout or outside the repository fails closed.
+        Reusable workflows live in .github/workflows and are read there. Store releases are built
         and submitted from the private commercial repository, which calls the scripts in tools/release
         from this one. The G4, G6, P-1, STORE-PIPE-1 and M-1 checks of the Store workflows were removed with
         them; they are in this repository's history until December 2026.
@@ -79,14 +81,45 @@ function Assert-NoStoreAccess([string] $Name, [string] $Text) {
     if ($Text -match "(?i)Install-MsStoreCli\.ps1(?! -SelfTest')") { throw "Shape ST-0: $Name installs the Store CLI (only its self-test may run here)." }
 }
 
-# Local actions and the scripts next to them (.github/actions/**), every file, read by the same rules.
-function Get-LocalActions([string] $Root) {
+# The local paths a workflow or an action names in uses: (a plain or a quoted key). Read on the whole text, like
+# ST-0: a uses: inside a run: line is read too, and a path that is then missing fails closed.
+function Get-LocalUses([string] $Text) {
+    foreach ($match in [regex]::Matches($Text, '(?im)^[^#\n]*?["'']?\buses["'']?\s*:\s*["'']?(\.[^\s"''#]*)')) { $match.Groups[1].Value }
+}
+
+# Local actions and the scripts next to them, every file, read by the same rules: everything under
+# .github/actions, and every directory a workflow or a local action names with uses: ./path, anywhere in the
+# repository, followed from one local action to the next. A path that is not in the checkout (made at run time
+# by a second checkout or a download), or that leaves the repository, fails closed.
+function Get-LocalActions([string] $Root, $Workflows) {
     $actions = [ordered]@{}
-    $directory = Join-Path $Root '.github/actions'
-    if (-not (Test-Path -LiteralPath $directory)) { return $actions }
-    foreach ($file in (Get-ChildItem -LiteralPath $directory -File -Recurse -Force | Sort-Object FullName)) {
-        $relative = [IO.Path]::GetRelativePath($Root, $file.FullName) -replace '\\', '/'
-        $actions[$relative] = ([string] (Get-Content -LiteralPath $file.FullName -Raw)) -replace "`r`n", "`n"
+    $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('/', '\')
+    $pending = [Collections.Generic.Queue[object]]::new()
+    $pending.Enqueue(@('./.github/actions', $null))
+    foreach ($name in $Workflows.Keys) { foreach ($reference in (Get-LocalUses $Workflows[$name])) { $pending.Enqueue(@($reference, ".github/workflows/$name")) } }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    while ($pending.Count -gt 0) {
+        $reference, $from = $pending.Dequeue()
+        if (-not $reference.StartsWith('./')) { throw "Shape ST-0: $from names a local uses: path this guard does not read ($reference); write it as ./path." }
+        $directory = [IO.Path]::GetFullPath((Join-Path $rootFull $reference.Substring(2))).TrimEnd('/', '\')
+        if ($directory -ne $rootFull -and -not $directory.StartsWith($rootFull + [IO.Path]::DirectorySeparatorChar)) { throw "Shape ST-0: $from uses a local path outside the repository ($reference)." }
+        if (-not $seen.Add($directory)) { continue }
+        if (Test-Path -LiteralPath $directory -PathType Leaf) {
+            # A called workflow: read with the workflows when it is one of them; a local action is a directory.
+            $relative = [IO.Path]::GetRelativePath($rootFull, $directory) -replace '\\', '/'
+            if ($relative -match '\A\.github/workflows/[^/]+\.ya?ml\z') { continue }
+            throw "Shape ST-0: $from uses a local file that is neither a local action nor a workflow in .github/workflows ($reference)."
+        }
+        if (-not (Test-Path -LiteralPath $directory -PathType Container)) {
+            if ($null -eq $from) { continue }
+            throw "Shape ST-0: $from uses a local action that is not in the repository ($reference); one made at run time is not read."
+        }
+        foreach ($file in (Get-ChildItem -LiteralPath $directory -File -Recurse -Force | Sort-Object FullName)) {
+            $relative = [IO.Path]::GetRelativePath($rootFull, $file.FullName) -replace '\\', '/'
+            if ($actions.Contains($relative)) { continue }
+            $actions[$relative] = ([string] (Get-Content -LiteralPath $file.FullName -Raw)) -replace "`r`n", "`n"
+            if ($file.Name -match '(?i)\Aaction\.ya?ml\z') { foreach ($next in (Get-LocalUses $actions[$relative])) { $pending.Enqueue(@($next, $relative)) } }
+        }
     }
     return $actions
 }
@@ -129,13 +162,46 @@ $storeMutations = @(
     @{ Name = 'OIDC token'; Reason = 'asks for an OIDC token'; Append = "`n  store:`n    runs-on: windows-latest`n    permissions:`n      " + 'id-' + 'token: write' + "`n    steps:`n      - run: echo`n" }
     @{ Name = 'write-all permissions'; Reason = 'grants write-all'; Append = "`n  store:`n    runs-on: windows-latest`n    permissions: write-all`n    steps:`n      - run: echo`n" }
 )
-# Each planted local action is written to a scratch repository and must be found by Get-LocalActions, then fail ST-0.
+# Each planted local action is written to a scratch repository (paths from its root) and must be found by
+# Get-LocalActions, then fail ST-0.
 $actionStep = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: `${{ github.action_path }}/run.ps1`n"
+$storeAction = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: msstore apps list`n"
+$cleanAction = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: dotnet build`n"
+function New-CallerWorkflow([string] $Uses) { "on: push`njobs:`n  ci:`n    runs-on: ubuntu-latest`n    steps:`n      - $Uses`n" }
 $actionMutations = @(
-    @{ Name = 'Store CLI in a local action'; Reason = 'names msstore'; Files = @{ 'store/action.yml' = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: msstore apps list`n" } }
-    @{ Name = 'Store CLI in a local action (.yaml)'; Reason = 'names msstore'; Files = @{ 'nested/store/action.yaml' = "runs:`n  using: composite`n  steps:`n    - shell: pwsh`n      run: msstore apps list`n" } }
-    @{ Name = 'Store CLI in a script next to a local action'; Reason = 'names msstore'; Files = @{ 'store/action.yml' = $actionStep; 'store/run.ps1' = "msstore apps list`n" } }
+    @{ Name = 'Store CLI in a local action'; Reason = 'names msstore'; Files = @{ '.github/actions/store/action.yml' = $storeAction } }
+    @{ Name = 'Store CLI in a local action (.yaml)'; Reason = 'names msstore'; Files = @{ '.github/actions/nested/store/action.yaml' = $storeAction } }
+    @{ Name = 'Store CLI in a script next to a local action'; Reason = 'names msstore'; Files = @{ '.github/actions/store/action.yml' = $actionStep; '.github/actions/store/run.ps1' = "msstore apps list`n" } }
+    # Composite actions outside .github/actions, named by a workflow or by another local action.
+    @{ Name = 'Store CLI in a local action outside .github/actions'; Reason = 'names msstore'; Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: ./tools/ci/store'); 'tools/ci/store/action.yml' = $storeAction } }
+    @{ Name = 'Store CLI in a script next to a local action outside .github/actions'; Reason = 'names msstore'; Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: ./tools/ci/store'); 'tools/ci/store/action.yml' = $actionStep; 'tools/ci/store/run.ps1' = "msstore apps list`n" } }
+    @{ Name = 'Store CLI in a local action named by a local action'; Reason = 'names msstore'; Files = @{ '.github/actions/outer/action.yml' = "runs:`n  using: composite`n  steps:`n    - uses: ./build/inner`n"; 'build/inner/action.yml' = $storeAction } }
+    @{ Name = 'local action named through a quoted key'; Reason = 'names msstore'; Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow "'uses': './tools/ci/store'"); 'tools/ci/store/action.yml' = $storeAction } }
+    @{ Name = 'local action missing from the repository'; Reason = 'not in the repository'; Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: ./checked-out/store') } }
+    @{ Name = 'local path outside the repository'; Reason = 'outside the repository'; Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: ./../store'); '../store/action.yml' = $storeAction } }
+    @{ Name = 'local uses path in another form'; Reason = 'does not read'; Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: .\tools\ci\store'); 'tools/ci/store/action.yml' = $storeAction } }
+    @{ Name = 'local file that is not a workflow'; Reason = 'neither a local action'; Files = @{ '.github/workflows/ci.yml' = "on: push`njobs:`n  ci:`n    uses: ./tools/ci/called.yml`n"; 'tools/ci/called.yml' = "on: workflow_call`n" } }
 )
+# Each accepted shape must pass ST-0 and read exactly the files named in Read.
+$actionAccepted = @(
+    @{ Name = 'clean local action outside .github/actions'; Read = @('tools/ci/build/action.yml', 'tools/ci/build/run.ps1'); Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: ./tools/ci/build # build'); 'tools/ci/build/action.yml' = $actionStep; 'tools/ci/build/run.ps1' = "dotnet build`n" } }
+    @{ Name = 'clean local action named twice and by a local action'; Read = @('.github/actions/outer/action.yml', 'tools/ci/build/action.yml'); Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow 'uses: "./tools/ci/build"'); '.github/actions/outer/action.yml' = "runs:`n  using: composite`n  steps:`n    - uses: ./tools/ci/build`n"; 'tools/ci/build/action.yml' = $cleanAction } }
+    @{ Name = 'called workflow in .github/workflows'; Read = @(); Files = @{ '.github/workflows/ci.yml' = "on: push`njobs:`n  ci:`n    uses: ./.github/workflows/called.yml`n"; '.github/workflows/called.yml' = "on: workflow_call`njobs:`n  build:`n    runs-on: ubuntu-latest`n    steps:`n      - run: dotnet build`n" } }
+    @{ Name = 'uses: in a comment'; Read = @(); Files = @{ '.github/workflows/ci.yml' = (New-CallerWorkflow "run: dotnet build`n      # - uses: ./checked-out/store") } }
+)
+# A scratch repository with the given files; the repository is its 'repo' folder, so '../' leaves it.
+function New-ScratchRepository([hashtable] $Files) {
+    $scratch = Join-Path ([IO.Path]::GetTempPath()) ('st0-actions-' + [guid]::NewGuid())
+    $root = Join-Path $scratch 'repo'
+    New-Item -ItemType Directory -Path $root -Force | Out-Null
+    foreach ($relative in $Files.Keys) {
+        $path = Join-Path $root $relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
+        Set-Content -LiteralPath $path -Value $Files[$relative] -NoNewline
+    }
+    return $scratch
+}
+function Get-ScratchWorkflows([string] $Root) { if (Test-Path -LiteralPath (Join-Path $Root '.github/workflows')) { Get-Workflows $Root } else { [ordered]@{} } }
 
 $checks = [ordered]@{
     'release-build.yml' = ${function:Assert-ReleaseBuild}
@@ -175,7 +241,7 @@ foreach ($name in $checks.Keys) {
 
 $workflows = Get-Workflows $RepositoryRoot
 foreach ($name in $workflows.Keys) { Assert-NoStoreAccess $name $workflows[$name] }
-$actions = Get-LocalActions $RepositoryRoot
+$actions = Get-LocalActions $RepositoryRoot $workflows
 foreach ($name in $actions.Keys) { Assert-NoStoreAccess $name $actions[$name] }
 Write-Host "PASS workflow shape ST-0 (no Store access): $($workflows.Keys -join ', '); local actions: $(if ($actions.Count -eq 0) { 'none' } else { $actions.Keys -join ', ' })"
 if ($SelfTest) {
@@ -195,16 +261,14 @@ if ($SelfTest) {
         $total++
     }
     foreach ($mutation in $actionMutations) {
-        $scratch = Join-Path ([IO.Path]::GetTempPath()) ('st0-actions-' + [guid]::NewGuid())
+        $scratch = New-ScratchRepository $mutation.Files
         try {
-            foreach ($relative in $mutation.Files.Keys) {
-                $path = Join-Path $scratch ".github/actions/$relative"
-                New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null
-                Set-Content -LiteralPath $path -Value $mutation.Files[$relative] -NoNewline
-            }
-            $planted = Get-LocalActions $scratch
+            $root = Join-Path $scratch 'repo'
             $caught = $false
-            try { foreach ($name in $planted.Keys) { Assert-NoStoreAccess $name $planted[$name] } } catch {
+            try {
+                $planted = Get-LocalActions $root (Get-ScratchWorkflows $root)
+                foreach ($name in $planted.Keys) { Assert-NoStoreAccess $name $planted[$name] }
+            } catch {
                 if (-not $_.Exception.Message.StartsWith('Shape ST-0')) { throw }
                 if (-not $_.Exception.Message.Contains($mutation.Reason)) { throw "SURVIVED: ST-0 / $($mutation.Name) (caught only by another rule: $($_.Exception.Message))" }
                 $caught = $true
@@ -214,6 +278,23 @@ if ($SelfTest) {
         finally { if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force } }
         Write-Host "MUTATION DETECTED: ST-0 / $($mutation.Name)"
         $total++
+    }
+    foreach ($case in $actionAccepted) {
+        $scratch = New-ScratchRepository $case.Files
+        try {
+            $root = Join-Path $scratch 'repo'
+            $scratchWorkflows = Get-ScratchWorkflows $root
+            try {
+                $planted = Get-LocalActions $root $scratchWorkflows
+                foreach ($name in $scratchWorkflows.Keys) { Assert-NoStoreAccess $name $scratchWorkflows[$name] }
+                foreach ($name in $planted.Keys) { Assert-NoStoreAccess $name $planted[$name] }
+            } catch { throw "REFUSED: ST-0 / $($case.Name) ($($_.Exception.Message))" }
+            $read = @($planted.Keys | Sort-Object)
+            $expected = @($case.Read | Sort-Object)
+            if (($read -join ',') -cne ($expected -join ',')) { throw "MISREAD: ST-0 / $($case.Name) (read: $($read -join ', '); expected: $($expected -join ', '))" }
+        }
+        finally { if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force } }
+        Write-Host "ACCEPTED: ST-0 / $($case.Name)"
     }
     foreach ($name in $workflows.Keys) { Assert-NoStoreAccess $name $workflows[$name] }
     foreach ($name in $actions.Keys) { Assert-NoStoreAccess $name $actions[$name] }

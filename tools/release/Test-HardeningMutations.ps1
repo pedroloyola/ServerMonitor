@@ -69,7 +69,24 @@ $selfTesting = @(
     @{ Name = 'ST-0 write-all permissions accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
        Old = "if (`$Text -match '(?im)^[^#\n]*\bpermissions"; New = "if (`$false -and `$Text -match '(?im)^[^#\n]*\bpermissions"; Marker = 'SURVIVED: ST-0 / write-all permissions' }
     @{ Name = 'ST-0 local actions not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
-       Old = "`$directory = Join-Path `$Root '.github/actions'"; New = "`$directory = Join-Path `$Root '.github/no-actions'"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action' }
+       Old = "`$pending.Enqueue(@('./.github/actions', `$null))"; New = "`$pending.Enqueue(@('./.github/no-actions', `$null))"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action' }
+    @{ Name = 'ST-0 local actions named by a workflow not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "foreach (`$name in `$Workflows.Keys) { foreach (`$reference in (Get-LocalUses"; New = "foreach (`$name in @()) { foreach (`$reference in (Get-LocalUses"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action outside .github/actions' }
+    @{ Name = 'ST-0 local actions named by a local action not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$file.Name -match '(?i)\Aaction\.ya?ml\z') {"; New = "if (`$false) {"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action named by a local action' }
+    @{ Name = 'ST-0 quoted uses key not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "\buses[`"'']?\s*:"; New = "\buses\s*:"; Marker = 'SURVIVED: ST-0 / local action named through a quoted key' }
+    @{ Name = 'ST-0 local action missing from the checkout accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$null -eq `$from) { continue }"; New = "continue"; Marker = 'SURVIVED: ST-0 / local action missing from the repository' }
+    @{ Name = 'ST-0 local path outside the repository accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$directory -ne `$rootFull -and"; New = "if (`$false -and `$directory -ne `$rootFull -and"; Marker = 'SURVIVED: ST-0 / local path outside the repository' }
+    @{ Name = 'ST-0 local uses path in another form accepted'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (-not `$reference.StartsWith('./')) {"; New = "if (`$false) {"; Marker = 'SURVIVED: ST-0 / local uses path in another form' }
+    @{ Name = 'ST-0 any local file accepted as a called workflow'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "if (`$relative -match '\A\.github/workflows/[^/]+\.ya?ml\z') { continue }"; New = "continue"; Marker = 'SURVIVED: ST-0 / local file that is not a workflow' }
+    # The other way: a guard that refuses what it must accept is caught by an accepted shape.
+    @{ Name = 'ST-0 uses: in a comment followed'; Guard = 'Test-ReleaseWorkflowShape.ps1'
+       Old = "'(?im)^[^#\n]*?[`"'']?\buses"; New = "'(?im)^.*?[`"'']?\buses"; Marker = 'REFUSED: ST-0 / uses: in a comment' }
     @{ Name = 'ST-0 only action.yml read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
        Old = "Get-ChildItem -LiteralPath `$directory -File -Recurse -Force"; New = "Get-ChildItem -LiteralPath `$directory -File -Recurse -Force -Filter 'action.yml'"; Marker = 'SURVIVED: ST-0 / Store CLI in a local action (.yaml)' }
     @{ Name = 'ST-0 scripts next to a local action not read'; Guard = 'Test-ReleaseWorkflowShape.ps1'
