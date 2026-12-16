@@ -308,10 +308,10 @@ public sealed class LoopbackOriginatorGateTests
     /// <summary>
     /// A child that connects to <c>127.0.0.1:port</c> and holds the socket: the system's native <c>curl.exe</c> in
     /// telnet mode, which connects within milliseconds (no runtime to warm up, unlike Windows PowerShell), sends
-    /// nothing, and keeps the connection while its redirected stdin stays open. Identity (PID,
-    /// image, start time) is recorded at start and revalidated before that exact PID - and only that PID - is
-    /// killed (BOSS §17). stdout/stderr are drained asynchronously from start so the child can never block on a
-    /// full pipe; each line is sanitized as it arrives and only the last whole lines (up to
+    /// nothing, and keeps the connection while its redirected stdin stays open. Identity (PID and start time) is
+    /// recorded at start and revalidated through the process handle that started it before that exact process - and
+    /// only that process - is killed (BOSS §17). stdout/stderr are drained asynchronously from start so the child
+    /// can never block on a full pipe; each line is sanitized as it arrives and only the last whole lines (up to
     /// <see cref="BoundedTail.MaxChars"/> chars) of each stream are kept, for the failure messages.
     /// </summary>
     private sealed class ChildProcess : IDisposable
@@ -321,7 +321,6 @@ public sealed class LoopbackOriginatorGateTests
         private readonly BoundedTail _stdout;
         private readonly BoundedTail _stderr;
         private readonly DateTime _startTime;
-        private readonly string _image;
 
         private ChildProcess(Process process, BoundedTail stdout, BoundedTail stderr)
         {
@@ -330,7 +329,6 @@ public sealed class LoopbackOriginatorGateTests
             _stderr = stderr;
             Pid = process.Id;
             _startTime = process.StartTime;
-            _image = process.MainModule?.FileName ?? string.Empty;
         }
 
         public int Pid { get; }
@@ -408,24 +406,25 @@ public sealed class LoopbackOriginatorGateTests
 
         public void Dispose()
         {
-            // Order: revalidate identity -> kill the exact PID -> bounded wait -> stop the async reads -> dispose.
-            // Nothing here can block indefinitely: the drain handlers only append under a short lock, and
-            // CancelXxxRead stops delivery even if a surviving handle kept a pipe open. A child that vanishes between
+            // Order: revalidate identity -> kill the exact process -> bounded wait -> stop the async reads -> dispose.
+            // Identity is read through the handle Process.Start got when it created the child, which pins that exact
+            // process: its PID cannot be reused while the handle is open, so there is no lookup by PID. A lookup by
+            // PID plus an image check (MainModule enumerates the child's modules, which can fail transiently with a
+            // Win32Exception) used to skip the kill as "already gone" and leave the child running (CI run
+            // 49673074739). Nothing here can block indefinitely: the drain handlers only append under a short lock,
+            // and CancelXxxRead stops delivery even if a surviving handle kept a pipe open. A child that exits between
             // the checks is "already gone", so no exception from this `using` can replace the real test failure.
             try
             {
                 if (!_process.HasExited)
                 {
-                    using var current = Process.GetProcessById(Pid);
-                    if (current.StartTime == _startTime
-                        && string.Equals(current.MainModule?.FileName, _image, StringComparison.OrdinalIgnoreCase)
-                        && !TryKill(_process))
+                    if (_process.StartTime == _startTime && !TryKill(_process))
                     {
                         Trace.WriteLine($"SVA-7: child pid {Pid} did not exit within 5 s after kill.");
                     }
                 }
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
             {
                 // Already gone.
             }
