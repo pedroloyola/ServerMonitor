@@ -24,8 +24,18 @@ internal sealed class TrayHostWindow : IDisposable
 {
     private const string WindowClassName = "ServerAlyzer.TrayHost";
 
+    /// <summary>
+    /// The class's one WndProc, static and rooted for the whole process (SVA-43). The window class is
+    /// registered once per process and keeps the first pointer it was given, so an instance delegate there
+    /// would send every later window's messages to the first instance, and crash once that delegate is
+    /// collected. Each message is routed to its window's live instance through <see cref="Instances"/>.
+    /// </summary>
+    private static readonly WndProcDelegate SharedWndProc = Dispatch;
+
+    private static readonly Dictionary<nint, TrayHostWindow> Instances = [];
+    private static readonly Lock InstancesLock = new();
+
     private readonly ILogger _logger;
-    private readonly WndProcDelegate _wndProc;
     private readonly uint _taskbarCreated;
 
     private nint _hwnd;
@@ -43,10 +53,6 @@ internal sealed class TrayHostWindow : IDisposable
     internal TrayHostWindow(ILogger logger)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-        // Held in a field for the window's whole life: letting the delegate be collected while Windows
-        // still holds the thunk is the classic crash in this pattern.
-        _wndProc = OnMessage;
 
         var instance = GetModuleHandleW(null);
         RegisterWindowClass(instance);
@@ -66,6 +72,12 @@ internal sealed class TrayHostWindow : IDisposable
         {
             throw new InvalidOperationException(
                 $"The tray host window could not be created (last error {Marshal.GetLastWin32Error()}).");
+        }
+
+        // Messages sent during CreateWindowEx (before this point) go to DefWindowProc: none of them is ours.
+        lock (InstancesLock)
+        {
+            Instances[_hwnd] = this;
         }
 
         // Resolved at runtime, per session. A hard-coded id would be a different message elsewhere.
@@ -95,9 +107,27 @@ internal sealed class TrayHostWindow : IDisposable
 
         if (_hwnd != 0)
         {
+            // Unmapped first, so nothing reaches this instance once it is disposed, including the
+            // messages DestroyWindow itself sends.
+            lock (InstancesLock)
+            {
+                Instances.Remove(_hwnd);
+            }
+
             DestroyWindow(_hwnd);
             _hwnd = 0;
         }
+    }
+
+    private static nint Dispatch(nint hwnd, uint msg, nint wParam, nint lParam)
+    {
+        TrayHostWindow? window;
+        lock (InstancesLock)
+        {
+            Instances.TryGetValue(hwnd, out window);
+        }
+
+        return window is null ? DefWindowProcW(hwnd, msg, wParam, lParam) : window.OnMessage(hwnd, msg, wParam, lParam);
     }
 
     private static void RegisterClass(ref WNDCLASSEXW description)
@@ -110,19 +140,20 @@ internal sealed class TrayHostWindow : IDisposable
         const int ERROR_CLASS_ALREADY_EXISTS = 1410;
         var error = Marshal.GetLastWin32Error();
 
-        // Registering the same class twice in one process is benign — the first registration stands.
+        // Registering the same class twice in one process is benign: the first registration stands, and it
+        // points at the same static WndProc.
         if (error != ERROR_CLASS_ALREADY_EXISTS)
         {
             throw new InvalidOperationException($"The tray host window class could not be registered (error {error}).");
         }
     }
 
-    private void RegisterWindowClass(nint instance)
+    private static void RegisterWindowClass(nint instance)
     {
         var description = new WNDCLASSEXW
         {
             cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
-            lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+            lpfnWndProc = Marshal.GetFunctionPointerForDelegate(SharedWndProc),
             hInstance = instance,
             lpszClassName = Marshal.StringToHGlobalUni(WindowClassName)
         };
