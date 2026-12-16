@@ -103,6 +103,22 @@ public sealed class JsonRoutedHostKeyTrustStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Trust_WhoseFolderCannotBeCreated_IsNotKeptInMemory()
+    {
+        var directPath = Path.Combine(_directory, "data", "known-hosts.json");
+        using var store = new JsonRoutedHostKeyTrustStore(
+            RoutedHostKeyTrustStorageOptions.From(new HostKeyTrustStorageOptions { FilePath = directPath }),
+            NullLogger<JsonRoutedHostKeyTrustStore>.Instance, new ConfigurationWriteGate());
+        var route = new SshRoute(BastionA, PrivateTarget);
+        JsonHostKeyTrustStoreTests.BlockFolder(directPath);
+
+        JsonHostKeyTrustStoreTests.AssertSaveFailure(await Record.ExceptionAsync(() =>
+            store.TrustAsync(route, Identity(FingerprintA))));
+
+        Assert.Null(await store.GetAsync(route));
+    }
+
+    [Fact]
     public async Task Remove_WhoseSaveFails_KeepsTheTrust()
     {
         using var store = CreateRouted();

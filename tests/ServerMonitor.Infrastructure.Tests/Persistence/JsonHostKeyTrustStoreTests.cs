@@ -69,6 +69,20 @@ public sealed class JsonHostKeyTrustStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Trust_WhoseFolderCannotBeCreated_IsNotKeptInMemory()
+    {
+        var path = Path.Combine(_directory, "data", "known-hosts.json");
+        var endpoint = SshEndpoint.Create("server.example.test", 22);
+        using var store = Create(path);
+        BlockFolder(path);
+
+        AssertSaveFailure(await Record.ExceptionAsync(() =>
+            store.TrustAsync(endpoint, HostKeyIdentity.Create("ssh-ed25519", Fingerprint))));
+
+        Assert.Null(await store.GetAsync(endpoint));
+    }
+
+    [Fact]
     public async Task Remove_WhoseSaveFails_KeepsTheTrust()
     {
         var path = Path.Combine(_directory, "known-hosts.json");
@@ -158,6 +172,14 @@ public sealed class JsonHostKeyTrustStoreTests : IDisposable
 
     // A directory where the save writes its temporary file makes every save fail.
     internal static void BlockSaves(string path) => Directory.CreateDirectory(path + ".tmp");
+
+    // A file where the save's folder should be makes creating that folder fail.
+    internal static void BlockFolder(string path)
+    {
+        var folder = Path.GetDirectoryName(path)!;
+        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+        File.WriteAllText(folder, string.Empty);
+    }
 
     internal static void AssertSaveFailure(Exception? exception) =>
         Assert.True(exception is IOException or UnauthorizedAccessException, $"Unexpected: {exception?.GetType().Name ?? "no exception"}");
