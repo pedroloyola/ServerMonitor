@@ -110,9 +110,11 @@ public sealed class ServerCardViewModel : ObservableObject
 
     public ICommand RefreshMetricsCommand => _refreshMetricsCommand;
 
-    /// <summary>Linux and macOS servers are collected through the same pipeline; other configurations have no metrics story yet.</summary>
-    public bool SupportsMetrics =>
-        Server.OperatingSystem is ServerOperatingSystem.Linux or ServerOperatingSystem.MacOS;
+    /// <summary>
+    /// True for every server the monitoring engine collects: Linux, macOS and Auto (detected on
+    /// connect). Other configurations have no metrics story yet.
+    /// </summary>
+    public bool SupportsMetrics => MonitoringEngine.IsMonitorable(Server.OperatingSystem);
 
     // --- Monitoring state (engine-owned, pushed via ApplyMonitoringState) ----
 

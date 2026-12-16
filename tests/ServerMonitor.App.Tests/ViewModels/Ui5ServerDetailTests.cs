@@ -266,6 +266,20 @@ public sealed class Ui5ServerDetailTests
         Assert.False(detail.IsFirstReading);
     }
 
+    [Fact]
+    public async Task AnAutoDetectedSystem_WaitsForItsFirstReading()
+    {
+        var fleet = new Ui4TestKit.Fleet().Add("auto", ServerHealth.Unknown, snapshot: false);
+        var kit = await LoadedAsync(fleet);
+        var index = kit.Servers.Servers.FindIndex(server => server.Name == "auto");
+        kit.Servers.Servers[index] = kit.Servers.Servers[index] with { OperatingSystem = ServerOperatingSystem.Auto };
+        await kit.Dashboard.LoadAsync();
+        using var detail = Open(kit, "auto");
+
+        Assert.False(detail.IsMetricsUnsupported);
+        Assert.True(detail.IsFirstReading);
+    }
+
     [Theory]
     [InlineData(ServerConnectionState.AuthenticationFailed, true)]
     [InlineData(ServerConnectionState.HostKeyUnknown, true)]
