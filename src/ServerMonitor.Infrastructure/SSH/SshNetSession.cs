@@ -563,14 +563,15 @@ internal sealed class SshNetSession(
         using var commandCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         var executeTask = command.ExecuteAsync(commandCancellation.Token);
-        var outputTask = BoundedRemoteOutputReader.ReadAsync(
-            command.OutputStream,
-            outputLimit,
-            commandCancellation.Token);
+        var outputTask = StopOnOutputLimitAsync(
+            BoundedRemoteOutputReader.ReadAsync(command.OutputStream, outputLimit, commandCancellation.Token),
+            commandCancellation);
 
         // Kept error output is capped like any output; dropped error output is drained, so it never fails the exec.
         var errorTask = keepErrorOutput
-            ? BoundedRemoteOutputReader.ReadAsync(command.ExtendedOutputStream, ErrorOutputLimit, commandCancellation.Token)
+            ? StopOnOutputLimitAsync(
+                BoundedRemoteOutputReader.ReadAsync(command.ExtendedOutputStream, ErrorOutputLimit, commandCancellation.Token),
+                commandCancellation)
             : BoundedRemoteOutputReader.DrainAsync(command.ExtendedOutputStream, commandCancellation.Token);
 
         try
@@ -597,18 +598,10 @@ internal sealed class SshNetSession(
                 OutputExceededLimit = false
             };
         }
-        catch (RemoteOutputLimitException)
+        catch (Exception) when (ExceededOutputLimit(outputTask) || ExceededOutputLimit(errorTask))
         {
-            commandCancellation.Cancel();
-            try
-            {
-                await Task.WhenAll(executeTask, outputTask, errorTask).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Draining after an oversized-output cancellation must not replace the outcome.
-            }
-
+            // Every task has ended by now. Whatever surfaced first (the command's own cancellation or timeout), the
+            // oversized output is the outcome.
             return new RemoteCommandOutcome
             {
                 WasExecuted = true,
@@ -655,6 +648,27 @@ internal sealed class SshNetSession(
         }
     }
 
+    /// <summary>
+    /// Stops the command as soon as <paramref name="reader"/> goes over its limit (SVA-44). A reader that stopped
+    /// reading leaves the remote command blocked on a full channel, so waiting for it would last until the command
+    /// timeout, and that timeout would then surface instead of the oversized output.
+    /// </summary>
+    private static async Task<byte[]> StopOnOutputLimitAsync(Task<byte[]> reader, CancellationTokenSource commandCancellation)
+    {
+        try
+        {
+            return await reader.ConfigureAwait(false);
+        }
+        catch (RemoteOutputLimitException)
+        {
+            await commandCancellation.CancelAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static bool ExceededOutputLimit(Task reader) =>
+        reader.IsFaulted && reader.Exception.InnerExceptions.Any(static exception => exception is RemoteOutputLimitException);
+
     private static string? Decode(byte[] bytes)
     {
         if (bytes.Length == 0)
@@ -682,14 +696,12 @@ internal sealed class SshNetSession(
         using var commandCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         var executeTask = command.ExecuteAsync(commandCancellation.Token);
-        var outputTask = BoundedRemoteOutputReader.ReadAsync(
-            command.OutputStream,
-            outputLimit,
-            commandCancellation.Token);
-        var errorTask = BoundedRemoteOutputReader.ReadAsync(
-            command.ExtendedOutputStream,
-            ErrorOutputLimit,
-            commandCancellation.Token);
+        var outputTask = StopOnOutputLimitAsync(
+            BoundedRemoteOutputReader.ReadAsync(command.OutputStream, outputLimit, commandCancellation.Token),
+            commandCancellation);
+        var errorTask = StopOnOutputLimitAsync(
+            BoundedRemoteOutputReader.ReadAsync(command.ExtendedOutputStream, ErrorOutputLimit, commandCancellation.Token),
+            commandCancellation);
 
         try
         {
@@ -701,19 +713,10 @@ internal sealed class SshNetSession(
 
             return StrictUtf8.GetString(await outputTask.ConfigureAwait(false));
         }
-        catch (RemoteOutputLimitException)
+        catch (Exception) when (ExceededOutputLimit(outputTask) || ExceededOutputLimit(errorTask))
         {
-            commandCancellation.Cancel();
-            try
-            {
-                await Task.WhenAll(executeTask, outputTask, errorTask).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Oversized output is an unavailable individual source. Do not
-                // expose the remote output or replace it with a fabricated zero.
-            }
-
+            // Oversized output is an unavailable individual source. Do not
+            // expose the remote output or replace it with a fabricated zero.
             return null;
         }
         catch (DecoderFallbackException)
