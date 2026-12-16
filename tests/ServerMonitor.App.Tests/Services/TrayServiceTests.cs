@@ -186,6 +186,100 @@ public sealed class TrayServiceTests
     }
 
     /// <summary>
+    /// The real adapter can only create the icon on the UI thread, so a retry that resumed anywhere
+    /// else was bound to fail. Every attempt must run on the context StartAsync was called on.
+    /// </summary>
+    [Fact]
+    public async Task Every_icon_attempt_runs_on_the_starting_context()
+    {
+        var harness = new Harness(maxIconAttempts: 3);
+        harness.Icon.ThrowOnStart = true;
+        var ui = new QueuedSynchronizationContext();
+
+        var start = ui.Run(() => harness.Service.StartAsync(default));
+        for (var step = 0; step < 10 && !start.IsCompleted; step++)
+        {
+            harness.Clock.Advance(TimeSpan.FromSeconds(1));
+            ui.RunPending();
+        }
+
+        Assert.True(start.IsCompleted);
+        await start;
+        Assert.Equal(3, harness.Icon.StartContexts.Count);
+        Assert.All(harness.Icon.StartContexts, context => Assert.Same(ui, context));
+    }
+
+    /// <summary>
+    /// An exit that begins during the retry delay has already decided there is no icon to remove. A
+    /// retry after that must not create one, or it would outlive the process's way out of it.
+    /// </summary>
+    [Fact]
+    public async Task A_retry_after_shutdown_began_creates_no_icon()
+    {
+        var harness = new Harness(maxIconAttempts: 2);
+        harness.Icon.ThrowOnStart = true;
+
+        var start = harness.Service.StartAsync(default);
+        harness.Icon.ThrowOnStart = false;
+        harness.Service.PrepareForShutdown();
+        while (!start.IsCompleted)
+        {
+            harness.Clock.Advance(TimeSpan.FromSeconds(1));
+            await Task.Yield();
+        }
+
+        await start;
+        Assert.Equal(1, harness.Icon.StartAttempts);
+        Assert.Equal(0, harness.Icon.StartCount);
+        Assert.False(harness.Service.IconObjectCreated);
+    }
+
+    /// <summary>Stands in for the UI thread: posted work runs only when the test pumps it.</summary>
+    private sealed class QueuedSynchronizationContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _pending = new();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_pending)
+            {
+                _pending.Enqueue((d, state));
+            }
+        }
+
+        public T Run<T>(Func<T> action)
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                return action();
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
+
+        public void RunPending() => Run(() =>
+        {
+            while (true)
+            {
+                (SendOrPostCallback Callback, object? State) next;
+                lock (_pending)
+                {
+                    if (!_pending.TryDequeue(out next))
+                    {
+                        return 0;
+                    }
+                }
+
+                next.Callback(next.State);
+            }
+        });
+    }
+
+    /// <summary>
     /// Creating the object is reported as exactly that — diagnostic, never an affordance signal. The
     /// difference is the whole point of the split: only S2-T can say the shell holds the icon.
     /// </summary>
@@ -235,9 +329,12 @@ public sealed class TrayServiceTests
 
         public int StopCount => SynchronousStopCount;
 
+        public List<SynchronizationContext?> StartContexts { get; } = new();
+
         public void Start()
         {
             StartAttempts++;
+            StartContexts.Add(SynchronizationContext.Current);
             if (ThrowOnStart)
             {
                 throw new InvalidOperationException("the notification area is unavailable");
