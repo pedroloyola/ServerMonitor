@@ -127,9 +127,10 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
             _logger.LogDebug("Monitoring engine stop drained with {Reason}.", exception.GetType().Name);
         }
 
+        // A loop the drain gave up on may still read its token, so each monitor is released only once its loop ends.
         foreach (var monitor in monitors)
         {
-            monitor.Dispose();
+            ReleaseWhenLoopEnds(monitor);
         }
 
         _engineCts?.Dispose();
@@ -222,6 +223,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         foreach (var (id, monitor) in _monitors.Where(pair => !monitored.ContainsKey(pair.Key)).ToList())
         {
             monitor.Cts.Cancel();
+            ReleaseWhenLoopEnds(monitor);
             _probeScheduler?.Forget(id);
             _monitors.Remove(id);
             _stateStore.Remove(id);
@@ -256,6 +258,26 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         _stateStore.Set(ServerMonitoringState.Initial(server.Id));
         _monitors[server.Id] = monitor;
         monitor.Loop = Task.Run(() => RunLoopAsync(monitor), CancellationToken.None);
+    }
+
+    /// <summary>Test seam: raised with the server id once a stopped or removed monitor has been disposed.</summary>
+    internal event Action<Guid>? MonitorReleasedForTests;
+
+    /// <summary>
+    /// Disposes a cancelled monitor's token source (linked to the engine's, so it stays rooted until disposed) once its
+    /// loop has ended. Disposing it earlier would leave a loop that is still unwinding reading a disposed source.
+    /// </summary>
+    private void ReleaseWhenLoopEnds(ServerMonitor monitor)
+    {
+        _ = monitor.Loop.ContinueWith(
+            _ =>
+            {
+                monitor.Dispose();
+                MonitorReleasedForTests?.Invoke(monitor.GetServer().Id);
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private async Task RunLoopAsync(ServerMonitor monitor)
