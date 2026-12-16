@@ -38,6 +38,9 @@ public sealed class TrayService(
     private readonly object _sync = new();
     private bool _started;
     private bool _shutdownPrepared;
+
+    /// <summary>Whether a shutdown path has already told the adapter to stop, so it is told once.</summary>
+    private bool _iconStopIssued;
     private bool _exitRequested;
     private Task? _stopTask;
 
@@ -70,22 +73,23 @@ public sealed class TrayService(
         for (var attempt = 1; attempt <= maxIconAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            // An exit that began during the retry delay is seen here, so no attempt starts after it.
+            lock (_sync)
+            {
+                if (_shutdownPrepared)
+                {
+                    return;
+                }
+            }
+
             try
             {
-                // Under the lock, so an exit that began during the retry delay is seen here and an icon
-                // is never created after the shutdown paths have already decided there is none to remove.
-                lock (_sync)
-                {
-                    if (_shutdownPrepared)
-                    {
-                        return;
-                    }
-
-                    trayIcon.Start();
-                    _started = true;
-                }
-
-                return;
+                // NOT under _sync. Establish() runs inside Start() and can raise the fail-safe exit on this
+                // very thread, and that exit blocks here until the host has stopped — while the host's call
+                // to StopAsync, on another thread, needs _sync. Holding it across Start() turned that exit
+                // into a wait for the whole drain bound.
+                trayIcon.Start();
             }
             catch (Exception exception)
             {
@@ -97,14 +101,31 @@ public sealed class TrayService(
                     "The notification-area icon could not be created (attempt {Attempt} of {Attempts}).",
                     attempt,
                     maxIconAttempts);
+
+                if (attempt < maxIconAttempts)
+                {
+                    // No ConfigureAwait(false): the icon can only be created on the UI thread, so the
+                    // retry must resume on the context StartAsync was called on.
+                    await Task.Delay(_iconRetryDelay, _timeProvider, cancellationToken);
+                }
+
+                continue;
             }
 
-            if (attempt < maxIconAttempts)
+            lock (_sync)
             {
-                // No ConfigureAwait(false): the icon can only be created on the UI thread, so the retry
-                // must resume on the context StartAsync was called on.
-                await Task.Delay(_iconRetryDelay, _timeProvider, cancellationToken);
+                // A shutdown that ran DURING Start() — re-entrantly from it, or on the host's thread —
+                // found no started icon and so removed nothing. The icon is not reported as created, and
+                // it is removed here unless that shutdown already stopped the adapter outright.
+                _started = !_shutdownPrepared;
+                if (!_started && !_iconStopIssued)
+                {
+                    _iconStopIssued = true;
+                    trayIcon.StopSynchronously();
+                }
             }
+
+            return;
         }
 
         // Whether an affordance exists is not this class's answer to give: TrayAffordanceLifecycle
@@ -112,7 +133,6 @@ public sealed class TrayService(
         // could not be constructed, which is reported, not interpreted.
         logger.LogWarning("The notification-area icon object could not be created.");
     }
-
 
     /// <summary>
     /// Removes the icon during a committed true exit (Vigil C3). Called from the exit sequence AFTER the
@@ -132,6 +152,7 @@ public sealed class TrayService(
             UnsubscribeLocked();
             if (_started)
             {
+                _iconStopIssued = true;
                 trayIcon.StopSynchronously();
                 _started = false;
             }
@@ -153,6 +174,7 @@ public sealed class TrayService(
             alertCoordinator.BeginShutdown();
             refreshAllCoordinator.BeginShutdown();
             UnsubscribeLocked();
+            _iconStopIssued = true;
             trayIcon.StopSynchronously();
             _started = false;
         }
@@ -174,6 +196,7 @@ public sealed class TrayService(
                     refreshAllCoordinator.BeginShutdown();
                     UnsubscribeLocked();
                     needsAsyncTrayCleanup = _started;
+                    _iconStopIssued |= needsAsyncTrayCleanup;
                     _started = false;
                 }
 
