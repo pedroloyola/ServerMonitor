@@ -72,6 +72,41 @@ public sealed class SshNetSessionReadTests
     }
 
     [Fact]
+    public async Task Output_over_the_read_limit_stops_a_command_that_keeps_running_at_once()
+    {
+        // SVA-44: the command does not end by itself, as one blocked on a full channel would not.
+        var command = new FakeCommand { Output = new byte[1025], NeverEnds = true };
+        using var harness = new Harness(command);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = await harness.RunAsync(Exec(outputLimit: 1024, timeout: TimeSpan.FromMinutes(1)));
+
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(30), $"took {elapsed.Elapsed}");
+        Assert.Equal(SshConnectionErrorCode.None, result.ErrorCode);
+        var read = Assert.IsType<RemoteReadExecution>(result.RemoteRead);
+        Assert.True(read.OutputExceededLimit);
+        Assert.False(read.TimedOut);
+        Assert.Null(read.StandardOutput);
+        Assert.True(command.ExecutionCancelled);
+    }
+
+    [Fact]
+    public async Task Output_over_the_read_limit_is_reported_even_when_the_command_then_times_out()
+    {
+        // SVA-44: SSH.NET's own command timeout faults the exec; it must not mask the oversized output.
+        var command = new FakeCommand { Output = new byte[1025], NeverEnds = true, CancellationFault = new Renci.SshNet.Common.SshOperationTimeoutException() };
+        using var harness = new Harness(command);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+
+        var result = await harness.RunAsync(Exec(outputLimit: 1024, timeout: TimeSpan.FromMinutes(1)));
+
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(30), $"took {elapsed.Elapsed}");
+        var read = Assert.IsType<RemoteReadExecution>(result.RemoteRead);
+        Assert.True(read.OutputExceededLimit);
+        Assert.False(read.TimedOut);
+    }
+
+    [Fact]
     public async Task Output_at_the_read_limit_is_returned()
     {
         var command = new FakeCommand { Output = Encoding.ASCII.GetBytes(new string('x', 1024)), ExitStatus = 0 };
@@ -312,6 +347,9 @@ public sealed class SshNetSessionReadTests
 
         public bool InputWriteFails { get; init; }
 
+        /// <summary>Thrown instead of the cancellation when a never-ending command is stopped.</summary>
+        public Exception? CancellationFault { get; init; }
+
         public int? ExitStatus { get; init; }
 
         public bool ExecutionCancelled { get; private set; }
@@ -342,6 +380,11 @@ public sealed class SshNetSessionReadTests
             catch (OperationCanceledException)
             {
                 ExecutionCancelled = true;
+                if (CancellationFault is not null)
+                {
+                    throw CancellationFault;
+                }
+
                 throw;
             }
         }
