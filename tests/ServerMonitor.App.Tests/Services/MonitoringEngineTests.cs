@@ -416,6 +416,80 @@ public sealed class MonitoringEngineTests
         Assert.True(result.IsSuccess || result.ErrorCode == MetricsCollectionErrorCode.Cancelled);
     }
 
+    [Fact]
+    public async Task RemovedServer_IsReleasedOnlyOnceItsLoopEnds()
+    {
+        // Removing a server cancelled its token source but never disposed it, and that source is linked to the
+        // engine's, so every removal leaked one until the app closed. It must be disposed, and only after the loop
+        // that reads it has ended.
+        var server = TestData.LinuxServer();
+        var service = new FakeServerService();
+        service.Servers.Add(server);
+        var store = new HoldingMetricsStore();
+        var states = new ServerMonitoringStateStore();
+        await using var engine = new MonitoringEngine(
+            service, store, states, NullLogger<MonitoringEngine>.Instance, new FakeTimeProvider(), new MonitoringOptions
+            {
+                InitialDelay = TimeSpan.Zero,
+                StartupStagger = TimeSpan.Zero,
+                AttentionInterval = TimeSpan.FromHours(1),
+                RetryDelays = []
+            });
+        var released = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.MonitorReleasedForTests += id => released.TrySetResult(id);
+        await engine.StartMonitoringAsync();
+        var token = await store.Entered.Task.WaitAsync(DeadlockGuard);
+
+        service.Servers.Clear();
+        service.RaiseChanged();
+        await WaitForStoreAsync(states, () => states.GetAll().All(s => s.ServerId != server.Id));
+
+        Assert.False(released.Task.IsCompleted);  // the loop is still inside the collection
+        Assert.Null(Record.Exception(() => token.WaitHandle));
+
+        store.Release.TrySetResult();
+
+        Assert.Equal(server.Id, await released.Task.WaitAsync(DeadlockGuard));
+        Assert.Throws<ObjectDisposedException>(() => token.WaitHandle);
+    }
+
+    [Fact]
+    public async Task StopWhoseDrainTimesOut_ReleasesAMonitorOnlyOnceItsLoopEnds()
+    {
+        // Stop waits 5 s for the loops to unwind. It used to dispose every monitor after that wait even when it had
+        // timed out, while a loop could still be reading its token source.
+        var server = TestData.LinuxServer();
+        var service = new FakeServerService();
+        service.Servers.Add(server);
+        var store = new HoldingMetricsStore();
+        var time = new TimerRecordingTimeProvider();
+        await using var engine = new MonitoringEngine(
+            service, store, new ServerMonitoringStateStore(), NullLogger<MonitoringEngine>.Instance, time, new MonitoringOptions
+            {
+                InitialDelay = TimeSpan.Zero,
+                StartupStagger = TimeSpan.Zero,
+                AttentionInterval = TimeSpan.FromHours(1),
+                RetryDelays = []
+            });
+        var released = new TaskCompletionSource<Guid>(TaskCreationOptions.RunContinuationsAsynchronously);
+        engine.MonitorReleasedForTests += id => released.TrySetResult(id);
+        await engine.StartMonitoringAsync();
+        var token = await store.Entered.Task.WaitAsync(DeadlockGuard);
+
+        var stop = engine.StopMonitoringAsync();
+        await time.TimerCreatedAsync(TimeSpan.FromSeconds(5)).WaitAsync(DeadlockGuard); // the bounded drain
+        time.Advance(TimeSpan.FromSeconds(5));
+        await stop.WaitAsync(DeadlockGuard);
+
+        Assert.False(released.Task.IsCompleted);  // the collection ignored the cancellation and is still running
+        Assert.Null(Record.Exception(() => token.WaitHandle));
+
+        store.Release.TrySetResult();
+
+        Assert.Equal(server.Id, await released.Task.WaitAsync(DeadlockGuard));
+        Assert.Throws<ObjectDisposedException>(() => token.WaitHandle);
+    }
+
     private static async Task<Harness> StartAsync(MonitoringOptions options, params Server[] servers)
     {
         var service = new FakeServerService();
@@ -533,6 +607,30 @@ public sealed class MonitoringEngineTests
                 Cancelled.TrySetResult();
                 throw;
             }
+        }
+
+        public void Remove(Guid serverId) { }
+    }
+
+    /// <summary>Hands the test the collection's token, then holds the collection open, ignoring cancellation, until
+    /// <see cref="Release"/> completes.</summary>
+    private sealed class HoldingMetricsStore : IServerMetricsStore
+    {
+        public TaskCompletionSource<CancellationToken> Entered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ServerMetricsSnapshot? GetLastSnapshot(Guid serverId) => null;
+
+        public async Task<ServerMetricsCollectionResult> RefreshAsync(
+            Server server,
+            CancellationToken cancellationToken = default)
+        {
+            Entered.TrySetResult(cancellationToken);
+            await Release.Task;
+            return TestData.Success(TestData.Snapshot(server.Id, cpu: 5));
         }
 
         public void Remove(Guid serverId) { }
