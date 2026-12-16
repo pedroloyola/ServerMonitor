@@ -72,9 +72,16 @@ public sealed class TrayService(
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                trayIcon.Start();
+                // Under the lock, so an exit that began during the retry delay is seen here and an icon
+                // is never created after the shutdown paths have already decided there is none to remove.
                 lock (_sync)
                 {
+                    if (_shutdownPrepared)
+                    {
+                        return;
+                    }
+
+                    trayIcon.Start();
                     _started = true;
                 }
 
@@ -94,7 +101,9 @@ public sealed class TrayService(
 
             if (attempt < maxIconAttempts)
             {
-                await Task.Delay(_iconRetryDelay, _timeProvider, cancellationToken).ConfigureAwait(false);
+                // No ConfigureAwait(false): the icon can only be created on the UI thread, so the retry
+                // must resume on the context StartAsync was called on.
+                await Task.Delay(_iconRetryDelay, _timeProvider, cancellationToken);
             }
         }
 
