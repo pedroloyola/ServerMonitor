@@ -234,6 +234,89 @@ public sealed class TrayServiceTests
         Assert.False(harness.Service.IconObjectCreated);
     }
 
+    /// <summary>
+    /// An exit that runs re-entrantly from inside Start() — the fail-safe that Establish() can raise —
+    /// finds no started icon and removes nothing. The icon must not then be reported as created, and the
+    /// start must remove it itself, because nothing else will.
+    /// </summary>
+    [Fact]
+    public async Task An_exit_raised_from_inside_start_leaves_no_icon_behind()
+    {
+        var harness = new Harness();
+        harness.Icon.OnStart = harness.Service.RemoveIconForExit;
+
+        await harness.Service.StartAsync(default);
+
+        Assert.Equal(1, harness.Icon.StartCount);
+        Assert.False(harness.Service.IconObjectCreated);
+        Assert.Equal(1, harness.Icon.SynchronousStopCount);
+    }
+
+    /// <summary>
+    /// A window close that runs re-entrantly from inside Start() already stops the adapter outright. The
+    /// start sees that and does not stop it a second time.
+    /// </summary>
+    [Fact]
+    public async Task A_shutdown_raised_from_inside_start_stops_the_icon_once()
+    {
+        var harness = new Harness();
+        harness.Icon.OnStart = harness.Service.PrepareForShutdown;
+
+        await harness.Service.StartAsync(default);
+
+        Assert.False(harness.Service.IconObjectCreated);
+        Assert.Equal(1, harness.Icon.SynchronousStopCount);
+        Assert.Equal(0, harness.Icon.AsyncStopCount);
+    }
+
+    /// <summary>
+    /// The fail-safe exit that Establish() can raise inside Start() runs the whole exit on the UI thread,
+    /// and its drain blocks there until the host's StopAsync, on another thread, has finished. Start() used
+    /// to run under the lock that StopAsync needs, so the drain always ran out its bound instead.
+    /// </summary>
+    [Fact]
+    public async Task An_exit_raised_from_inside_start_can_drain_the_host()
+    {
+        var harness = new Harness();
+        var drained = false;
+        harness.Icon.OnStart = () =>
+        {
+            harness.Service.RemoveIconForExit();
+            drained = Task.Run(() => harness.Service.StopAsync(default)).Wait(TimeSpan.FromSeconds(5));
+        };
+
+        await harness.Service.StartAsync(default);
+
+        Assert.True(drained);
+        Assert.Equal(1, harness.Refresh.StopCount);
+        Assert.False(harness.Service.IconObjectCreated);
+        Assert.Equal(1, harness.Icon.SynchronousStopCount);
+        Assert.Equal(0, harness.Icon.AsyncStopCount);
+    }
+
+    /// <summary>
+    /// The host stopping on its own thread while Start() is still inside the native call sees no started
+    /// icon, so it schedules no cleanup. The icon that call then creates is removed by the start.
+    /// </summary>
+    [Fact]
+    public async Task A_host_stop_during_start_leaves_no_icon_behind()
+    {
+        var harness = new Harness();
+        Task? stop = null;
+        harness.Icon.OnStart = () =>
+        {
+            stop = Task.Run(() => harness.Service.StopAsync(default));
+            stop.Wait(TimeSpan.FromSeconds(5));
+        };
+
+        await harness.Service.StartAsync(default);
+        await stop!;
+
+        Assert.False(harness.Service.IconObjectCreated);
+        Assert.Equal(1, harness.Icon.SynchronousStopCount);
+        Assert.Equal(0, harness.Icon.AsyncStopCount);
+    }
+
     /// <summary>Stands in for the UI thread: posted work runs only when the test pumps it.</summary>
     private sealed class QueuedSynchronizationContext : SynchronizationContext
     {
@@ -331,6 +414,9 @@ public sealed class TrayServiceTests
 
         public List<SynchronizationContext?> StartContexts { get; } = new();
 
+        /// <summary>Runs inside Start() once the icon exists, as Establish() does in the real adapter.</summary>
+        public Action? OnStart { get; set; }
+
         public void Start()
         {
             StartAttempts++;
@@ -341,6 +427,7 @@ public sealed class TrayServiceTests
             }
 
             StartCount++;
+            OnStart?.Invoke();
         }
         public void StopSynchronously() => SynchronousStopCount++;
         public Task StopAsync(CancellationToken cancellationToken = default)
