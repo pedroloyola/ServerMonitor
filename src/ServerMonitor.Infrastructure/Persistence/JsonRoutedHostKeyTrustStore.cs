@@ -314,13 +314,14 @@ public sealed class JsonRoutedHostKeyTrustStore(
 
     private async Task SaveAsync(CancellationToken cancellationToken)
     {
-        var directory = Path.GetDirectoryName(storageOptions.FilePath)
-            ?? throw new InvalidOperationException("The routed host trust storage path has no directory.");
-        Directory.CreateDirectory(directory);
         var temporaryFile = storageOptions.FilePath + ".tmp";
 
         try
         {
+            var directory = Path.GetDirectoryName(storageOptions.FilePath)
+                ?? throw new InvalidOperationException("The routed host trust storage path has no directory.");
+            Directory.CreateDirectory(directory);
+
             await using (var stream = new FileStream(
                 temporaryFile,
                 FileMode.Create,
@@ -334,6 +335,12 @@ public sealed class JsonRoutedHostKeyTrustStore(
             }
 
             File.Move(temporaryFile, storageOptions.FilePath, overwrite: true);
+        }
+        catch
+        {
+            // The caller already changed the cache; drop it so the next read loads what is on disk.
+            _entries = null;
+            throw;
         }
         finally
         {
