@@ -21,6 +21,10 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
     private static readonly ServerOperatingSystem[] MonitorableOperatingSystems =
         [ServerOperatingSystem.Auto, ServerOperatingSystem.Linux, ServerOperatingSystem.MacOS];
 
+    /// <summary>Whether the engine runs a monitor for a server with this operating system.</summary>
+    internal static bool IsMonitorable(ServerOperatingSystem operatingSystem) =>
+        MonitorableOperatingSystems.Contains(operatingSystem);
+
     private readonly IServerService _serverService;
     private readonly IServerMetricsStore _metricsStore;
     private readonly IServerMonitoringStateStore _stateStore;
@@ -211,7 +215,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
     {
         var servers = await _serverService.GetAllAsync().ConfigureAwait(false);
         var monitored = servers
-            .Where(server => MonitorableOperatingSystems.Contains(server.OperatingSystem))
+            .Where(server => IsMonitorable(server.OperatingSystem))
             .ToDictionary(server => server.Id);
 
         // Remove monitors whose server disappeared or became non-monitorable.

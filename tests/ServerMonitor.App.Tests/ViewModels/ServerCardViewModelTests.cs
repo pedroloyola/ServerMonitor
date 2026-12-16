@@ -86,6 +86,31 @@ public sealed class ServerCardViewModelTests
     }
 
     [Fact]
+    public void AutoOsServerWithNoSnapshot_IsWaitingForData()
+    {
+        // Auto is the default for a server saved without Test Connection, and the engine monitors it.
+        var vm = CreateViewModel(
+            new FakeServerMetricsStore(),
+            TestData.LinuxServer() with { OperatingSystem = ServerOperatingSystem.Auto });
+
+        Assert.True(vm.SupportsMetrics);
+        Assert.False(vm.HasMetrics);
+        Assert.True(vm.IsMetricsPending);
+    }
+
+    [Fact]
+    public void AutoOsServerWithAFailedFirstCycle_ShowsTheError()
+    {
+        var server = TestData.LinuxServer() with { OperatingSystem = ServerOperatingSystem.Auto };
+        var store = new ServerMonitoringStateStore();
+        store.Set(State(server.Id, ServerHealth.Unknown, consecutiveFailures: 1, lastError: MetricsCollectionErrorCode.TimedOut));
+        var vm = CreateViewModel(new FakeServerMetricsStore(), server, monitoringStore: store);
+
+        Assert.True(vm.HasMetricsError);
+        Assert.False(vm.IsMetricsPending);
+    }
+
+    [Fact]
     public void UnsupportedOsServer_DoesNotSupportMetricsAndIsNotPending()
     {
         var vm = CreateViewModel(
