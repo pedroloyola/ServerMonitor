@@ -90,6 +90,32 @@ public sealed class JsonRoutedHostKeyTrustStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Trust_WhoseSaveFails_IsNotKeptInMemory()
+    {
+        using var store = CreateRouted();
+        var route = new SshRoute(BastionA, PrivateTarget);
+        JsonHostKeyTrustStoreTests.BlockSaves(RoutesPath);
+
+        JsonHostKeyTrustStoreTests.AssertSaveFailure(await Record.ExceptionAsync(() =>
+            store.TrustAsync(route, Identity(FingerprintA))));
+
+        Assert.Null(await store.GetAsync(route));
+    }
+
+    [Fact]
+    public async Task Remove_WhoseSaveFails_KeepsTheTrust()
+    {
+        using var store = CreateRouted();
+        var route = new SshRoute(BastionA, PrivateTarget);
+        await store.TrustAsync(route, Identity(FingerprintA));
+        JsonHostKeyTrustStoreTests.BlockSaves(RoutesPath);
+
+        JsonHostKeyTrustStoreTests.AssertSaveFailure(await Record.ExceptionAsync(() => store.RemoveAsync(route)));
+
+        Assert.True((await store.GetAsync(route))!.Identity.Matches(Identity(FingerprintA)));
+    }
+
+    [Fact]
     public async Task DirectLookup_NeverSeesARoutedEntry_AndItsFileIsUntouched()
     {
         using var direct = CreateDirect();

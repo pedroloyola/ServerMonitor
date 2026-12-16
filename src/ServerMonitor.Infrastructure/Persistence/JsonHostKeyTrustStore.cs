@@ -283,6 +283,12 @@ public sealed class JsonHostKeyTrustStore(
 
             File.Move(temporaryFile, storageOptions.FilePath, overwrite: true);
         }
+        catch
+        {
+            // The caller already changed the cache; drop it so the next read loads what is on disk.
+            _entries = null;
+            throw;
+        }
         finally
         {
             if (File.Exists(temporaryFile))
