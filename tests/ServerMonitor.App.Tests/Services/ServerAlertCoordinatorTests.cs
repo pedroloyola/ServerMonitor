@@ -441,6 +441,8 @@ public sealed class ServerAlertCoordinatorTests
     /// SVA-12 ordering: removal landing before the post-ShowAsync reservation (held while resolving the server, or
     /// inside ShowAsync) fences it; removal landing after it (flush barrier = the reservation ran) clears it. In every
     /// order the same Id re-added inside the window notifies and no state is left. Gates only, no timing.
+    /// SVA-13: a removal landing while the server is resolved drops that stale warning before it is shown, so only the
+    /// re-added server's warning is delivered (1); once inside ShowAsync or later it was already shown (2).
     /// </summary>
     [Theory]
     [InlineData(RemovalPoint.WhileResolvingServer)]
@@ -491,7 +493,115 @@ public sealed class ServerAlertCoordinatorTests
         harness.SetHealth(ServerHealth.Warning);
         await harness.SettleAsync();
 
-        Assert.Equal(2, harness.Notifications.Items.Count(item => item.Category == ServerAlertCategory.Warning));
+        var expected = point == RemovalPoint.WhileResolvingServer ? 1 : 2;
+        Assert.Equal(expected, harness.Notifications.Items.Count(item => item.Category == ServerAlertCategory.Warning));
+        Assert.Equal((1, 1, 1), harness.Coordinator.GetTrackedStateCounts());  // the delivered one is the re-added server's
+    }
+
+    /// <summary>
+    /// SVA-13 regression: a warning queued before its server was removed and re-added (same Id) is stale. It must not
+    /// be shown for the re-added server, nor reserve its cooldown; the re-added server's own first warning notifies.
+    /// </summary>
+    [Fact]
+    public async Task StaleWarning_ServerRemovedAndReadded_IsNotDelivered()
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+        var resolving = HoldServerResolution(harness);
+
+        harness.SetHealth(ServerHealth.Warning);  // queued for the original server
+        await resolving.Entered.Task.WaitAsync(DeadlockGuard);
+        harness.States.Remove(harness.Server.Id);
+        harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id) with { Health = ServerHealth.Healthy });
+        resolving.Release.TrySetResult();
+        await harness.SettleAsync();
+        harness.Servers.GetAllOverride = null;
+
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Equal((1, 1, 0), harness.Coordinator.GetTrackedStateCounts());  // re-added baseline, no cooldown
+
+        harness.SetHealth(ServerHealth.Warning);  // same instant on the fake clock
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Warning, Assert.Single(harness.Notifications.Items).Category);
+    }
+
+    /// <summary>SVA-13: the same stale Recovery is dropped too; it would tell the user a server they just re-added
+    /// recovered from a state it was never seen in.</summary>
+    [Fact]
+    public async Task StaleRecovery_ServerRemovedAndReadded_IsNotDelivered()
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Warning);
+        var resolving = HoldServerResolution(harness);
+
+        harness.SetHealth(ServerHealth.Healthy);
+        await resolving.Entered.Task.WaitAsync(DeadlockGuard);
+        harness.States.Remove(harness.Server.Id);
+        harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id) with { Health = ServerHealth.Healthy });
+        resolving.Release.TrySetResult();
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.Notifications.Items);
+    }
+
+    /// <summary>
+    /// SVA-13 counter-proof: Offline and Critical escalations are never dropped as stale, so removal racing delivery
+    /// can't hide an urgent alert. The re-added server's own escalation still notifies after it.
+    /// </summary>
+    [Theory]
+    [InlineData(ServerHealth.Offline, ServerAlertCategory.Offline)]
+    [InlineData(ServerHealth.Critical, ServerAlertCategory.Critical)]
+    public async Task StalePriorityEscalation_ServerRemovedAndReadded_IsStillDelivered(
+        ServerHealth health,
+        ServerAlertCategory category)
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+        var resolving = HoldServerResolution(harness);
+
+        harness.SetHealth(health);
+        await resolving.Entered.Task.WaitAsync(DeadlockGuard);
+        harness.States.Remove(harness.Server.Id);
+        harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id) with { Health = ServerHealth.Healthy });
+        resolving.Release.TrySetResult();
+        await harness.WaitForNotificationsAsync(1);
+        harness.Servers.GetAllOverride = null;
+
+        Assert.Equal(category, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Equal((1, 1, 0), harness.Coordinator.GetTrackedStateCounts());  // the stale one reserves no cooldown
+
+        harness.SetHealth(health);
+        await harness.WaitForNotificationsAsync(2);
+
+        Assert.Equal(2, harness.Notifications.Items.Count(item => item.Category == category));
+    }
+
+    /// <summary>SVA-13: the fence only drops stale intents. A warning whose server was neither removed nor re-added
+    /// while it was resolved is still shown.</summary>
+    [Fact]
+    public async Task WarningResolvedWithoutRemoval_IsDelivered()
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+        var resolving = HoldServerResolution(harness);
+
+        harness.SetHealth(ServerHealth.Warning);
+        await resolving.Entered.Task.WaitAsync(DeadlockGuard);
+        resolving.Release.TrySetResult();
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Warning, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Equal((1, 1, 1), harness.Coordinator.GetTrackedStateCounts());
+    }
+
+    private static (TaskCompletionSource Entered, TaskCompletionSource Release) HoldServerResolution(Harness harness)
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Servers.GetAllOverride = async cancellationToken =>
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(cancellationToken);
+            return harness.Servers.Servers.ToList();
+        };
+        return (entered, release);
     }
 
     public enum RemovalPoint
