@@ -329,14 +329,16 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 return;
             }
 
-            if (!CanDeliver(intent))
-            {
-                return;
-            }
-
             var alertKey = (intent.ServerId, intent.Decision.Category);
             lock (_gate)
             {
+                // SVA-13: re-checked in the same critical section as the cooldown, so a removal landing while the
+                // server was being resolved fences this intent before anything is shown.
+                if (!CanDeliver(intent))
+                {
+                    return;
+                }
+
                 var now = _timeProvider.GetUtcNow();
                 if (!IsPriorityEscalation(intent.Decision) &&
                     _lastAlerts.TryGetValue(alertKey, out var lastAlert) &&
@@ -370,7 +372,7 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 // delivery must not suppress the next real transition. SVA-12: a server removed after this
                 // intent was queued (even if its Id was re-added since) retired the epoch this intent
                 // carries; writing here would re-create an orphan cooldown for the removed/re-added Id.
-                if (_baselineEpochs.TryGetValue(intent.ServerId, out var epoch) && epoch == intent.BaselineEpoch)
+                if (IsCurrentEpoch(intent))
                 {
                     _lastAlerts[alertKey] = _timeProvider.GetUtcNow();
                 }
@@ -401,9 +403,16 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
             return _started &&
                 _accepting &&
                 _settings.NotificationsEnabled &&
-                intent.SettingsGeneration == _settingsGeneration;
+                intent.SettingsGeneration == _settingsGeneration &&
+                (IsPriorityEscalation(intent.Decision) || IsCurrentEpoch(intent));
         }
     }
+
+    // SVA-13: an intent queued before its server was removed carries a retired epoch; if the same Id was re-added since,
+    // its alert describes the old server. Only non-priority alerts are dropped: Offline and Critical escalations are
+    // always shown, so removal racing delivery can never hide an urgent alert. Caller holds _gate.
+    private bool IsCurrentEpoch(AlertIntent intent) =>
+        _baselineEpochs.TryGetValue(intent.ServerId, out var epoch) && epoch == intent.BaselineEpoch;
 
     private static bool IsPriorityEscalation(ServerAlertDecision decision) =>
         decision.CurrentHealth == ServerHealth.Offline ||
