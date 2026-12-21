@@ -117,6 +117,30 @@ public sealed class SshConnectionServiceRoutedTests
     }
 
     [Fact]
+    public async Task Target_key_changing_between_probe_and_auth_is_a_routed_mismatch_that_keeps_both_keys_the_hop_and_the_route()
+    {
+        var f = new Fixture().TrustJump().TrustTarget();
+        f.JumpProbe(JumpKey);
+        f.Target(TargetKey, SshConnectionErrorCode.AuthenticationFailed); // the probe presents the trusted key
+        f.Target(Key(8), SshConnectionErrorCode.None);                    // the authenticated session does not
+
+        var result = await f.Service.TestConnectionAsync(f.Request());
+
+        Assert.Equal(SshConnectionErrorCode.RoutedHostKeyMismatch, result.ErrorCode);
+        Assert.Equal(ServerConnectionState.HostKeyMismatch, result.State);
+        Assert.Equal(SshHostKeyHop.Target, result.HostKeyHop);   // the panel names the TARGET through the jump
+        Assert.Equal(Route, result.HostKeyRoute);
+        Assert.Null(result.HostKeyEndpoint);
+        Assert.Equal(Key(8), result.PresentedHostKey);
+        Assert.Equal(TargetKey, result.TrustedRoutedHostKey!.Identity);
+        Assert.Null(result.TrustedHostKey);
+        Assert.Equal(2, f.Tunnels.Created[0].TargetSessions.Count);       // the probe, then the session that saw the change
+        Assert.True(f.Tunnels.Created[0].Disposed);
+        Assert.Empty(f.Direct.Writes);
+        Assert.Empty(f.Routed.Writes);
+    }
+
+    [Fact]
     public async Task Unknown_target_key_is_reported_for_the_route_and_the_target_credential_is_never_read()
     {
         var f = new Fixture().TrustJump();

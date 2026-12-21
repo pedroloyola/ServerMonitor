@@ -701,13 +701,23 @@ public sealed class SshConnectionService
                     var code = sessionResult.IsSuccess || !sessionRan
                         ? sessionResult.ErrorCode
                         : ClassifyTarget(sessionResult, hostKeyUnknown: false, tunnel, cancellationToken, timeoutSource);
+
+                    // The target presented a different key on the authenticated session than on the probe: the
+                    // same routed mismatch as at the probe, so it keeps the presented and trusted keys, the hop and
+                    // the route for the mismatch panel.
+                    var targetKeyChanged = code == SshConnectionErrorCode.RoutedHostKeyMismatch;
                     return Complete(
                         server,
                         code,
                         stopwatch.Elapsed,
                         request.Timeout,
+                        presentedHostKey: targetKeyChanged ? sessionResult.PresentedHostKey : null,
                         detectedOperatingSystem: sessionResult.DetectedOperatingSystem,
-                        exceptionType: sessionResult.ExceptionType, stages: stages);
+                        exceptionType: sessionResult.ExceptionType,
+                        hop: targetKeyChanged ? SshHostKeyHop.Target : SshHostKeyHop.Direct,
+                        hostKeyRoute: targetKeyChanged ? route : null,
+                        trustedRoutedHostKey: targetKeyChanged ? verifiedTargetKey : null,
+                        stages: stages);
                 }
 
                 phased?.Bind(sessionResult => Finish(sessionResult, sessionRan: true));
