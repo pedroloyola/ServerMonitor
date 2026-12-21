@@ -33,6 +33,32 @@ public sealed class ServiceWorkloadMapperTests
     }
 
     [Fact]
+    public void Linux_list_units_with_unreadable_stdout_is_an_error_not_an_empty_inventory()
+    {
+        // stdout is null when the remote output could not be decoded (e.g. invalid UTF-8).
+        var units = Outcome(0, stdout: null);
+        var unitFiles = Outcome(0, stdout: "ssh.service enabled enabled");
+
+        var snapshot = ServiceWorkloadMapper.Map(ServerOperatingSystem.Linux, units, unitFiles, null);
+
+        Assert.Equal(ServiceManager.Systemd, snapshot.Manager);
+        Assert.Equal(WorkloadServiceAvailability.Error, snapshot.Availability);
+        Assert.Empty(snapshot.Services);
+    }
+
+    [Fact]
+    public void MacOs_launchd_with_unreadable_stdout_is_an_error_not_an_empty_inventory()
+    {
+        var print = Outcome(0, stdout: null);
+
+        var snapshot = ServiceWorkloadMapper.Map(ServerOperatingSystem.MacOS, null, null, print);
+
+        Assert.Equal(ServiceManager.Launchd, snapshot.Manager);
+        Assert.Equal(WorkloadServiceAvailability.Error, snapshot.Availability);
+        Assert.Empty(snapshot.Services);
+    }
+
+    [Fact]
     public void Linux_unit_files_failure_keeps_runtime_inventory_and_unknown_startup()
     {
         var units = Outcome(0, stdout: "ssh.service loaded active running OpenBSD Secure Shell server");

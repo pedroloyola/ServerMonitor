@@ -53,6 +53,13 @@ public static class ServiceWorkloadMapper
             return new ServiceSnapshot { Manager = manager, Availability = availability };
         }
 
+        if (units.StandardOutput is null)
+        {
+            // list-units answered (exit 0) but its output could not be read (e.g. invalid UTF-8): unknown, not
+            // an empty inventory — as for the Docker listing.
+            return new ServiceSnapshot { Manager = manager, Availability = WorkloadServiceAvailability.Error };
+        }
+
         var unitFilesOutput = unitFiles is { WasExecuted: true, OutputExceededLimit: false, ExitStatus: 0 }
             ? unitFiles.StandardOutput
             : null;
@@ -131,6 +138,12 @@ public static class ServiceWorkloadMapper
         // status and stderr, not by substrings inside a successful listing.
         if (print.ExitStatus == 0)
         {
+            if (print.StandardOutput is null)
+            {
+                // A successful exit whose dump could not be read (e.g. invalid UTF-8): unknown, not empty.
+                return new ServiceSnapshot { Manager = manager, Availability = WorkloadServiceAvailability.Error };
+            }
+
             var parsed = LaunchdPrintSystemParser.Parse(print.StandardOutput);
             if (parsed.IsUnrecognized)
             {
