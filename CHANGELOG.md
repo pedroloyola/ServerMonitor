@@ -5,6 +5,12 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Empacotamento
+
+- **Licença e avisos de terceiros no pacote.** O MSIX passa a levar a licença MIT (`Notices/LICENSE.txt`) e os
+  avisos de terceiros (`Notices/THIRD-PARTY-NOTICES.md`), iguais byte a byte aos ficheiros do repositório. O CI
+  verifica-os no pacote construído e falha se faltarem ou forem diferentes. A app não muda.
+
 ## [1.1.24] — 2026-12-13
 
 ### Documentação
