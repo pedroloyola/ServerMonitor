@@ -159,6 +159,10 @@ public static class HistoryPresentation
         var lowestLocal = startUtc.UtcDateTime - MaxUtcOffset;
         var highestLocal = endUtc.UtcDateTime + MaxUtcOffset;
 
+        // Ranges that show dates mark each local date once, at its first instant: a midnight repeated by clocks going
+        // back across midnight (the Azores, Havana) would otherwise give two marks with the same date an hour apart.
+        var firstPassOnly = !UsesTimeOfDayAxis(range);
+
         for (var multiplier = 1; multiplier <= 64; multiplier++)
         {
             var step = TimeSpan.FromTicks(baseStep.Ticks * multiplier);
@@ -167,7 +171,7 @@ public static class HistoryPresentation
             var instants = new List<(DateTimeOffset Utc, DateTime Local)>();
             for (var local = anchor - TimeSpan.FromTicks(stepsBack * step.Ticks); local <= highestLocal; local += step)
             {
-                foreach (var offset in OffsetsOf(local, timeZone))
+                foreach (var offset in OffsetsOf(local, timeZone).Take(firstPassOnly ? 1 : 2))
                 {
                     var utc = new DateTimeOffset(local, offset);
                     if (utc >= startUtc && utc <= endUtc)

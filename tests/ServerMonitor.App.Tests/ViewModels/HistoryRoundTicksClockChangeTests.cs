@@ -51,6 +51,36 @@ public sealed class HistoryRoundTicksClockChangeTests
     private static readonly TimeZoneInfo Kathmandu =
         TimeZoneInfo.CreateCustomTimeZone("QA+5:45", new TimeSpan(5, 45, 0), "QA+5:45", "QA+5:45");
 
+    // The Azores' rule: -1 / +0, and the clocks go back across midnight. In 2026 they go forward at 01:00 UTC on
+    // 29 March (00:00 -> 01:00, so that midnight does not exist) and back at 01:00 UTC on 25 October (01:00 -> 00:00,
+    // so that midnight happens twice).
+    private static readonly TimeZoneInfo Azores = AzoresLike("QA-Azores", DayOfWeek.Sunday);
+
+    // The same rule, but going back on the last MONDAY of October (26 Oct 2026), so the repeated midnight is a week mark.
+    private static readonly TimeZoneInfo AzoresMonday = AzoresLike("QA-Azores-Monday", DayOfWeek.Monday);
+
+    private static readonly TimeZoneInfo AzoresNoDst =
+        TimeZoneInfo.CreateCustomTimeZone("QA-1", TimeSpan.FromHours(-1), "QA-1", "QA-1");
+
+    private static TimeZoneInfo AzoresLike(string id, DayOfWeek fallBackDay) => TimeZoneInfo.CreateCustomTimeZone(
+        id,
+        TimeSpan.FromHours(-1),
+        id,
+        "AZOT",
+        "AZOST",
+        [
+            TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+                DateTime.MinValue.Date,
+                DateTime.MaxValue.Date,
+                TimeSpan.FromHours(1),
+                TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 5, DayOfWeek.Sunday),
+                TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, 1, 0, 0), 10, 5, fallBackDay))
+        ]);
+
+    /// <summary>Day marks as "day of month@minutes after the start", independent of the month names' spelling.</summary>
+    private static string[] DescribeDays(IReadOnlyList<HistoryAxisTick> ticks, HistoryTimeRange range) =>
+        ticks.Select(t => $"{t.Label.Split(' ')[0]}@{Math.Round(t.Fraction * range.ToDuration().TotalMinutes, 6)}").ToArray();
+
     private static DateTimeOffset Utc(int month, int day, int hour, int minute, int year = 2026) =>
         new(year, month, day, hour, minute, 0, TimeSpan.Zero);
 
@@ -212,6 +242,75 @@ public sealed class HistoryRoundTicksClockChangeTests
         Assert.Equal(
             new[] { "00:00@196", "06:00@556", "12:00@916", "18:00@1276" },
             Describe(Ticks(end, HistoryTimeRange.Last24Hours, Kathmandu), HistoryTimeRange.Last24Hours));
+    }
+
+    // ---- Clocks go back across midnight (Azores-like: local 00:00-01:00 happens twice) ----
+
+    [Fact]
+    public void TheMidnightZones_HaveTheTransitionsTheTestsAssume()
+    {
+        // Azores: forward on 29 Mar 2026 at 01:00 UTC (00:00 -1 -> 01:00 +0), back on 25 Oct at 01:00 UTC (01:00 +0 -> 00:00 -1).
+        Assert.Equal(TimeSpan.FromHours(-1), Azores.GetUtcOffset(Utc(3, 29, 0, 59)));
+        Assert.Equal(TimeSpan.Zero, Azores.GetUtcOffset(Utc(3, 29, 1, 0)));
+        Assert.True(Azores.IsInvalidTime(new DateTime(2026, 3, 29, 0, 0, 0)));
+        Assert.Equal(TimeSpan.Zero, Azores.GetUtcOffset(Utc(10, 25, 0, 59)));
+        Assert.Equal(TimeSpan.FromHours(-1), Azores.GetUtcOffset(Utc(10, 25, 1, 0)));
+        Assert.True(Azores.IsAmbiguousTime(new DateTime(2026, 10, 25, 0, 0, 0)));
+
+        // The Monday variant goes back one day later, so the repeated midnight is Monday 26 Oct 2026.
+        Assert.Equal(DayOfWeek.Monday, new DateTime(2026, 10, 26).DayOfWeek);
+        Assert.Equal(TimeSpan.Zero, AzoresMonday.GetUtcOffset(Utc(10, 26, 0, 59)));
+        Assert.Equal(TimeSpan.FromHours(-1), AzoresMonday.GetUtcOffset(Utc(10, 26, 1, 0)));
+        Assert.True(AzoresMonday.IsAmbiguousTime(new DateTime(2026, 10, 26, 0, 0, 0)));
+    }
+
+    [Fact]
+    public void MidnightFallBack_Last7Days_OneMarkPerDate_AtItsFirstInstant()
+    {
+        // 21 Oct 12:00Z .. 28 Oct 12:00Z. 25 Oct starts at 00:00 +0 (00:00Z); its second 00:00 (01:00Z) gets no mark.
+        Assert.Equal(
+            new[] { "22@720", "23@2160", "24@3600", "25@5040", "26@6540", "27@7980", "28@9420" },
+            DescribeDays(Ticks(Utc(10, 28, 12, 0), HistoryTimeRange.Last7Days, Azores, max: 8), HistoryTimeRange.Last7Days));
+
+        // With the default 5 marks the step doubles, and the extra mark must not change which step fits.
+        Assert.Equal(
+            Ticks(Utc(10, 28, 12, 0), HistoryTimeRange.Last7Days, AzoresNoDst).Select(t => t.Label),
+            Ticks(Utc(10, 28, 12, 0), HistoryTimeRange.Last7Days, Azores).Select(t => t.Label));
+    }
+
+    [Fact]
+    public void MidnightFallBack_Last7Days_RangeStartingInTheFirstPass_HasNoMarkForThatDate()
+    {
+        // 25 Oct 00:30Z (00:30 +0, after the first midnight) .. 1 Nov 00:30Z: 25 Oct started before the range.
+        var ticks = DescribeDays(Ticks(Utc(11, 1, 0, 30), HistoryTimeRange.Last7Days, Azores, max: 8), HistoryTimeRange.Last7Days);
+
+        Assert.Equal(new[] { "26@1470", "27@2910", "28@4350", "29@5790", "30@7230", "31@8670" }, ticks);
+    }
+
+    [Fact]
+    public void MidnightFallBack_Last30Days_OneMarkForTheRepeatedMonday()
+    {
+        // 11 Oct 12:00Z .. 10 Nov 12:00Z: Mondays 12, 19, 26 Oct, 2, 9 Nov. 26 Oct is marked once, at 00:00 +0 (00:00Z).
+        var ticks = Ticks(Utc(11, 10, 12, 0), HistoryTimeRange.Last30Days, AzoresMonday);
+
+        Assert.Equal(
+            new[] { "12@720", "19@10800", "26@20880", "2@31020", "9@41100" },
+            DescribeDays(ticks, HistoryTimeRange.Last30Days));
+    }
+
+    [Fact]
+    public void MidnightSpringForward_Last7Days_HasNoMarkForTheSkippedMidnight_AsBefore()
+    {
+        // 29 Mar 2026 has no 00:00 in the Azores (00:00 -1 -> 01:00 +0). The previous algorithm gave no mark for that
+        // date either; this is kept as it was.
+        var end = Utc(4, 1, 12, 0);
+        var start = end - HistoryTimeRange.Last7Days.ToDuration();
+        var ticks = HistoryPresentation.RoundTicks(start, end, HistoryTimeRange.Last7Days, 8, Azores, Pt, "HH:mm", "d MMM");
+
+        Assert.Equal(
+            new[] { "26@780", "27@2220", "28@3660", "30@6480", "31@7920", "1@9360" },
+            DescribeDays(ticks, HistoryTimeRange.Last7Days));
+        Assert.Equal(PreviousRoundTicks(start, end, HistoryTimeRange.Last7Days, 8, Azores, Pt, "HH:mm", "d MMM"), ticks);
     }
 
     // ---- Normal days: exactly the marks the previous algorithm gave ----
