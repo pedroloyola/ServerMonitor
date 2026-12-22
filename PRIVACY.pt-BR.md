@@ -2,7 +2,7 @@
 
 [English](PRIVACY.md) · [Português (Portugal)](PRIVACY.pt-PT.md) · **Português (Brasil)**
 
-_Última atualização: 2026-12-08 · vale para o ServerAlyzer 1.1.7 e posteriores para Windows_
+_Última atualização: 2026-12-22 · vale para o ServerAlyzer 1.1.7 e posteriores para Windows_
 
 O ServerAlyzer é um aplicativo Windows **local-first** para monitorar seus próprios servidores Linux e macOS
 por SSH. Ele foi projetado para que seus dados fiquem no seu PC e sob o seu controle.
@@ -136,7 +136,7 @@ sincroniza com nenhum lugar.
 | Histórico de métricas | `history.db` (SQLite) | Por servidor: horário, estado de saúde, % de CPU, % de memória, % de disco. Mantido por **30 dias**: os registros mais antigos são apagados automaticamente enquanto o aplicativo está em execução (quando ele inicia e depois uma vez por dia). Você pode limpá-lo em **Configurações › Dados e servidores**. |
 | Resumo para o widget | `widget-state.json` | Para o widget do Windows: um identificador interno do servidor, o nome que você deu ao servidor (o aplicativo nunca o substitui pelo host nem pelo endereço IP), estado de saúde, uso de CPU, memória e disco (porcentagem, e GB usados e totais), tempo ativo e horário da última atualização. |
 | Dispositivos de rede ignorados | `ignored-devices.json` | Impressões digitais unidirecionais (hashes SHA-256) dos dispositivos que você escolheu ignorar. Sem nomes nem endereços. |
-| Preferências | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json` | Idioma, escolhas de notificações e de monitoramento em segundo plano, posição da janela. |
+| Preferências | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json`, `onboarding-settings.json`, `theme-settings.json` | Idioma, escolhas de notificações e de monitoramento em segundo plano, posição da janela, tema, se você fechou a tela de boas-vindas com "Agora não" ou "Explorar primeiro". |
 | Cópia temporária da restauração | pasta `restore-journal` | Uma cópia temporária usada só enquanto um backup está sendo restaurado, para que uma restauração interrompida possa ser desfeita. |
 
 **As senhas e as frases secretas (passphrases) de chaves** ficam salvas no **Gerenciador de Credenciais do

@@ -21,7 +21,7 @@ public sealed class Ui6OnboardingTests
         var pending = new TaskCompletionSource<ServerLoadStatus>();
         kit.Servers.LoadStatusOverride = () => pending.Task;
         using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation,
-            new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+            new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         var load = vm.OnMainWindowShownAsync(true);
         kit.Navigation.GoToSettings();
         kit.Navigation.GoToDashboard();
@@ -42,7 +42,7 @@ public sealed class Ui6OnboardingTests
         using var dashboard = kit.Dashboard;
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatus = status;
-        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         if (activation) vm.SuppressForActivation();
         await vm.OnMainWindowShownAsync(normal);
         Assert.Equal(expected, vm.IsVisible);
@@ -62,7 +62,7 @@ public sealed class Ui6OnboardingTests
         using var dashboard = kit.Dashboard;
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatus = ServerLoadStatus.NotFound;
-        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         dialog.BeforeOpen = () => { Assert.False(vm.IsVisible); Assert.Equal(1, kit.Navigation.DashboardCount); };
         await vm.OnMainWindowShownAsync(true);
         vm.Back(); Assert.Equal(1, vm.Step);
@@ -86,7 +86,7 @@ public sealed class Ui6OnboardingTests
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         var pending = new TaskCompletionSource<ServerLoadStatus>();
         kit.Servers.LoadStatusOverride = () => pending.Task;
-        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         var load = vm.OnMainWindowShownAsync(true);
         if (activation) vm.RecordActivation(); else vm.Dismiss();
         pending.SetResult(ServerLoadStatus.NotFound);
@@ -109,7 +109,7 @@ public sealed class Ui6OnboardingTests
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatusOverride = () => throw new InvalidOperationException("synthetic");
         var log = new RecordingLogger();
-        using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), log);
+        using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), log);
         await vm.OnMainWindowShownAsync(true);
         Assert.False(vm.IsVisible);
         Assert.True(vm.IsConfigurationUnavailable);
@@ -125,7 +125,7 @@ public sealed class Ui6OnboardingTests
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatus = ServerLoadStatus.NotFound;
         var before = kit.Navigation.NavigatedSubscribers;
-        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+        var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         Assert.Equal(before + 1, kit.Navigation.NavigatedSubscribers);
         await vm.OnMainWindowShownAsync(true);
         kit.Navigation.GoToDashboard(); Assert.True(vm.IsVisible);
@@ -143,7 +143,7 @@ public sealed class Ui6OnboardingTests
         using var dashboard = kit.Dashboard;
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatus = ServerLoadStatus.NotFound;
-        using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), activation, NullLogger<OnboardingViewModel>.Instance);
+        using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), activation, new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         await vm.OnMainWindowShownAsync(true);
         Assert.False(vm.IsVisible);
     }
@@ -155,7 +155,7 @@ public sealed class Ui6OnboardingTests
         using var dashboard = kit.Dashboard;
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatus = ServerLoadStatus.NotFound;
-        using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+        using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation, new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         vm.SetWindowMode(WindowMode.Compact);
         await vm.OnMainWindowShownAsync(true);
         Assert.False(vm.IsVisible);
@@ -175,7 +175,7 @@ public sealed class Ui6OnboardingTests
         kit.Servers.LoadStatusOverride = () => pending.Task;
         using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation,
             new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand),
-            new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+            new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         var load = vm.OnMainWindowShownAsync(true);
         kit.Navigation.GoToSettings();
         pending.SetResult(ServerLoadStatus.NotFound);
@@ -196,7 +196,7 @@ public sealed class Ui6OnboardingTests
         kit.Navigation.CurrentDestination = NavigationDestination.Overview;
         kit.Servers.LoadStatus = ServerLoadStatus.NotFound;
         using var vm = new OnboardingViewModel(kit.Servers, kit.Navigation,
-            new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), NullLogger<OnboardingViewModel>.Instance);
+            new OnboardingActions(dashboard.AddServerCommand, dashboard.ImportFromSshCommand), new ActivationLatch(), new FakeOnboardingDismissalStore(), NullLogger<OnboardingViewModel>.Instance);
         dialog.BeforeOpen = () =>
         {
             Assert.False(vm.IsVisible);

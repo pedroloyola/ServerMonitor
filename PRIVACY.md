@@ -2,7 +2,7 @@
 
 **English** · [Português (Portugal)](PRIVACY.pt-PT.md) · [Português (Brasil)](PRIVACY.pt-BR.md)
 
-_Last updated: 2026-12-08 · applies to ServerAlyzer 1.1.7 and later for Windows_
+_Last updated: 2026-12-22 · applies to ServerAlyzer 1.1.7 and later for Windows_
 
 ServerAlyzer is a **local-first** Windows app for monitoring your own Linux and macOS servers over SSH. It is
 designed so that your data stays on your PC and under your control.
@@ -132,7 +132,7 @@ profile and does not sync it anywhere.
 | Metrics history | `history.db` (SQLite) | Per server: time, health state, CPU %, memory %, disk %. Kept for **30 days**: older entries are deleted automatically while the app runs (when it starts, then once a day). You can clear it in **Settings › Data and servers**. |
 | Widget snapshot | `widget-state.json` | For the Windows widget: an internal server id, the name you gave the server (the app never replaces it with the host or IP address), health, CPU, memory and disk usage (percent, and GB used and total), uptime and last update time. |
 | Ignored network devices | `ignored-devices.json` | One-way fingerprints (SHA-256 hashes) of devices you chose to ignore. No names or addresses. |
-| Preferences | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json` | Language, notification and background monitoring choices, window position. |
+| Preferences | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json`, `onboarding-settings.json`, `theme-settings.json` | Language, notification and background monitoring choices, window position, theme, whether you closed the welcome screen with "Not now" or "Explore first". |
 | Restore safety copy | `restore-journal` folder | A temporary copy used only while a backup is being restored, so that an interrupted restore can be undone. |
 
 **Passwords and key passphrases** are stored in **Windows Credential Manager**, for your Windows account on

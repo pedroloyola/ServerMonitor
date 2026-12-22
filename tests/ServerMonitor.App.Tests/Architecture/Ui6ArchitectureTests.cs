@@ -79,6 +79,24 @@ public sealed class Ui6ArchitectureTests
             Assert.False(forbidden.Any(f => f.IsAssignableFrom(reference) && !(owner == typeof(MainWindow) && f == typeof(DashboardViewModel))), $"{type}: forbidden reference {reference}");
     }
 
+    [Fact]
+    public void Onboarding_RemembersTheDismissalOnlyThroughItsStoreInterface()
+    {
+        // SVA-66: the remembered "Not now" / "Explore first" goes through IOnboardingDismissalStore only. The welcome
+        // screen never touches the concrete JSON store, its file path or the file system itself.
+        var forbidden = new[]
+        {
+            typeof(JsonOnboardingDismissalStore), typeof(OnboardingSettingsStorageOptions),
+            typeof(File), typeof(FileInfo), typeof(FileStream), typeof(Directory), typeof(DirectoryInfo),
+        };
+        foreach (var owner in new[] { typeof(OnboardingViewModel), typeof(OnboardingActions), typeof(ServerMonitor.App.Controls.OnboardingView) })
+        foreach (var type in TypeFamily(owner))
+        foreach (var reference in ReferencedTypes(type).SelectMany(Flatten))
+            Assert.False(forbidden.Contains(reference), $"{type}: forbidden reference {reference}");
+        Assert.Contains(typeof(OnboardingViewModel).GetConstructors().Single().GetParameters(),
+            parameter => parameter.ParameterType == typeof(IOnboardingDismissalStore));
+    }
+
     private const BindingFlags AllDeclared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
     private static IEnumerable<Type> TypeFamily(Type type) => new[] { type }.Concat(type.GetNestedTypes(AllDeclared).SelectMany(TypeFamily));
     private static IEnumerable<Type> Flatten(Type type) => new[] { type }

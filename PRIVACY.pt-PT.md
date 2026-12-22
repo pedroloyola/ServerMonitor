@@ -2,7 +2,7 @@
 
 [English](PRIVACY.md) · **Português (Portugal)** · [Português (Brasil)](PRIVACY.pt-BR.md)
 
-_Última atualização: 2026-12-08 · aplica-se ao ServerAlyzer 1.1.7 e posteriores para Windows_
+_Última atualização: 2026-12-22 · aplica-se ao ServerAlyzer 1.1.7 e posteriores para Windows_
 
 O ServerAlyzer é uma aplicação Windows **local-first** para monitorizar os teus próprios servidores Linux e
 macOS por SSH. Foi desenhado para que os teus dados fiquem no teu PC e sob o teu controlo.
@@ -135,7 +135,7 @@ sincroniza para lado nenhum.
 | Histórico de métricas | `history.db` (SQLite) | Por servidor: hora, estado de saúde, % de CPU, % de memória, % de disco. Guardado durante **30 dias**: os registos mais antigos são apagados automaticamente enquanto a aplicação está a correr (quando arranca e depois uma vez por dia). Podes limpá-lo em **Definições › Dados e servidores**. |
 | Resumo para o widget | `widget-state.json` | Para o widget do Windows: um identificador interno do servidor, o nome que deste ao servidor (a aplicação nunca o substitui pelo host nem pelo endereço IP), estado de saúde, utilização de CPU, memória e disco (percentagem, e GB usados e totais), tempo de atividade e hora da última atualização. |
 | Dispositivos de rede ignorados | `ignored-devices.json` | Impressões digitais unidirecionais (hashes SHA-256) dos dispositivos que escolheste ignorar. Sem nomes nem endereços. |
-| Preferências | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json` | Idioma, escolhas de notificações e de monitorização em segundo plano, posição da janela. |
+| Preferências | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json`, `onboarding-settings.json`, `theme-settings.json` | Idioma, escolhas de notificações e de monitorização em segundo plano, posição da janela, tema, se fechaste o ecrã de boas-vindas com "Agora não" ou "Explorar primeiro". |
 | Cópia temporária do restauro | pasta `restore-journal` | Uma cópia temporária usada só enquanto uma cópia de segurança está a ser restaurada, para que um restauro interrompido possa ser desfeito. |
 
 **As palavras-passe e as frases-passe de chaves** ficam guardadas no **Gestor de Credenciais do Windows**,

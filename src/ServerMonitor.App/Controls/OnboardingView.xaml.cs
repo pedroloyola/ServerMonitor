@@ -144,7 +144,7 @@ public sealed partial class OnboardingView : UserControl
             args.Handled = true;
         }
     }
-    private void OnDismiss(object sender,RoutedEventArgs args) => (DataContext as OnboardingViewModel)?.Dismiss();
+    private void OnDismiss(object sender,RoutedEventArgs args) => (DataContext as OnboardingViewModel)?.DismissAndRemember();
     private void OnBack(object sender,RoutedEventArgs args) => (DataContext as OnboardingViewModel)?.Back();
-    private void OnNext(object sender,RoutedEventArgs args) { if (DataContext is not OnboardingViewModel vm) return; if (vm.Step == 3) vm.Dismiss(); else vm.Next(); }
+    private void OnNext(object sender,RoutedEventArgs args) => (DataContext as OnboardingViewModel)?.Advance();
 }
