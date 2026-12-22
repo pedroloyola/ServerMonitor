@@ -267,6 +267,17 @@ jobs:
           if ($candidates.Count -ne 1) { throw "Expected exactly one app MSIX, found $($candidates.Count)." }
           ./tools/release/Assert-PackageResources.ps1 -PackagePath $candidates[0].FullName
 
+      # The MIT licence and the third-party notices are in the package under Notices/, each exactly
+      # once and byte-identical to LICENSE and THIRD-PARTY-NOTICES.md. The check's counterproofs run first.
+      - name: Package notices (MIT licence and third-party notices)
+        shell: pwsh
+        run: |
+          ./tools/release/Invoke-ReleaseSelfTests.ps1 -Test 'Test-PackageNotices.ps1'
+          $candidates = @(Get-ChildItem -Recurse -Filter '*.msix' -Path 'src/ServerMonitor.App/AppPackages' |
+            Where-Object { $_.FullName -notmatch '[\\/]Dependencies[\\/]' })
+          if ($candidates.Count -ne 1) { throw "Expected exactly one app MSIX, found $($candidates.Count)." }
+          ./tools/release/Assert-PackageNotices.ps1 -PackagePath $candidates[0].FullName
+
       # REL.0D servicing traceability on every PR: the same record release-build.yml writes (commit, the
       # SDK global.json pins, bundled .NET runtime, Windows App Runtime dependency, SHA-256), next to the
       # package and in the job summary. Nothing is uploaded.
