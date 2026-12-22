@@ -256,10 +256,17 @@ public sealed class CredentialNamespaceMigrationTests : IDisposable
             }
         };
 
-        var reader = Task.Run(async () =>
-        {
-            using var _ = await store.ReadAsync(Reference); // migrates → first write blocks
-        });
+        // The reader gets a thread of its own (LongRunning), not a thread-pool work item: on a busy pool a queued
+        // Task.Run may not start within the 5 s wait below, and the test failed with the gate behaving correctly.
+        // ReadAsync runs synchronously up to the blocked migration write, so that thread is the one held there.
+        var reader = Task.Factory.StartNew(
+            async () =>
+            {
+                using var _ = await store.ReadAsync(Reference); // migrates → first write blocks
+            },
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
         Assert.True(migrationWriteEntered.Wait(5000)); // migration now holds the gate
 
         // Call WriteAsync directly on this thread: it runs synchronously up to `await _gate.WaitAsync`.
