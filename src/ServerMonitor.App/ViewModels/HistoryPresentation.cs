@@ -13,6 +13,9 @@ public sealed record HistoryAxisTick(double Fraction, string Label);
 /// </summary>
 public static class HistoryPresentation
 {
+    /// <summary>TimeZoneInfo limits every UTC offset to +-14 h.</summary>
+    private static readonly TimeSpan MaxUtcOffset = TimeSpan.FromHours(14);
+
     /// <summary>The fixed 0–100 % Y axis, top to bottom (the chart scale never auto-zooms, spec §45).</summary>
     public static IReadOnlyList<string> YAxisLabels(CultureInfo culture) =>
     [
@@ -147,36 +150,68 @@ public static class HistoryPresentation
         };
         var format = UsesTimeOfDayAxis(range) ? timeFormat : dayFormat;
         var span = (endUtc - startUtc).Ticks;
+        var localStart = TimeZoneInfo.ConvertTime(startUtc, timeZone).DateTime;
+
+        // SVA-70: local wall-clock time is not monotonic. When the clocks go back, the local end of the range can be
+        // earlier than its local start, and a repeated local hour maps to two instants. So the candidates span every
+        // local time the range can show (any UTC offset is within +-14 h), each candidate is mapped to ALL of its
+        // instants, and only instants inside the range are kept, in instant order.
+        var lowestLocal = startUtc.UtcDateTime - MaxUtcOffset;
+        var highestLocal = endUtc.UtcDateTime + MaxUtcOffset;
+
+        // Ranges that show dates mark each local date once, at its first instant: a midnight repeated by clocks going
+        // back across midnight (the Azores, Havana) would otherwise give two marks with the same date an hour apart.
+        var firstPassOnly = !UsesTimeOfDayAxis(range);
 
         for (var multiplier = 1; multiplier <= 64; multiplier++)
         {
             var step = TimeSpan.FromTicks(baseStep.Ticks * multiplier);
-            var ticks = new List<HistoryAxisTick>();
-            var localStart = TimeZoneInfo.ConvertTime(startUtc, timeZone).DateTime;
-            var localEnd = TimeZoneInfo.ConvertTime(endUtc, timeZone).DateTime;
-            for (var local = FirstBoundary(localStart, step, range); local <= localEnd && ticks.Count <= maxTicks; local += step)
+            var anchor = FirstBoundary(localStart, step, range);
+            var stepsBack = (anchor - lowestLocal).Ticks / step.Ticks;   // >= 0: the anchor is at or after the start
+            var instants = new List<(DateTimeOffset Utc, DateTime Local)>();
+            for (var local = anchor - TimeSpan.FromTicks(stepsBack * step.Ticks); local <= highestLocal; local += step)
             {
-                if (timeZone.IsInvalidTime(local))
+                foreach (var offset in OffsetsOf(local, timeZone).Take(firstPassOnly ? 1 : 2))
                 {
-                    continue; // skipped by a DST jump: no such local time
+                    var utc = new DateTimeOffset(local, offset);
+                    if (utc >= startUtc && utc <= endUtc)
+                    {
+                        instants.Add((utc, local));
+                    }
                 }
-
-                var utc = new DateTimeOffset(local, timeZone.GetUtcOffset(local));
-                if (utc < startUtc || utc > endUtc)
-                {
-                    continue;
-                }
-
-                ticks.Add(new HistoryAxisTick((double)(utc - startUtc).Ticks / span, local.ToString(format, culture)));
             }
 
-            if (ticks.Count <= maxTicks)
+            if (instants.Count <= maxTicks)
             {
-                return ticks;
+                return instants
+                    .OrderBy(instant => instant.Utc)
+                    .Select(instant => new HistoryAxisTick(
+                        (double)(instant.Utc - startUtc).Ticks / span,
+                        instant.Local.ToString(format, culture)))
+                    .ToArray();
             }
         }
 
         return [];
+    }
+
+    /// <summary>
+    /// The UTC offsets at which <paramref name="local"/> occurs: none when a forward jump skips it, two when the clocks
+    /// go back and it repeats (earlier instant first), otherwise one.
+    /// </summary>
+    private static TimeSpan[] OffsetsOf(DateTime local, TimeZoneInfo timeZone)
+    {
+        if (timeZone.IsInvalidTime(local))
+        {
+            return [];
+        }
+
+        if (timeZone.IsAmbiguousTime(local))
+        {
+            return timeZone.GetAmbiguousTimeOffsets(local).OrderDescending().ToArray();
+        }
+
+        return [timeZone.GetUtcOffset(local)];
     }
 
     private static DateTime FirstBoundary(DateTime localStart, TimeSpan step, HistoryTimeRange range)
