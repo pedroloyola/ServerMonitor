@@ -26,12 +26,16 @@
   - `Unavailable` cobre: erro de IO ou de acesso, JSON inválido, schema routed futuro, ou zero entradas carregáveis com quarentena.
   - A lista em cache manda sobre o diagnóstico: lista com servidores → `Loaded`; lista vazia com entradas legíveis em disco → `Unavailable`.
   - Revisão: Cortex e Vigil (fronteira de dados), APPROVED_WITH_NITS.
-- **H-UI6-2 (D-1) — gatilho derivado, sem persistência nova.** O onboarding só aparece quando estão reunidas todas estas condições:
+- **H-UI6-2 (D-1) — gatilho derivado; só a dispensa explícita é lembrada.** O onboarding só aparece quando estão reunidas todas estas condições:
   - estado `NotFound`;
   - arranque normal (sem intenção de ativação nem `--background`);
-  - destino atual Visão geral.
-  - "Agora não", "Explorar primeiro" e os CTAs do passo 3 dispensam-no **só para o processo**.
-  - Não há chave nem ficheiro novos.
+  - destino atual Visão geral;
+  - o utilizador ainda não o dispensou neste dispositivo.
+  - **Alterado por decisão do dono, 2026-12-22 (SVA-66).** Exatamente duas ações ficam guardadas neste dispositivo: "Agora não", em qualquer passo, e "Explorar primeiro", no passo 3. Depois de qualquer uma, o ecrã de boas-vindas não volta nos arranques seguintes, mesmo sem servidores. Adicionar ou remover servidores não repõe a escolha.
+  - Tudo o resto dispensa-o **só para o processo** e não grava nada: "Começar" e "Continuar" (passos 1 e 2), "Voltar", "Adicionar servidor" e "Escolher perfil SSH" (importar de SSH, passo 3), navegar para outro destino, uma ativação, o `Dispose` e fechar a app.
+  - A escolha fica num ficheiro próprio, `onboarding-settings.json` (`{"schemaVersion":1,"dismissed":true}`), ao lado de `theme-settings.json`, atrás de `IOnboardingDismissalStore`. Leitura estrita com limite de tamanho; escrita atómica. Ficheiro em falta, corrompido, grande demais ou ilegível conta como não dispensado e nunca impede o arranque. Uma escrita falhada fica no registo só com o tipo do erro, e o ecrã fecha na mesma para esta sessão.
+  - O ficheiro é lido fora da thread de UI, em paralelo com o diagnóstico dos servidores, e antes da primeira decisão de visibilidade, por isso o ecrã nunca aparece para logo desaparecer.
+  - Antes de 2026-12-22 a regra era "sem persistência nova": nenhuma ação gravava nada.
 
 ## 2. Decisões do Boss (dentro das regras do UI.0)
 

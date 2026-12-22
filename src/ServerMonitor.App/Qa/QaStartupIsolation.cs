@@ -199,6 +199,7 @@ internal static partial class QaStartupIsolation
         services.AddSingleton(new WindowPlacementStorageOptions { FilePath = Path.Combine(root, "window-placement.json") });
         services.AddSingleton(new LanguageSettingsStorageOptions { FilePath = Path.Combine(root, "language-settings.json") });
         services.AddSingleton(new ThemeSettingsStorageOptions { FilePath = Path.Combine(root, "theme-settings.json") });
+        services.AddSingleton(new OnboardingSettingsStorageOptions { FilePath = Path.Combine(root, "onboarding-settings.json") });
 
         // The raw store is swapped; ordinary callers still get it through the gated decorator (M14.6 §5.5).
         services.AddSingleton(new UngatedCredentialStore(new QaInMemoryCredentialStore()));
@@ -276,7 +277,8 @@ internal static partial class QaStartupIsolation
         typeof(NotificationSettingsStorageOptions),
         typeof(WindowPlacementStorageOptions),
         typeof(LanguageSettingsStorageOptions),
-        typeof(ThemeSettingsStorageOptions)
+        typeof(ThemeSettingsStorageOptions),
+        typeof(OnboardingSettingsStorageOptions)
     ];
 
     /// <summary>
@@ -408,6 +410,7 @@ internal static partial class QaStartupIsolation
         DirectoryOf(WindowPlacementStorageOptions.ForCurrentUser().FilePath),
         DirectoryOf(LanguageSettingsStorageOptions.ForCurrentUser().FilePath),
         DirectoryOf(ThemeSettingsStorageOptions.ForCurrentUser().FilePath),
+        DirectoryOf(OnboardingSettingsStorageOptions.ForCurrentUser().FilePath),
         DirectoryOf(HistoryStorageOptions.ForCurrentUser().DatabasePath),
         DirectoryOf(IgnoredDeviceStorageOptions.ForCurrentUser().FilePath),
         DirectoryOf(WidgetStateOptions.ForCurrentUser().SnapshotPath),

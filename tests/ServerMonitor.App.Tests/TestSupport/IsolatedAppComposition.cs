@@ -111,6 +111,7 @@ internal sealed class IsolatedAppComposition : IDisposable
         services.AddSingleton(new WindowPlacementStorageOptions { FilePath = Path.Combine(dataDirectory, "window-placement.json") });
         services.AddSingleton(new LanguageSettingsStorageOptions { FilePath = Path.Combine(dataDirectory, "language-settings.json") });
         services.AddSingleton(new ThemeSettingsStorageOptions { FilePath = Path.Combine(dataDirectory, "theme-settings.json") });
+        services.AddSingleton(new OnboardingSettingsStorageOptions { FilePath = Path.Combine(dataDirectory, "onboarding-settings.json") });
         services.AddSingleton(new HistoryStorageOptions { DatabasePath = Path.Combine(dataDirectory, "history.db") });
         services.AddSingleton(new WidgetStateOptions { SnapshotPath = Path.Combine(dataDirectory, "widget-state.json") });
         services.AddSingleton(new IgnoredDeviceStorageOptions { FilePath = Path.Combine(dataDirectory, "ignored-devices.json") });

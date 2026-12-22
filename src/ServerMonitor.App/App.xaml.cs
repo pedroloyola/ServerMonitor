@@ -491,6 +491,10 @@ public partial class App : Application
         services.AddSingleton(ThemeSettingsStorageOptions.ForCurrentUser());
         services.AddSingleton<IThemePreferenceStore, JsonThemePreferenceStore>();
         services.AddSingleton<IThemeService, ThemeService>();
+        // SVA-66: the welcome screen's remembered "Not now" / "Explore first" (onboarding-settings.json), read by
+        // OnboardingViewModel before it first decides whether to show.
+        services.AddSingleton(OnboardingSettingsStorageOptions.ForCurrentUser());
+        services.AddSingleton<IOnboardingDismissalStore, JsonOnboardingDismissalStore>();
         services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IWindowContext, WindowContext>();

@@ -5,6 +5,15 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Ecrã de boas-vindas
+
+- **"Agora não" e "Explorar primeiro" ficam lembrados.** Quem fecha o ecrã de boas-vindas com "Agora não" (em
+  qualquer passo) ou com "Explorar primeiro" (no passo 3) deixa de o ver nos arranques seguintes, mesmo sem
+  servidores. A escolha fica só neste PC, no ficheiro `onboarding-settings.json`, e adicionar ou remover servidores
+  não a repõe. Os outros botões, navegar para outro sítio e fechar a app continuam a dispensá-lo só até fechar a
+  app. Um ficheiro em falta ou ilegível não impede o arranque: o ecrã volta a aparecer. O aspeto e os textos não
+  mudam. A regra H-UI6-2 e a política de privacidade passam a dizê-lo.
+
 ### Empacotamento
 
 - **Licença e avisos de terceiros no pacote.** O MSIX passa a levar a licença MIT (`Notices/LICENSE.txt`) e os
