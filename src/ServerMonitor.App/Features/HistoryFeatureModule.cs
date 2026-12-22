@@ -33,5 +33,7 @@ public sealed class HistoryFeatureModule : IFeatureModule
             sp.GetRequiredService<IServerHistoryStore>(),
             sp.GetRequiredService<ILogger<ServerHistoryQueryService>>()));
         services.AddSingleton<IHistoryMaintenanceService, HistoryMaintenanceService>();
+        // SVA-18: removing a server deletes its history through the writer's FIFO.
+        services.AddSingleton<IServerHistoryRemoval, ServerHistoryRemoval>();
     }
 }

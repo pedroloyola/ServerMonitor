@@ -736,6 +736,8 @@ public partial class App : Application
         // these so the History UI degrades to "unavailable" gracefully.
         services.AddSingleton<IServerHistoryQueryService, NullServerHistoryQueryService>();
         services.AddSingleton<IHistoryMaintenanceService, NullHistoryMaintenanceService>();
+        // SVA-18: without the History module a removal has no history to delete.
+        services.AddSingleton<IServerHistoryRemoval, NullServerHistoryRemoval>();
         // UI.5: the history confirmations are a view service, separate from the (UI-free) maintenance service.
         services.AddSingleton<IHistoryMaintenanceInteraction, HistoryMaintenanceDialogService>();
 

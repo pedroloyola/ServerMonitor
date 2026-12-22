@@ -840,7 +840,7 @@
   <data name="ServerDetailCpuPulseAccessibleFormat" xml:space="preserve"><value>Pulse of the last {0} samples, scale up to {1}%</value></data>
   <data name="ServerDetailHeaderSubtitleFormat" xml:space="preserve"><value>{0}   ·   {1}</value></data>
   <data name="RemoveServerConfirmTitle" xml:space="preserve"><value>Remove this server?</value></data>
-  <data name="RemoveServerConfirmBodyFormat" xml:space="preserve"><value>The configuration of {0} will be permanently removed from this device.</value></data>
+  <data name="RemoveServerConfirmBodyFormat" xml:space="preserve"><value>The configuration and history of {0} will be permanently removed from this device.</value></data>
   <data name="RemoveServerConfirmNote" xml:space="preserve"><value>The remote server is not changed. This can't be undone.</value></data>
   <data name="RemoveServerConfirmPrimary" xml:space="preserve"><value>Remove server</value></data>
   <data name="DestructiveConfirmClose" xml:space="preserve"><value>Cancel</value></data>

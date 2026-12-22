@@ -23,6 +23,7 @@ public sealed class HistoryWriterService : IHostedService
 
     private readonly HistorySampleChannel _channel;
     private readonly IServerHistoryStore _store;
+    private readonly IServerHistoryDeletion? _deletion;
     private readonly HistoryStorageOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HistoryWriterService> _logger;
@@ -31,6 +32,13 @@ public sealed class HistoryWriterService : IHostedService
     private Task _consumeTask = Task.CompletedTask;
     private Task _retentionTask = Task.CompletedTask;
     private Task _recoveryTask = Task.CompletedTask;
+
+    // SVA-18. Both sets are read and written only by the consumer loop (the single writer), so they need no lock.
+    // Removed: every sample of these servers that reaches the writer afterwards is dropped, for the whole session,
+    // whether or not their delete has succeeded yet. Pending: removed servers whose delete has not succeeded yet.
+    private readonly HashSet<Guid> _removedServers = [];
+    private readonly HashSet<Guid> _pendingDeletes = [];
+    private volatile int _pendingDeleteCount;
 
     public HistoryWriterService(
         HistorySampleChannel channel,
@@ -41,6 +49,7 @@ public sealed class HistoryWriterService : IHostedService
     {
         _channel = channel ?? throw new ArgumentNullException(nameof(channel));
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _deletion = store as IServerHistoryDeletion;
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -120,6 +129,16 @@ public sealed class HistoryWriterService : IHostedService
     public Task<bool> ResetAsync(CancellationToken cancellationToken = default) =>
         _channel.RequestResetAsync(cancellationToken);
 
+    /// <summary>
+    /// SVA-18: deletes one removed server's history through the same FIFO as writes. From the moment the writer
+    /// reaches the request, no sample of that server is written again in this session, even while the delete itself
+    /// is still pending. True only when the store confirmed the delete; false when it is pending (retried after the
+    /// store recovers, at the daily retention run and with the next removal; otherwise the retention period removes
+    /// the rows) or the queue no longer accepts work. Never throws for a closed queue.
+    /// </summary>
+    public Task<bool> DeleteServerAsync(Guid serverId, CancellationToken cancellationToken = default) =>
+        _channel.RequestDeleteServerAsync(serverId, cancellationToken);
+
     private async Task ConsumeAsync(CancellationToken cancellationToken)
     {
         var reader = _channel.Reader;
@@ -133,6 +152,12 @@ public sealed class HistoryWriterService : IHostedService
                 {
                     if (item is HistorySampleItem sampleItem)
                     {
+                        if (_removedServers.Contains(sampleItem.Sample.ServerId))
+                        {
+                            // A cycle that was still in flight when its server was removed (SVA-18).
+                            continue;
+                        }
+
                         batch.Add(sampleItem.Sample);
                         if (batch.Count == MaxBatchSize)
                         {
@@ -163,6 +188,11 @@ public sealed class HistoryWriterService : IHostedService
                             cleared = false;
                         }
 
+                        if (cleared)
+                        {
+                            ResolvePendingDeletes();
+                        }
+
                         clearItem.Completion.TrySetResult(cleared);
                     }
 
@@ -187,7 +217,39 @@ public sealed class HistoryWriterService : IHostedService
                             reset = false;
                         }
 
+                        if (reset)
+                        {
+                            ResolvePendingDeletes();
+                        }
+
                         resetItem.Completion.TrySetResult(reset);
+                    }
+
+                    if (item is HistoryDeleteServerItem deleteItem)
+                    {
+                        var serverId = deleteItem.ServerId;
+                        // Mark first: from here on no sample of this server is written, whatever the delete returns.
+                        // Its samples still in this batch are dropped rather than written and then deleted.
+                        _removedServers.Add(serverId);
+                        _pendingDeletes.Add(serverId);
+                        _pendingDeleteCount = _pendingDeletes.Count;
+                        batch.RemoveAll(sample => sample.ServerId == serverId);
+                        try
+                        {
+                            await FlushAsync(batch, cancellationToken).ConfigureAwait(false);
+                            await RunPendingDeletesAsync(cancellationToken).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            // Never cancelled: a removal must not surface an exception in the UI.
+                            deleteItem.Completion.TrySetResult(!_pendingDeletes.Contains(serverId));
+                        }
+                    }
+
+                    if (item is HistoryDeleteRetryItem)
+                    {
+                        await FlushAsync(batch, cancellationToken).ConfigureAwait(false);
+                        await RunPendingDeletesAsync(cancellationToken).ConfigureAwait(false);
                     }
                 }
 
@@ -205,6 +267,64 @@ public sealed class HistoryWriterService : IHostedService
         finally
         {
             _channel.FailPendingControls();
+        }
+    }
+
+    /// <summary>Tries every pending delete once. A delete that is refused or fails stays pending.</summary>
+    private async Task RunPendingDeletesAsync(CancellationToken cancellationToken)
+    {
+        if (_pendingDeletes.Count == 0 || _deletion is null)
+        {
+            return;
+        }
+
+        foreach (var serverId in _pendingDeletes.ToArray())
+        {
+            bool deleted;
+            try
+            {
+                deleted = await _deletion.DeleteServerAsync(serverId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(
+                    "History delete of a removed server failed unexpectedly. Type: {Type}.",
+                    exception.GetType().Name);
+                deleted = false;
+            }
+
+            if (deleted)
+            {
+                _pendingDeletes.Remove(serverId);
+            }
+        }
+
+        _pendingDeleteCount = _pendingDeletes.Count;
+        if (_pendingDeletes.Count > 0)
+        {
+            _logger.LogWarning(
+                "History of {Count} removed server(s) could not be deleted yet; retried later, else removed by retention.",
+                _pendingDeletes.Count);
+        }
+    }
+
+    /// <summary>A successful Clear or Reset deleted every row, so no removed server's delete is pending any more.</summary>
+    private void ResolvePendingDeletes()
+    {
+        _pendingDeletes.Clear();
+        _pendingDeleteCount = 0;
+    }
+
+    /// <summary>Asks the consumer to retry pending deletes; only enqueued when there is something to retry.</summary>
+    private void RequestDeleteRetryIfPending()
+    {
+        if (_pendingDeleteCount > 0)
+        {
+            _channel.TryRequestDeleteRetry();
         }
     }
 
@@ -246,6 +366,8 @@ public sealed class HistoryWriterService : IHostedService
                     }
                 }
 
+                RequestDeleteRetryIfPending();
+
             }
         }
         catch (OperationCanceledException)
@@ -276,6 +398,10 @@ public sealed class HistoryWriterService : IHostedService
                 await _store.InitializeAsync(cancellationToken).ConfigureAwait(false);
                 delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, MaximumRecoveryDelay.Ticks));
                 nextAttemptUtc = _timeProvider.GetUtcNow() + delay;
+                if (_store.IsAvailable)
+                {
+                    RequestDeleteRetryIfPending();
+                }
             }
         }
         catch (OperationCanceledException)

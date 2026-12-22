@@ -198,6 +198,35 @@ public sealed class SqliteServerHistoryStoreTests : IDisposable
         Assert.Single(await store.QueryAsync(serverId, at - TimeSpan.FromMinutes(1), at + TimeSpan.FromMinutes(1)));
     }
 
+    /// <summary>SVA-18: deleting a removed server's history removes all its rows and no other server's.</summary>
+    [Fact]
+    public async Task DeleteServer_RemovesOnlyThatServersRows()
+    {
+        var store = NewStore();
+        await store.InitializeAsync();
+        var removed = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        var at = DateTimeOffset.UtcNow;
+        await store.WriteAsync([Sample(removed, at), Sample(removed, at + TimeSpan.FromMinutes(1)), Sample(kept, at)]);
+
+        Assert.True(await store.DeleteServerAsync(removed));
+
+        var window = (Start: at - TimeSpan.FromMinutes(5), End: at + TimeSpan.FromMinutes(5));
+        Assert.Empty(await store.QueryAsync(removed, window.Start, window.End));
+        Assert.Single(await store.QueryAsync(kept, window.Start, window.End));
+        Assert.True(store.IsAvailable);
+        // Deleting a server with no rows left is still a completed delete.
+        Assert.True(await store.DeleteServerAsync(removed));
+    }
+
+    [Fact]
+    public async Task DeleteServer_WhenUnavailable_ReportsFalse()
+    {
+        var store = NewStore();
+
+        Assert.False(await store.DeleteServerAsync(Guid.NewGuid()));
+    }
+
     [Fact]
     public async Task Restart_PreservesData_AndReInitializeIsNoOp()
     {

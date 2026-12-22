@@ -68,6 +68,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     private readonly IRefreshAllCoordinator? _refreshAllCoordinator;
     private readonly PriorityProblemSelector? _prioritySelector;
     private readonly PresentationClock? _clock;
+    private readonly IServerHistoryRemoval? _historyRemoval;
     private bool _isLoading;
     private bool _isRefreshingAll;
     private int _hiddenServerCount;
@@ -103,8 +104,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         ILogger<DashboardViewModel> logger,
         IRefreshAllCoordinator? refreshAllCoordinator = null,
         MonitoringOptions? monitoringOptions = null,
-        PresentationClock? clock = null)
+        PresentationClock? clock = null,
+        IServerHistoryRemoval? historyRemoval = null)
     {
+        _historyRemoval = historyRemoval;
         _refreshAllCoordinator = refreshAllCoordinator;
         // D-UI4-PRIORITY: the SAME thresholds instance the engine is composed with (App registers one MonitoringOptions).
         _prioritySelector = new PriorityProblemSelector((monitoringOptions ?? MonitoringOptions.Default).Thresholds);
@@ -1164,6 +1167,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             {
                 _connectionStateStore.Remove(server.Id);
                 _metricsStore.Remove(server.Id);
+                // SVA-18: only here, after the confirmation and a real removal. Queued, never awaited.
+                _historyRemoval?.ServerRemoved(server.Id);
             }
         }
         catch (Exception exception)

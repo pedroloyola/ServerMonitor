@@ -43,6 +43,7 @@ public sealed class FeatureCompositionRootTests
         typeof(HistoryWriterService),
         typeof(IServerHistoryQueryService),
         typeof(IHistoryMaintenanceService),
+        typeof(IServerHistoryRemoval),
         // Workloads (M11)
         typeof(WorkloadOptions),
         typeof(IWorkloadCollector),
@@ -116,6 +117,7 @@ public sealed class FeatureCompositionRootTests
         [
             typeof(IServerHistoryQueryService),
             typeof(IHistoryMaintenanceService),
+            typeof(IServerHistoryRemoval),
             typeof(IWorkloadRefreshCoordinator),
             typeof(IServerDiscoveryService)
         ];
@@ -134,6 +136,17 @@ public sealed class FeatureCompositionRootTests
         }
 
         Assert.Empty(wrong);
+    }
+
+    /// <summary>SVA-18: the inert default comes first and the History module's real removal wins.</summary>
+    [Fact]
+    public void Removing_a_server_deletes_its_history_in_the_real_composition()
+    {
+        var removals = DescriptorsFor(RealComposition(), typeof(IServerHistoryRemoval));
+
+        Assert.Equal(2, removals.Length);
+        Assert.Equal(typeof(NullServerHistoryRemoval), removals[0].ImplementationType);
+        Assert.Equal(typeof(ServerHistoryRemoval), removals[^1].ImplementationType);
     }
 
     [Fact]

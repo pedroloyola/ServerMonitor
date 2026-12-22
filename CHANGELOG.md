@@ -18,6 +18,15 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 - **Servidor removido e adicionado de novo.** Um aviso de em baixo ou crítico que chega depois de o servidor ser
   removido deixa de aparecer; o servidor adicionado de novo, se continuar com o problema, avisa uma vez por si.
 
+### Histórico
+
+- **Remover um servidor apaga também o histórico dele.** Depois de confirmares e de o servidor ser removido, os
+  registos dele no histórico de métricas deste PC são apagados, incluindo os que ainda estavam por gravar. O diálogo
+  de confirmação passa a dizer que a configuração e o histórico são removidos. Se nesse momento não for possível
+  alterar o ficheiro do histórico, a remoção continua normalmente, a app tenta de novo mais tarde e, no pior caso,
+  os registos desaparecem dentro dos 30 dias. Ocultar, editar, mudar o sistema ou restaurar uma cópia de segurança
+  não apagam histórico. A política de privacidade passa a dizê-lo.
+
 ## [1.1.25] — 2026-12-22
 
 ### Ecrã de boas-vindas

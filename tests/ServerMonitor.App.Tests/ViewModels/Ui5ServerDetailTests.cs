@@ -431,6 +431,91 @@ public sealed class Ui5ServerDetailTests
         Assert.Equal(0, kit.Navigation.DashboardCount);
     }
 
+    /// <summary>SVA-18 rule 1: a confirmed and completed removal deletes that server's history, and only its own.</summary>
+    [Fact]
+    public async Task AConfirmedRemoval_DeletesThatServersHistory_Once()
+    {
+        var fleet = new Ui4TestKit.Fleet().Add("web", ServerHealth.Healthy, 1, 2, 3).Add("db", ServerHealth.Healthy, 1, 2, 3);
+        var dialogs = new RecordingDialogs { ConfirmRemove = true };
+        var removal = new RecordingHistoryRemoval();
+        Ui4TestKit.Harness? kitRef = null;
+        var kit = await LoadedAsync(fleet, dialogs: dialogs, profiles: new RemovingProfiles(id => kitRef!), historyRemoval: removal);
+        kitRef = kit;
+        using var detail = Open(kit, "web", ServerDetailOrigin.Overview);
+
+        await ((AsyncRelayCommand)detail.RemoveCommand).ExecuteAsync();
+
+        Assert.Equal(fleet.IdOf("web"), Assert.Single(removal.Removed));
+    }
+
+    /// <summary>SVA-18 rule 1: a cancelled confirmation touches no history.</summary>
+    [Fact]
+    public async Task ACancelledRemoval_DeletesNoHistory()
+    {
+        var fleet = new Ui4TestKit.Fleet().Add("web", ServerHealth.Healthy, 1, 2, 3);
+        var dialogs = new RecordingDialogs { ConfirmRemove = false };
+        var removal = new RecordingHistoryRemoval();
+        Ui4TestKit.Harness? kitRef = null;
+        var kit = await LoadedAsync(fleet, dialogs: dialogs, profiles: new RemovingProfiles(id => kitRef!), historyRemoval: removal);
+        kitRef = kit;
+        using var detail = Open(kit, "web", ServerDetailOrigin.Overview);
+
+        await ((AsyncRelayCommand)detail.RemoveCommand).ExecuteAsync();
+
+        Assert.Single(dialogs.ConfirmedRemovals);
+        Assert.Empty(removal.Removed);
+    }
+
+    /// <summary>SVA-18 rule 1: a removal that failed (false or an exception) touches no history.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFailedRemoval_DeletesNoHistory(bool throws)
+    {
+        var fleet = new Ui4TestKit.Fleet().Add("web", ServerHealth.Healthy, 1, 2, 3);
+        var dialogs = new RecordingDialogs { ConfirmRemove = true };
+        var removal = new RecordingHistoryRemoval();
+        var kit = await LoadedAsync(fleet, dialogs: dialogs, profiles: new FailingProfiles(throws), historyRemoval: removal);
+        using var detail = Open(kit, "web", ServerDetailOrigin.Overview);
+
+        await ((AsyncRelayCommand)detail.RemoveCommand).ExecuteAsync();
+
+        Assert.Single(dialogs.ConfirmedRemovals);
+        Assert.Empty(removal.Removed);
+        Assert.Contains(kit.Servers.Servers, server => server.Id == fleet.IdOf("web"));
+    }
+
+    /// <summary>SVA-18 rule 5: hiding a server keeps its history.</summary>
+    [Fact]
+    public async Task HidingAServer_DeletesNoHistory()
+    {
+        var fleet = new Ui4TestKit.Fleet().Add("web", ServerHealth.Healthy, 1, 2, 3);
+        var removal = new RecordingHistoryRemoval();
+        var kit = await LoadedAsync(fleet, historyRemoval: removal);
+        kit.Servers.HideOverride = HideIn(kit);
+        using var detail = Open(kit, "web", ServerDetailOrigin.Overview);
+
+        await ((AsyncRelayCommand)detail.HideCommand).ExecuteAsync();
+
+        Assert.Empty(removal.Removed);
+    }
+
+    /// <summary>SVA-18 rule 4: a server that disappears from the list without a removal (quarantined, unreadable file,
+    /// restore) keeps its history: deletion is never inferred from a missing Id.</summary>
+    [Fact]
+    public async Task AServerMissingFromTheList_DeletesNoHistory()
+    {
+        var fleet = new Ui4TestKit.Fleet().Add("web", ServerHealth.Healthy, 1, 2, 3).Add("db", ServerHealth.Healthy, 1, 2, 3);
+        var removal = new RecordingHistoryRemoval();
+        var kit = await LoadedAsync(fleet, historyRemoval: removal);
+
+        kit.Servers.Servers.RemoveAll(server => server.Id == fleet.IdOf("web"));
+        kit.Servers.RaiseChanged();
+        await kit.Dashboard.LoadAsync();
+
+        Assert.Empty(removal.Removed);
+    }
+
     [Fact]
     public async Task AServerHiddenElsewhere_StillReturnsToTheOrigin()
     {
@@ -762,9 +847,10 @@ public sealed class Ui5ServerDetailTests
         Ui4TestKit.Fleet fleet,
         ILocalizationService? localization = null,
         IServerDialogService? dialogs = null,
-        IServerProfileService? profiles = null)
+        IServerProfileService? profiles = null,
+        IServerHistoryRemoval? historyRemoval = null)
     {
-        var kit = Ui4TestKit.Create(fleet, localization, dialogs: dialogs, profiles: profiles);
+        var kit = Ui4TestKit.Create(fleet, localization, dialogs: dialogs, profiles: profiles, historyRemoval: historyRemoval);
         await kit.Dashboard.LoadAsync();
         return kit;
     }
@@ -888,6 +974,25 @@ public sealed class Ui5ServerDetailTests
             ConfirmedRemovals.Add(server);
             return Task.FromResult(ConfirmRemove);
         }
+    }
+
+    private sealed class RecordingHistoryRemoval : IServerHistoryRemoval
+    {
+        public List<Guid> Removed { get; } = [];
+
+        public void ServerRemoved(Guid serverId) => Removed.Add(serverId);
+    }
+
+    private sealed class FailingProfiles(bool throws) : IServerProfileService
+    {
+        public Task<ServerOperationResult> AddAsync(ServerProfileInput input, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ServerOperationResult> UpdateAsync(Server current, ServerProfileInput input, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> RemoveAsync(Server server, CancellationToken cancellationToken = default) =>
+            throws ? throw new IOException("synthetic") : Task.FromResult(false);
     }
 
     private sealed class RemovingProfiles(Func<Guid, Ui4TestKit.Harness> kit) : IServerProfileService

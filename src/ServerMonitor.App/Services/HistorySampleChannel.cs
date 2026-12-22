@@ -57,6 +57,21 @@ public sealed class HistorySampleChannel
             static completion => new HistoryResetItem(completion),
             cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// SVA-18: enqueues the deletion of one removed server's history, in the same FIFO as the samples, so every
+    /// sample of that server accepted before it is deleted too. True only when the store confirmed the delete;
+    /// false when it is still pending (the writer retries it) or the queue no longer accepts work (shutdown).
+    /// The item is in the queue when this returns to its caller, unless the queue is full or closed.
+    /// </summary>
+    internal async Task<bool> RequestDeleteServerAsync(Guid serverId, CancellationToken cancellationToken)
+        => await RequestControlAsync(
+            completion => new HistoryDeleteServerItem(serverId, completion),
+            cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Non-blocking: asks the writer to retry the deletes still pending. Dropped when the queue is full or
+    /// closed; the next retry trigger (recovery, retention, another removal) asks again.</summary>
+    internal bool TryRequestDeleteRetry() => _channel.Writer.TryWrite(HistoryDeleteRetryItem.Instance);
+
     private async Task<bool> RequestControlAsync(
         Func<TaskCompletionSource<bool>, HistoryQueueItem> createItem,
         CancellationToken cancellationToken)
@@ -99,3 +114,10 @@ internal sealed record HistorySampleItem(ServerHistorySample Sample) : HistoryQu
 internal sealed record HistoryClearItem(TaskCompletionSource<bool> Completion) : HistoryQueueItem;
 
 internal sealed record HistoryResetItem(TaskCompletionSource<bool> Completion) : HistoryQueueItem;
+
+internal sealed record HistoryDeleteServerItem(Guid ServerId, TaskCompletionSource<bool> Completion) : HistoryQueueItem;
+
+internal sealed record HistoryDeleteRetryItem : HistoryQueueItem
+{
+    public static readonly HistoryDeleteRetryItem Instance = new();
+}
