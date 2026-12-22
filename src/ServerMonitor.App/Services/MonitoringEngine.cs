@@ -179,14 +179,28 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         }
 
         // Not monitored (e.g. unsupported OS): a one-off collection so the button still works.
-        var servers = await _serverService.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        var server = servers.FirstOrDefault(candidate => candidate.Id == serverId);
+        Server? server;
+        long generation;
+        await _reconcileGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // SVA-17: the lookup and the write generation are taken under the gate Reconcile holds, so a removal either
+            // hides the server here or runs after, and then its sweep retires this generation and drops the late result.
+            var servers = await _serverService.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            server = servers.FirstOrDefault(candidate => candidate.Id == serverId);
+            generation = server is null ? 0 : _stateStore.Acquire(serverId);
+        }
+        finally
+        {
+            _reconcileGate.Release();
+        }
+
         if (server is null)
         {
             return ServerMetricsCollectionResult.Failure(MetricsCollectionErrorCode.InvalidConfiguration);
         }
 
-        return await CollectAndApplyAsync(server, monitor: null, cancellationToken).ConfigureAwait(false);
+        return await CollectAndApplyAsync(server, generation, monitor: null, cancellationToken).ConfigureAwait(false);
     }
 
     private async void OnServersChanged(object? sender, EventArgs args)
@@ -229,6 +243,10 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
             _stateStore.Remove(id);
         }
 
+        // SVA-17: a one-off collection (no monitor) writes a state too; once its server is gone, drop that state and
+        // retire its generation, so a collection still running cannot bring it back.
+        _stateStore.RetainOnly(servers.Select(server => server.Id).ToHashSet());
+
         var newlyStarted = 0;
         foreach (var server in monitored.Values)
         {
@@ -255,7 +273,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
                 _options.StartupStagger.Ticks * Math.Min(staggerIndex, 8))
         };
 
-        _stateStore.Set(ServerMonitoringState.Initial(server.Id));
+        monitor.Generation = _stateStore.Claim(ServerMonitoringState.Initial(server.Id));
         _monitors[server.Id] = monitor;
         monitor.Loop = Task.Run(() => RunLoopAsync(monitor), CancellationToken.None);
     }
@@ -297,7 +315,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
                 var server = monitor.BeginCollection();
                 try
                 {
-                    var result = await CollectAndApplyAsync(server, monitor, token).ConfigureAwait(false);
+                    var result = await CollectAndApplyAsync(server, monitor.Generation, monitor, token).ConfigureAwait(false);
                     monitor.CompleteCollection(result);
                 }
                 catch
@@ -338,15 +356,16 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
 
     private async Task<ServerMetricsCollectionResult> CollectAndApplyAsync(
         Server server,
+        long generation,
         ServerMonitor? monitor,
         CancellationToken cancellationToken)
     {
-        SetRefreshing(server.Id, true);
+        SetRefreshing(server.Id, generation, true);
         _logger.LogDebug("Collection cycle for {ServerId} starting.", server.Id);
         try
         {
             var result = await RunAttemptsAsync(server, monitor, cancellationToken).ConfigureAwait(false);
-            ApplyCycleResult(server, monitor, result);
+            ApplyCycleResult(server, generation, monitor, result);
             _logger.LogDebug(
                 "Collection cycle for {ServerId} finished ({Outcome}).",
                 server.Id,
@@ -355,7 +374,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         }
         catch (OperationCanceledException)
         {
-            SetRefreshing(server.Id, false);
+            SetRefreshing(server.Id, generation, false);
             throw;
         }
         catch (Exception exception)
@@ -365,7 +384,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
                 server.Id,
                 exception.GetType().Name);
             var failure = ServerMetricsCollectionResult.Failure(MetricsCollectionErrorCode.Unexpected);
-            ApplyCycleResult(server, monitor, failure);
+            ApplyCycleResult(server, generation, monitor, failure);
             return failure;
         }
     }
@@ -408,11 +427,10 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         }
     }
 
-    private void ApplyCycleResult(Server server, ServerMonitor? monitor, ServerMetricsCollectionResult result)
+    private void ApplyCycleResult(Server server, long generation, ServerMonitor? monitor, ServerMetricsCollectionResult result)
     {
         var now = _timeProvider.GetUtcNow();
         var outcome = MonitoringOutcomeClassifier.Classify(result);
-        var previous = _stateStore.Get(server.Id);
         var interval = RefreshIntervalPolicy.ToInterval(server.RefreshIntervalSeconds);
 
         if (monitor is not null)
@@ -420,52 +438,18 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
             monitor.NonRetryableLast = outcome == MonitoringOutcome.NonRetryable;
         }
 
-        ServerMonitoringState next;
-        switch (outcome)
+        // SVA-17: a result for a server removed (or re-added, or no longer monitorable) while it was being collected
+        // carries a retired generation: it writes no state, and neither history nor alerts see it.
+        if (!_stateStore.TryUpdate(
+                server.Id,
+                generation,
+                current => NextState(current, outcome, result, now, interval),
+                out var previous,
+                out var next))
         {
-            case MonitoringOutcome.Cancelled:
-                next = previous with { IsRefreshing = false };
-                break;
-
-            case MonitoringOutcome.Success:
-                next = previous with
-                {
-                    Health = HealthEvaluator.EvaluateFromMetrics(result.Snapshot, _options.Thresholds),
-                    IsRefreshing = false,
-                    LastAttemptAt = now,
-                    LastSuccessAt = now,
-                    ConsecutiveFailures = 0,
-                    LastError = null,
-                    IsStale = false
-                };
-                break;
-
-            case MonitoringOutcome.Retryable:
-                next = previous with
-                {
-                    Health = ServerHealth.Offline,
-                    IsRefreshing = false,
-                    LastAttemptAt = now,
-                    ConsecutiveFailures = previous.ConsecutiveFailures + 1,
-                    LastError = result.ErrorCode,
-                    IsStale = StalePolicy.IsStale(previous.LastSuccessAt, now, interval)
-                };
-                break;
-
-            default: // NonRetryable, NoData -> attention, not offline; keep prior snapshot
-                next = previous with
-                {
-                    Health = ServerHealth.Unknown,
-                    IsRefreshing = false,
-                    LastAttemptAt = now,
-                    ConsecutiveFailures = previous.ConsecutiveFailures + 1,
-                    LastError = result.ErrorCode,
-                    IsStale = StalePolicy.IsStale(previous.LastSuccessAt, now, interval)
-                };
-                break;
+            _logger.LogDebug("Collection result for {ServerId} dropped: the server is no longer monitored.", server.Id);
+            return;
         }
-
-        _stateStore.Set(next);
 
         if (previous.Health != next.Health)
         {
@@ -497,14 +481,55 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         }
     }
 
-    private void SetRefreshing(Guid serverId, bool isRefreshing)
-    {
-        var current = _stateStore.Get(serverId);
-        if (current.IsRefreshing != isRefreshing)
+    private ServerMonitoringState NextState(
+        ServerMonitoringState previous,
+        MonitoringOutcome outcome,
+        ServerMetricsCollectionResult result,
+        DateTimeOffset now,
+        TimeSpan interval) => outcome switch
         {
-            _stateStore.Set(current with { IsRefreshing = isRefreshing });
-        }
-    }
+            MonitoringOutcome.Cancelled => previous with { IsRefreshing = false },
+
+            MonitoringOutcome.Success => previous with
+            {
+                Health = HealthEvaluator.EvaluateFromMetrics(result.Snapshot, _options.Thresholds),
+                IsRefreshing = false,
+                LastAttemptAt = now,
+                LastSuccessAt = now,
+                ConsecutiveFailures = 0,
+                LastError = null,
+                IsStale = false
+            },
+
+            MonitoringOutcome.Retryable => previous with
+            {
+                Health = ServerHealth.Offline,
+                IsRefreshing = false,
+                LastAttemptAt = now,
+                ConsecutiveFailures = previous.ConsecutiveFailures + 1,
+                LastError = result.ErrorCode,
+                IsStale = StalePolicy.IsStale(previous.LastSuccessAt, now, interval)
+            },
+
+            // NonRetryable, NoData -> attention, not offline; keep prior snapshot
+            _ => previous with
+            {
+                Health = ServerHealth.Unknown,
+                IsRefreshing = false,
+                LastAttemptAt = now,
+                ConsecutiveFailures = previous.ConsecutiveFailures + 1,
+                LastError = result.ErrorCode,
+                IsStale = StalePolicy.IsStale(previous.LastSuccessAt, now, interval)
+            },
+        };
+
+    private void SetRefreshing(Guid serverId, long generation, bool isRefreshing) =>
+        _stateStore.TryUpdate(
+            serverId,
+            generation,
+            current => current.IsRefreshing == isRefreshing ? current : current with { IsRefreshing = isRefreshing },
+            out _,
+            out _);
 
     private async Task DelayOrWakeAsync(ServerMonitor monitor, TimeSpan delay, CancellationToken cancellationToken)
     {
@@ -560,6 +585,9 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         public TimeSpan InitialDelay { get; set; }
 
         public bool NonRetryableLast { get; set; }
+
+        /// <summary>The state store write generation this monitor's results are applied with (SVA-17).</summary>
+        public long Generation { get; set; }
 
         public Task WakeTask
         {

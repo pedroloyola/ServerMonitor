@@ -23,5 +23,30 @@ public interface IServerMonitoringStateStore
 
     void Set(ServerMonitoringState state);
 
+    /// <summary>Removes the server's state and retires its write generation (see <see cref="Claim"/>).</summary>
     void Remove(Guid serverId);
+
+    /// <summary>Removes the state and retires the generation of every server not in <paramref name="serverIds"/>.</summary>
+    void RetainOnly(IReadOnlySet<Guid> serverIds);
+
+    /// <summary>
+    /// Stores <paramref name="initial"/> and returns a new write generation for its server. Only writes made with the
+    /// server's current generation are applied (<see cref="TryUpdate"/>); <see cref="Remove"/> or a later claim retires it.
+    /// </summary>
+    long Claim(ServerMonitoringState initial);
+
+    /// <summary>The server's current write generation, or a new one when it has none. Stores nothing.</summary>
+    long Acquire(Guid serverId);
+
+    /// <summary>
+    /// Applies <paramref name="update"/> to the server's state (or its initial state) atomically, only while
+    /// <paramref name="generation"/> is still its current one. False, and nothing written, when it was retired. An update
+    /// that returns the state it was given writes and announces nothing.
+    /// </summary>
+    bool TryUpdate(
+        Guid serverId,
+        long generation,
+        Func<ServerMonitoringState, ServerMonitoringState> update,
+        out ServerMonitoringState previous,
+        out ServerMonitoringState next);
 }
