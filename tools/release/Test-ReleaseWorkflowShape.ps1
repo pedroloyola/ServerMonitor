@@ -1,6 +1,9 @@
 <# Release workflow wiring, checked on the workflow text (no third-party YAML dependency):
    G2   release-build: a GitHub Release only from a manual dispatch with create_release=true (default
         false), in its own job that needs the build; the build job is read-only.
+   RELEASE-NOTES-1 release-build: the Release notes come only from docs/release-notes-<version>.md
+        (--notes-file), and a missing file throws before the Release is created: no placeholder or
+        generated notes.
    ST-0 (since December 2026) no workflow of this repository reaches the Microsoft Store: no workflow file
         named store-*, no msstore (the CLI, its download or an action) under any spelling (msstore_cli,
         MSStoreCLI, ms-store), no microsoft-store environment or action, no job environment at all (a
@@ -50,6 +53,11 @@ function Assert-ReleaseBuild([string] $Text) {
     if ($conditions.Count -ne 1 -or $conditions[0].Value -cnotmatch "\A    if:\s*\$\{\{\s*github\.event_name == 'workflow_dispatch' && inputs\.create_release == true\s*\}\}\s*\z") {
         throw 'Shape G2: the release job must run only on a dispatch with create_release == true (exact condition).'
     }
+    # RELEASE-NOTES-1: the notes come only from docs/release-notes-<version>.md, and a missing file fails the
+    # step. No inline or generated notes (the placeholder is why 1.1.8 and 1.1.9 were created by hand).
+    if ($release -match '--notes(?!-file\b)|--generate-notes') { throw 'Shape RELEASE-NOTES-1: the GitHub Release takes its notes only from --notes-file (no inline, tag or generated notes).' }
+    if ($release -notmatch "'--notes-file',\s*\`$notesPath\b") { throw 'Shape RELEASE-NOTES-1: the GitHub Release must pass --notes-file $notesPath.' }
+    if ($release -notmatch '(?m)^\s+if \(-not \(Test-Path -LiteralPath \$notesPath -PathType Leaf\)\) \{\s*\n\s+throw ') { throw 'Shape RELEASE-NOTES-1: a missing notes file must throw before the Release is created.' }
     foreach ($name in $jobs.Keys) {
         $body = Strip-Comments $jobs[$name]
         if ($name -ne $releaseJobs[0] -and $body -match 'contents:\s*write') { throw "Shape G2: job '$name' must not have contents: write." }
@@ -215,6 +223,12 @@ $mutations = @{
         @{ Old = "if: `${{ github.event_name == 'workflow_dispatch' && inputs.create_release == true }}"; New = "if: `${{ github.event_name == 'workflow_dispatch' && inputs.create_release == true }}`n    if: `${{ true }}"; Name = 'second condition line' }
         @{ Old = "contents: read         # building"; New = "contents: write        # building"; Name = 'build job writable' }
         @{ Old = "    needs: build`n"; New = ''; Name = 'release without the build' }
+        # RELEASE-NOTES-1: the placeholder back, the missing-file check dropped or weakened, generated notes.
+        @{ Old = "            throw `"No GitHub Release created: `$notesPath is not in tag"; New = "            `$arguments = @('--notes', 'Release notes for this version are not in the repository yet.'); Write-Host `"No GitHub Release created: `$notesPath is not in tag"; Name = 'placeholder notes when the file is missing' }
+        @{ Old = "            throw `"No GitHub Release created: `$notesPath is not in tag"; New = "            Write-Warning `"No GitHub Release created: `$notesPath is not in tag"; Name = 'missing notes only warned' }
+        @{ Old = "if (-not (Test-Path -LiteralPath `$notesPath -PathType Leaf)) {"; New = "if (`$false) {"; Name = 'missing-file check disabled' }
+        @{ Old = "'--notes-file', `$notesPath)"; New = "'--generate-notes')"; Name = 'generated notes' }
+        @{ Old = "'--notes-file', `$notesPath)"; New = "'--notes-from-tag')"; Name = 'notes from the tag message' }
     )
 }
 

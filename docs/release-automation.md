@@ -76,7 +76,9 @@ Builds the shippable MSIX from an exact tag and proves it is what the tag says.
 11. Writes the SHA-256 next to the package and uploads the package, the checksum and the build
    record as a workflow artifact.
 12. Creates the GitHub Release **only if it does not already exist**, and by default
-   **does not attach the MSIX**: the Microsoft Store is the distribution channel.
+   **does not attach the MSIX**: the Microsoft Store is the distribution channel. Its notes are
+   `docs/release-notes-<version>.md` from the tagged commit; when that file is missing or empty the
+   step **fails** and no Release is created (RELEASE-NOTES-1), so commit the notes before tagging.
 
 **The GitHub Release is never a side effect of a tag push (G2).** A push of `vX.Y.Z` runs every
 step above up to the artifact upload, in a `build` job with **read-only** repository access. The
@@ -700,7 +702,8 @@ repository, not in an issue, not in a run log.
 Steps 3 to 8 run from the private commercial repository, on its own tag of the same version (see the
 note at the top).
 
-1. Land the version bump on `main` and tag that commit (`vX.Y.Z`).
+1. Land the version bump on `main`, together with `docs/release-notes-X.Y.Z.md` if a GitHub Release
+   will be created (without it the Release step fails), and tag that commit (`vX.Y.Z`).
 2. `release-build.yml` runs on the tag push. Record the **run id**, the package name and the
    SHA-256 from the run summary, and keep the build record (SDK, bundled .NET runtime, commit) with
    the release notes. No GitHub Release is created; if one is wanted, dispatch
