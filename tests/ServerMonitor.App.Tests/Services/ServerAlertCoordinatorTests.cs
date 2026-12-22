@@ -5,6 +5,7 @@ using ServerMonitor.App.Services;
 using ServerMonitor.App.Tests.Fakes;
 using ServerMonitor.Core.Alerts;
 using ServerMonitor.Core.Enums;
+using ServerMonitor.Core.Interfaces;
 using ServerMonitor.Core.Models;
 using ServerMonitor.Core.Monitoring;
 
@@ -21,10 +22,11 @@ public sealed class ServerAlertCoordinatorTests
     /// </summary>
     private static readonly TimeSpan DeadlockGuard = TimeSpan.FromSeconds(30);
 
+    /// <summary>SVA-16: a first reading that is not a problem, or one failed cycle (CF = 0 here), only sets the
+    /// baseline. A first Critical, or Offline from the second failure, alerts - see the SVA-16 tests below.</summary>
     [Theory]
     [InlineData(ServerHealth.Healthy)]
     [InlineData(ServerHealth.Warning)]
-    [InlineData(ServerHealth.Critical)]
     [InlineData(ServerHealth.Offline)]
     [InlineData(ServerHealth.Unknown)]
     public async Task InitialObservation_EstablishesBaselineWithoutNotification(ServerHealth health)
@@ -544,13 +546,14 @@ public sealed class ServerAlertCoordinatorTests
     }
 
     /// <summary>
-    /// SVA-13 counter-proof: Offline and Critical escalations are never dropped as stale, so removal racing delivery
-    /// can't hide an urgent alert. The re-added server's own escalation still notifies after it.
+    /// SVA-16 changes the SVA-13 guarantee: a stale Offline or Critical escalation (queued before its server was
+    /// removed and re-added) is now dropped like any stale alert. No urgent alert is lost: the re-added server is
+    /// monitored again and its own escalation notifies - so the user gets exactly one, not two.
     /// </summary>
     [Theory]
     [InlineData(ServerHealth.Offline, ServerAlertCategory.Offline)]
     [InlineData(ServerHealth.Critical, ServerAlertCategory.Critical)]
-    public async Task StalePriorityEscalation_ServerRemovedAndReadded_IsStillDelivered(
+    public async Task StalePriorityEscalation_ServerRemovedAndReadded_IsDropped_TheReaddedServerAlertsOnce(
         ServerHealth health,
         ServerAlertCategory category)
     {
@@ -562,16 +565,17 @@ public sealed class ServerAlertCoordinatorTests
         harness.States.Remove(harness.Server.Id);
         harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id) with { Health = ServerHealth.Healthy });
         resolving.Release.TrySetResult();
-        await harness.WaitForNotificationsAsync(1);
+        await harness.SettleAsync();
         harness.Servers.GetAllOverride = null;
 
-        Assert.Equal(category, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Empty(harness.Notifications.Items);
         Assert.Equal((1, 1, 0), harness.Coordinator.GetTrackedStateCounts());  // the stale one reserves no cooldown
+        Assert.Empty(harness.AlertState.Problems);                             // ...and records nothing
 
         harness.SetHealth(health);
-        await harness.WaitForNotificationsAsync(2);
+        await harness.WaitForNotificationsAsync(1);
 
-        Assert.Equal(2, harness.Notifications.Items.Count(item => item.Category == category));
+        Assert.Equal(category, Assert.Single(harness.Notifications.Items).Category);
     }
 
     /// <summary>SVA-13: the fence only drops stale intents. A warning whose server was neither removed nor re-added
@@ -589,6 +593,515 @@ public sealed class ServerAlertCoordinatorTests
 
         Assert.Equal(ServerAlertCategory.Warning, Assert.Single(harness.Notifications.Items).Category);
         Assert.Equal((1, 1, 1), harness.Coordinator.GetTrackedStateCounts());
+    }
+
+    // ---- SVA-16: first known reading, the notified problem and restarts ----------------------------------------------
+
+    /// <summary>SVA-16 rule 1: a first Critical reading alerts once; the same Critical on later cycles does not.</summary>
+    [Fact]
+    public async Task FirstReading_Critical_AlertsOnce()
+    {
+        await using var harness = await Harness.CreateAsync();
+
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+        for (var cycle = 0; cycle < 5; cycle++)
+        {
+            harness.Observe(ServerHealth.Critical);
+        }
+
+        await harness.SettleAsync();
+        Assert.Equal(ServerAlertCategory.Critical, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Equal(ServerHealth.Critical, Assert.Single(harness.AlertState.Problems).Health);
+    }
+
+    /// <summary>SVA-16 rule 1 + Pedro's confirmation: a first Offline reading alerts only on the second consecutive
+    /// failure, and only once.</summary>
+    [Fact]
+    public async Task FirstReading_Offline_AlertsOnTheSecondConsecutiveFailure_Once()
+    {
+        await using var harness = await Harness.CreateAsync();
+
+        harness.Observe(ServerHealth.Offline);
+        await harness.SettleAsync();
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Empty(harness.AlertState.Problems);
+
+        harness.Observe(ServerHealth.Offline);
+        await harness.WaitForNotificationsAsync(1);
+        for (var cycle = 0; cycle < 5; cycle++)
+        {
+            harness.Observe(ServerHealth.Offline);
+        }
+
+        await harness.SettleAsync();
+        Assert.Equal(ServerAlertCategory.Offline, Assert.Single(harness.Notifications.Items).Category);
+        var record = Assert.Single(harness.AlertState.Problems);
+        Assert.Equal((harness.Server.Id, ServerHealth.Offline, harness.Time.GetUtcNow()), (record.ServerId, record.Health, record.NotifiedAtUtc));
+    }
+
+    /// <summary>Pedro's case: one failed first cycle, then Healthy before the second = no toast at all, no Recovery.</summary>
+    [Fact]
+    public async Task FirstReading_OfflineOnce_ThenHealthy_IsSilent_NoRecovery()
+    {
+        await using var harness = await Harness.CreateAsync();
+
+        harness.Observe(ServerHealth.Offline);
+        harness.Observe(ServerHealth.Healthy);
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Empty(harness.AlertState.Problems);
+        Assert.Equal((0, 0), harness.Coordinator.GetProblemCounts());
+    }
+
+    /// <summary>SVA-16 rule 4: Unknown to Healthy or Warning stays silent (no new text, no "all fine" toast).</summary>
+    [Theory]
+    [InlineData(ServerHealth.Healthy)]
+    [InlineData(ServerHealth.Warning)]
+    public async Task FirstReading_HealthyOrWarning_IsSilent(ServerHealth health)
+    {
+        await using var harness = await Harness.CreateAsync();
+
+        harness.Observe(ServerHealth.Unknown);
+        harness.Observe(health);
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.Notifications.Items);
+    }
+
+    /// <summary>SVA-16 rule 1, a return from Unknown: Healthy, then Unknown (no data), then Critical alerts.</summary>
+    [Fact]
+    public async Task ReturnFromUnknown_ToCritical_Alerts()
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+
+        harness.Observe(ServerHealth.Unknown);
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Critical, Assert.Single(harness.Notifications.Items).Category);
+    }
+
+    /// <summary>SVA-16 rule 2: the same ongoing problem through an Unknown reading does not alert again.</summary>
+    [Theory]
+    [InlineData(ServerHealth.Offline)]
+    [InlineData(ServerHealth.Critical)]
+    public async Task SameProblem_ThroughUnknown_DoesNotAlertAgain(ServerHealth problem)
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+        harness.Observe(problem);
+        await harness.WaitForNotificationsAsync(1);
+
+        harness.Observe(ServerHealth.Unknown);
+        harness.Observe(problem);
+        harness.Observe(problem);
+        await harness.SettleAsync();
+
+        Assert.Single(harness.Notifications.Items);
+    }
+
+    /// <summary>
+    /// Pedro's change 1: Critical notified, Healthy closes it, Unknown, Critical again inside the cooldown. That is a
+    /// new problem (rule 3) and must alert: the cooldown would drop it and the baseline would then stay Critical.
+    /// </summary>
+    [Fact]
+    public async Task ClosedCritical_ThenUnknown_ThenCriticalInsideTheCooldown_Alerts()
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+        harness.Observe(ServerHealth.Healthy);
+        await harness.WaitForNotificationsAsync(2);  // Recovery
+        Assert.Empty(harness.AlertState.Problems);    // Healthy closed it
+
+        harness.Observe(ServerHealth.Unknown);
+        harness.Observe(ServerHealth.Critical);       // same instant on the fake clock: inside the Critical cooldown
+        await harness.WaitForNotificationsAsync(3);
+
+        Assert.Equal(2, harness.Notifications.Items.Count(item => item.Category == ServerAlertCategory.Critical));
+        Assert.Equal(ServerHealth.Critical, Assert.Single(harness.AlertState.Problems).Health);
+    }
+
+    /// <summary>SVA-16 rule 2 across a restart: a recorded Offline still down = no toast; then Healthy = one Recovery.</summary>
+    [Fact]
+    public async Task Restart_RecordedOfflineStillDown_IsSilent_ThenHealthyGivesOneRecovery()
+    {
+        var first = await Harness.CreateAsync();
+        first.Observe(ServerHealth.Offline);
+        first.Observe(ServerHealth.Offline);
+        await first.WaitForNotificationsAsync(1);
+
+        await using var harness = await first.RestartAsync();
+        for (var cycle = 0; cycle < 4; cycle++)
+        {
+            harness.Observe(ServerHealth.Offline);
+        }
+
+        await harness.SettleAsync();
+        Assert.Empty(harness.Notifications.Items);
+
+        harness.Observe(ServerHealth.Healthy);
+        await harness.WaitForNotificationsAsync(1);
+
+        var recovery = Assert.Single(harness.Notifications.Items);
+        Assert.Equal(ServerAlertCategory.Recovery, recovery.Category);
+        Assert.Empty(harness.AlertState.Problems);
+    }
+
+    [Fact]
+    public async Task Restart_RecordedCriticalStillCritical_IsSilent()
+    {
+        var first = await Harness.CreateAsync();
+        first.Observe(ServerHealth.Critical);
+        await first.WaitForNotificationsAsync(1);
+
+        await using var harness = await first.RestartAsync();
+        harness.Observe(ServerHealth.Critical);
+        harness.Observe(ServerHealth.Critical);
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Equal(ServerHealth.Critical, Assert.Single(harness.AlertState.Problems).Health);
+    }
+
+    /// <summary>SVA-16 rule 2: Offline and Critical are different problems, also across a restart.</summary>
+    [Fact]
+    public async Task Restart_RecordedOffline_NowCritical_AlertsOnce()
+    {
+        var first = await Harness.CreateAsync();
+        first.Observe(ServerHealth.Offline);
+        first.Observe(ServerHealth.Offline);
+        await first.WaitForNotificationsAsync(1);
+
+        await using var harness = await first.RestartAsync();
+        harness.Observe(ServerHealth.Critical);
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Critical, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Equal(ServerHealth.Critical, Assert.Single(harness.AlertState.Problems).Health);
+    }
+
+    /// <summary>SVA-16 rule 3 across a restart: Healthy after the restart closes the old problem, so the next outage
+    /// alerts.</summary>
+    [Fact]
+    public async Task Restart_HealthyClosesTheRecordedProblem_TheNextOutageAlerts()
+    {
+        var first = await Harness.CreateAsync();
+        first.Observe(ServerHealth.Offline);
+        first.Observe(ServerHealth.Offline);
+        await first.WaitForNotificationsAsync(1);
+
+        await using var harness = await first.RestartAsync();
+        harness.Observe(ServerHealth.Healthy);
+        await harness.SettleAsync();
+        Assert.Empty(harness.Notifications.Items);  // Unknown -> Healthy is silent
+        Assert.Empty(harness.AlertState.Problems);
+
+        harness.Observe(ServerHealth.Offline);       // known Healthy -> Offline, as before SVA-16
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Offline, Assert.Single(harness.Notifications.Items).Category);
+    }
+
+    /// <summary>
+    /// Pedro's change 2 (S6 in SVA-13): an Offline queued for the server, the server removed and re-added with the same
+    /// Id while it was resolved, then the re-added server down. Exactly one toast - never two, never zero.
+    /// </summary>
+    [Theory]
+    [InlineData(ServerHealth.Offline, ServerAlertCategory.Offline)]
+    [InlineData(ServerHealth.Critical, ServerAlertCategory.Critical)]
+    public async Task StaleProblem_ReaddedServerStillDown_ExactlyOneToast(ServerHealth problem, ServerAlertCategory category)
+    {
+        await using var harness = await Harness.CreateAsync(ServerHealth.Healthy);
+        var resolving = HoldServerResolution(harness);
+
+        harness.Observe(problem);
+        await resolving.Entered.Task.WaitAsync(DeadlockGuard);
+        harness.States.Remove(harness.Server.Id);
+        harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id));  // re-added: starts from Unknown
+        resolving.Release.TrySetResult();
+        await harness.SettleAsync();
+        harness.Servers.GetAllOverride = null;
+        Assert.Empty(harness.Notifications.Items);
+
+        for (var cycle = 0; cycle < 4; cycle++)
+        {
+            harness.Observe(problem);
+        }
+
+        await harness.WaitForNotificationsAsync(1);
+        Assert.Equal(category, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Equal(problem, Assert.Single(harness.AlertState.Problems).Health);
+    }
+
+    /// <summary>SVA-16: an intent with Previous = Unknown needs the current epoch too (it is stale like any other).</summary>
+    [Fact]
+    public async Task StaleFirstReadingAlert_ServerRemovedAndReadded_IsDropped()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var resolving = HoldServerResolution(harness);
+
+        harness.Observe(ServerHealth.Critical);  // Unknown -> Critical, queued for the original server
+        await resolving.Entered.Task.WaitAsync(DeadlockGuard);
+        harness.States.Remove(harness.Server.Id);
+        harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id) with { Health = ServerHealth.Healthy });
+        resolving.Release.TrySetResult();
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Empty(harness.AlertState.Problems);
+    }
+
+    /// <summary>SVA-16 rule 5: a delivery that reached nothing records nothing, so the next start alerts.</summary>
+    [Fact]
+    public async Task FailedDelivery_RecordsNothing()
+    {
+        var first = await Harness.CreateAsync();
+        first.Notifications.Delivers = false;
+        first.Observe(ServerHealth.Offline);
+        first.Observe(ServerHealth.Offline);
+        await first.WaitForNotificationsAsync(1);  // attempted, not delivered
+        Assert.Empty(first.AlertState.Problems);
+
+        first.Notifications.Delivers = true;
+        await using var harness = await first.RestartAsync();
+        harness.Observe(ServerHealth.Offline);
+        harness.Observe(ServerHealth.Offline);
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Offline, Assert.Single(harness.Notifications.Items).Category);
+    }
+
+    /// <summary>SVA-16 rule 5: notifications off = nothing shown or recorded; turning them on sends no old alert.</summary>
+    [Fact]
+    public async Task NotificationsOff_RecordNothing_AndEnablingSendsNoOldAlert()
+    {
+        await using var harness = await Harness.CreateAsync();
+        harness.Settings.SetNotificationsEnabled(false);
+
+        harness.Observe(ServerHealth.Offline);
+        harness.Observe(ServerHealth.Offline);
+        harness.Settings.SetNotificationsEnabled(true);
+        harness.Observe(ServerHealth.Offline);
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Empty(harness.AlertState.Problems);
+        Assert.Equal(0, harness.AlertState.Writes);
+    }
+
+    /// <summary>SVA-16: a problem that closed while its notification was being shown is not recorded, so it can't
+    /// silence the next real outage after a restart.</summary>
+    [Fact]
+    public async Task ProblemClosedDuringDelivery_IsNotRecorded()
+    {
+        var first = await Harness.CreateAsync();
+        var gate = new GatedDelivery();
+        first.Notifications.HoldNext(gate);
+        first.Observe(ServerHealth.Offline);
+        first.Observe(ServerHealth.Offline);
+        await gate.Entered.Task.WaitAsync(DeadlockGuard);
+        first.Observe(ServerHealth.Healthy);  // closes it (Recovery queued behind)
+        gate.Release.TrySetResult(true);
+        await first.WaitForNotificationsAsync(2);
+        Assert.Empty(first.AlertState.Problems);
+
+        await using var harness = await first.RestartAsync();
+        harness.Observe(ServerHealth.Offline);
+        harness.Observe(ServerHealth.Offline);
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Offline, Assert.Single(harness.Notifications.Items).Category);
+    }
+
+    /// <summary>SVA-16 rule 2: an Offline toast shown while the server turned Critical records nothing (Critical was
+    /// never shown), so after a restart the still-Critical server alerts once.</summary>
+    [Fact]
+    public async Task ProblemChangedDuringDelivery_IsNotRecorded_TheNewProblemAlertsAfterARestart()
+    {
+        var first = await Harness.CreateAsync();
+        var gate = new GatedDelivery();
+        first.Notifications.HoldNext(gate);
+        first.Observe(ServerHealth.Offline);
+        first.Observe(ServerHealth.Offline);
+        await gate.Entered.Task.WaitAsync(DeadlockGuard);
+        first.Observe(ServerHealth.Critical);  // Offline -> Critical: a different problem (Recovery queued behind)
+        gate.Release.TrySetResult(true);
+        await first.WaitForNotificationsAsync(2);
+        Assert.Empty(first.AlertState.Problems);
+
+        await using var harness = await first.RestartAsync();
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+
+        Assert.Equal(ServerAlertCategory.Critical, Assert.Single(harness.Notifications.Items).Category);
+        Assert.Equal(ServerHealth.Critical, Assert.Single(harness.AlertState.Problems).Health);
+    }
+
+    /// <summary>SVA-16 rule 2: the record belongs to the problem that was shown. Closed and reopened while its toast
+    /// was being shown, the new outage is recorded by its own toast, and only after it is delivered.</summary>
+    [Fact]
+    public async Task ProblemClosedAndReopenedDuringDelivery_TheOldToastRecordsNothing()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var gate = new GatedDelivery();
+        harness.Notifications.HoldNext(gate);
+        harness.Observe(ServerHealth.Offline);
+        harness.Observe(ServerHealth.Offline);
+        await gate.Entered.Task.WaitAsync(DeadlockGuard);
+        harness.Notifications.Delivers = false;  // the Recovery and the new outage's own Offline toast both fail
+        harness.Observe(ServerHealth.Healthy);
+        harness.Observe(ServerHealth.Offline);   // a new outage, stamped anew
+        gate.Release.TrySetResult(true);         // the first Offline is delivered
+        await harness.WaitForNotificationsAsync(3);
+
+        Assert.Equal(
+            [ServerAlertCategory.Offline, ServerAlertCategory.Recovery, ServerAlertCategory.Offline],
+            harness.Notifications.Items.Select(item => item.Category));
+        Assert.Empty(harness.AlertState.Problems);  // the shown toast no longer matches the open problem; the new one was never shown
+    }
+
+    /// <summary>SVA-16 rule 6: deleting a server deletes its record and leaves nothing tracked.</summary>
+    [Fact]
+    public async Task RemovedServer_DeletesItsRecord()
+    {
+        await using var harness = await Harness.CreateAsync();
+        harness.Observe(ServerHealth.Offline);
+        harness.Observe(ServerHealth.Offline);
+        await harness.WaitForNotificationsAsync(1);
+        Assert.Single(harness.AlertState.Problems);
+
+        harness.States.Remove(harness.Server.Id);
+        await harness.SettleAsync();
+
+        Assert.Empty(harness.AlertState.Problems);
+        Assert.Equal((0, 0), harness.Coordinator.GetProblemCounts());
+        Assert.Equal((0, 0, 0), harness.Coordinator.GetTrackedStateCounts());
+    }
+
+    /// <summary>SVA-16 rule 6: a record for a server that no longer exists is dropped when the app starts.</summary>
+    [Fact]
+    public async Task Start_DropsRecordsOfServersThatNoLongerExist()
+    {
+        var server = TestData.LinuxServer();
+        var gone = Guid.NewGuid();
+        var at = new DateTimeOffset(2026, 8, 25, 11, 0, 0, TimeSpan.Zero);
+        var store = new FakeAlertStateStore(
+            new NotifiedProblem(server.Id, ServerHealth.Offline, at),
+            new NotifiedProblem(gone, ServerHealth.Critical, at));
+
+        await using var harness = await Harness.CreateAsync(server: server, alertState: store);
+        await harness.SettleAsync();
+
+        Assert.Equal([server.Id], store.Problems.Select(problem => problem.ServerId));
+        Assert.Equal((1, 1), harness.Coordinator.GetProblemCounts());
+    }
+
+    /// <summary>SVA-16: when the server list could not be read, no record is dropped on a guess.</summary>
+    [Fact]
+    public async Task Start_ServerListUnavailable_KeepsEveryRecord()
+    {
+        var gone = new NotifiedProblem(Guid.NewGuid(), ServerHealth.Offline, new DateTimeOffset(2026, 8, 25, 11, 0, 0, TimeSpan.Zero));
+        var store = new FakeAlertStateStore(gone);
+
+        await using var harness = await Harness.CreateAsync(
+            alertState: store,
+            beforeStart: h => h.Servers.LoadStatus = ServerLoadStatus.Unavailable);
+        await harness.SettleAsync();
+
+        Assert.Equal([gone], store.Problems);
+        Assert.Equal(0, store.Writes);
+    }
+
+    /// <summary>
+    /// SVA-16, the network is out at start: every server fails its first cycle and nothing alerts. Known limit: if the
+    /// outage lasts past a second cycle, each server alerts once.
+    /// </summary>
+    [Fact]
+    public async Task ManyServers_OneFailedFirstCycle_ThenHealthy_NoToasts()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var servers = Enumerable.Range(0, 10).Select(_ => harness.AddServer(initial: null)).Append(harness.Server).ToList();
+
+        foreach (var server in servers)
+        {
+            harness.Observe(server.Id, ServerHealth.Offline);
+        }
+
+        foreach (var server in servers)
+        {
+            harness.Observe(server.Id, ServerHealth.Healthy);
+        }
+
+        await harness.SettleAsync();
+        Assert.Empty(harness.Notifications.Items);
+        Assert.Empty(harness.AlertState.Problems);
+    }
+
+    /// <summary>SVA-16: a record that could not be saved still stops repeats in this session (in memory).</summary>
+    [Fact]
+    public async Task FailedSave_StillStopsRepeatsInTheSession()
+    {
+        await using var harness = await Harness.CreateAsync();
+        harness.AlertState.FailWrites = true;
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+
+        harness.Observe(ServerHealth.Unknown);
+        harness.Observe(ServerHealth.Critical);
+        await harness.SettleAsync();
+
+        Assert.Single(harness.Notifications.Items);
+        Assert.Equal((1, 1), harness.Coordinator.GetProblemCounts());
+    }
+
+    /// <summary>SVA-16 restart through the real file: a second coordinator over the same alert-state.json.</summary>
+    [Fact]
+    public async Task Restart_ThroughTheRealFile_DoesNotRepeatTheSameProblem()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "sm-alert-restart-" + Guid.NewGuid().ToString("N"));
+        var options = new AlertStateStorageOptions { FilePath = Path.Combine(directory, "alert-state.json") };
+        var server = TestData.LinuxServer();
+        try
+        {
+            var firstToasts = await RunProcessAsync();
+            Assert.Equal(1, firstToasts);
+            Assert.True(File.Exists(options.FilePath));
+
+            Assert.Equal(0, await RunProcessAsync());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        async Task<int> RunProcessAsync()
+        {
+            var states = new ServerMonitoringStateStore();
+            var servers = new FakeServerService();
+            servers.Servers.Add(server);
+            var notifications = new RecordingNotificationService();
+            await using var coordinator = new ServerAlertCoordinator(
+                states,
+                servers,
+                new FakeNotificationSettingsService(),
+                notifications,
+                new FakeLocalizationService(),
+                new JsonAlertStateStore(options, NullLogger<JsonAlertStateStore>.Instance),
+                NullLogger<ServerAlertCoordinator>.Instance);
+            await coordinator.StartAsync(CancellationToken.None);
+            states.Set(ServerMonitoringState.Initial(server.Id));
+            states.Set(states.Get(server.Id) with { Health = ServerHealth.Offline, ConsecutiveFailures = 1 });
+            states.Set(states.Get(server.Id) with { Health = ServerHealth.Offline, ConsecutiveFailures = 2 });
+            await coordinator.FlushAsync().WaitAsync(DeadlockGuard);
+            await coordinator.StopAsync(CancellationToken.None);
+            return notifications.Items.Count;
+        }
     }
 
     private static (TaskCompletionSource Entered, TaskCompletionSource Release) HoldServerResolution(Harness harness)
@@ -731,6 +1244,7 @@ public sealed class ServerAlertCoordinatorTests
             settings,
             notifications,
             new FakeLocalizationService(),
+            new FakeAlertStateStore(),
             NullLogger<ServerAlertCoordinator>.Instance);
         states.Set(ServerMonitoringState.Initial(server.Id) with { Health = ServerHealth.Healthy });
         await coordinator.StartAsync(CancellationToken.None);
@@ -745,19 +1259,24 @@ public sealed class ServerAlertCoordinatorTests
 
     private sealed class Harness : IAsyncDisposable
     {
-        private Harness(Server server)
+        private Harness(Server server, FakeAlertStateStore? alertState = null)
         {
             Server = server;
             Servers.Servers.Add(server);
+            AlertState = alertState ?? new FakeAlertStateStore();
             Coordinator = new ServerAlertCoordinator(
                 States,
                 Servers,
                 Settings,
                 Notifications,
                 new FakeLocalizationService(),
+                AlertState,
                 NullLogger<ServerAlertCoordinator>.Instance,
                 Time);
         }
+
+        /// <summary>SVA-16: what alert-state.json would hold; pass it to <see cref="RestartAsync"/> for a new process.</summary>
+        public FakeAlertStateStore AlertState { get; }
 
         public Server Server { get; }
         public ServerMonitoringStateStore States { get; } = new();
@@ -767,9 +1286,14 @@ public sealed class ServerAlertCoordinatorTests
         public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 8, 25, 12, 0, 0, TimeSpan.Zero));
         public ServerAlertCoordinator Coordinator { get; }
 
-        public static async Task<Harness> CreateAsync(ServerHealth? initial = null, Server? server = null)
+        public static async Task<Harness> CreateAsync(
+            ServerHealth? initial = null,
+            Server? server = null,
+            FakeAlertStateStore? alertState = null,
+            Action<Harness>? beforeStart = null)
         {
-            var harness = new Harness(server ?? TestData.LinuxServer());
+            var harness = new Harness(server ?? TestData.LinuxServer(), alertState);
+            beforeStart?.Invoke(harness);
             if (initial is not null)
             {
                 harness.States.Set(ServerMonitoringState.Initial(harness.Server.Id) with { Health = initial.Value });
@@ -781,6 +1305,33 @@ public sealed class ServerAlertCoordinatorTests
 
         public void SetHealth(ServerHealth health, bool isRefreshing = false) =>
             States.Set(States.Get(Server.Id) with { Health = health, IsRefreshing = isRefreshing });
+
+        /// <summary>
+        /// SVA-16: one monitoring reading as the engine writes it - a failed cycle (Offline or Unknown) adds one to
+        /// ConsecutiveFailures, a successful one (Healthy, Warning, Critical) resets it.
+        /// </summary>
+        public void Observe(ServerHealth health) => Observe(Server.Id, health);
+
+        public void Observe(Guid serverId, ServerHealth health)
+        {
+            var current = States.Get(serverId);
+            var failed = health is ServerHealth.Offline or ServerHealth.Unknown;
+            States.Set(current with
+            {
+                Health = health,
+                ConsecutiveFailures = failed ? current.ConsecutiveFailures + 1 : 0
+            });
+        }
+
+        /// <summary>SVA-16: the app starts again - a new state store and coordinator over the same alert-state.json.</summary>
+        public async Task<Harness> RestartAsync()
+        {
+            await DisposeAsync();
+            var next = new Harness(Server, AlertState);
+            next.Notifications.Delivers = Notifications.Delivers;
+            await next.Coordinator.StartAsync(CancellationToken.None);
+            return next;
+        }
 
         public void SetHealth(Guid serverId, ServerHealth health) =>
             States.Set(States.Get(serverId) with { Health = health });

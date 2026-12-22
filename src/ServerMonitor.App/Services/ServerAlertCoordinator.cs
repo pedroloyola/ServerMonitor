@@ -11,6 +11,13 @@ namespace ServerMonitor.App.Services;
 /// Converts M6 monitoring-state transitions into privacy-preserving local notifications.
 /// The state event handler performs only a synchronous snapshot/policy decision and queues
 /// an immutable intent; platform notification work runs outside the producer thread.
+/// <para>
+/// SVA-16: a first known reading (app start, a re-added server, a return from Unknown) alerts when it is a problem
+/// (Offline or Critical). An Offline first reading only counts from the second consecutive failure, so one network
+/// hiccup at start alerts nothing. The last problem actually shown per server Id is kept in
+/// <see cref="IAlertStateStore"/>, so the same ongoing problem never alerts again, also after a restart; a Healthy or
+/// Warning reading closes it, and removing the server deletes it.
+/// </para>
 /// </summary>
 public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisposable
 {
@@ -21,6 +28,7 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
     private readonly INotificationSettingsService _settings;
     private readonly IUserNotificationService _notificationService;
     private readonly ILocalizationService _localization;
+    private readonly IAlertStateStore _alertState;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ServerAlertCoordinator> _logger;
     private readonly TimeSpan _cooldown;
@@ -33,6 +41,17 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
     // ABA), and the map holds exactly one entry per baselined server (bounded).
     private readonly Dictionary<Guid, long> _baselineEpochs = [];
     private long _epoch;
+
+    // SVA-16: the open problem (Offline or Critical) per server, stamped from a never-reused counter whenever it opens
+    // or changes. An intent carries the stamp it saw; a delivery whose problem closed (or changed) meanwhile records
+    // nothing. Unknown readings leave it as it is. _notified is what alert-state.json holds.
+    private readonly Dictionary<Guid, (ServerHealth Health, long Stamp)> _openProblems = [];
+    private readonly Dictionary<Guid, NotifiedProblem> _notified = [];
+    private long _problemStamp;
+    private bool _notifiedDirty;
+
+    /// <summary>SVA-16: an Offline first reading alerts only from this many consecutive failed cycles.</summary>
+    internal const int FirstReadingOfflineFailures = 2;
 
     private Channel<CoordinatorWork>? _intents;
     private CancellationTokenSource? _lifetime;
@@ -48,6 +67,7 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
         INotificationSettingsService settings,
         IUserNotificationService notificationService,
         ILocalizationService localization,
+        IAlertStateStore alertState,
         ILogger<ServerAlertCoordinator> logger,
         TimeProvider? timeProvider = null,
         TimeSpan? cooldown = null)
@@ -57,6 +77,7 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
         _localization = localization ?? throw new ArgumentNullException(nameof(localization));
+        _alertState = alertState ?? throw new ArgumentNullException(nameof(alertState));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _cooldown = cooldown ?? DefaultCooldown;
@@ -75,14 +96,36 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
             {
                 return Task.CompletedTask;
             }
+        }
+
+        // Read outside the gate: a small local file, and Read never throws.
+        var notified = _alertState.Read();
+
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_started)
+            {
+                return Task.CompletedTask;
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
             _baselines.Clear();
             _baselineEpochs.Clear();
+            _openProblems.Clear();
+            _notified.Clear();
+            _notifiedDirty = false;
+            foreach (var problem in notified)
+            {
+                _notified[problem.ServerId] = problem;
+                _openProblems[problem.ServerId] = (problem.Health, ++_problemStamp);
+            }
+
             foreach (var state in _stateStore.GetAll())
             {
                 _baselines[state.ServerId] = state;
                 _baselineEpochs[state.ServerId] = ++_epoch;
+                TrackProblem(state.ServerId, state.Health);
             }
 
             _intents = Channel.CreateUnbounded<CoordinatorWork>(new UnboundedChannelOptions
@@ -92,6 +135,11 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 AllowSynchronousContinuations = false
             });
             _lifetime = new CancellationTokenSource();
+            // SVA-16: first, drop records of servers that no longer exist (deleted while the app was not running).
+            if (_notified.Count > 0)
+            {
+                _intents.Writer.TryWrite(new PruneWork());
+            }
             _worker = ProcessIntentsAsync(_intents.Reader, _lifetime.Token);
             _stateStore.StateChanged += OnStateChanged;
             _settings.NotificationsEnabledChanged += OnNotificationsEnabledChanged;
@@ -151,6 +199,8 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
             lifetime?.Dispose();
         }
 
+        // SVA-16: a problem closed just before shutdown is saved even if the worker never got to it.
+        PersistNotifiedIfDirty();
         _logger.LogInformation("Server alert coordinator stopped.");
     }
 
@@ -202,6 +252,15 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
         }
     }
 
+    /// <summary>Test seam (SVA-16): open problems tracked and notified problems kept (what alert-state.json holds).</summary>
+    internal (int OpenProblems, int Notified) GetProblemCounts()
+    {
+        lock (_gate)
+        {
+            return (_openProblems.Count, _notified.Count);
+        }
+    }
+
     /// <summary>Deterministic test seam that completes after all earlier queued intents.</summary>
     internal Task FlushAsync()
     {
@@ -236,6 +295,13 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 {
                     _lastAlerts.Remove(key);
                 }
+
+                // SVA-16: removing a server deletes its notified problem.
+                _openProblems.Remove(serverId);
+                if (_notified.Remove(serverId))
+                {
+                    MarkNotifiedChanged();
+                }
             }
 
             return;
@@ -249,22 +315,36 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 return;
             }
 
-            if (!_baselines.TryGetValue(serverId, out var previous))
+            // SVA-16: a server seen for the first time starts from Unknown, so its first known reading is evaluated
+            // like a return from Unknown. A first Offline reading counts only from the second consecutive failure:
+            // until then it is kept as Unknown, so one failed cycle (a network hiccup at start) alerts nothing.
+            var hasBaseline = _baselines.TryGetValue(serverId, out var previous);
+            var previousHealth = hasBaseline ? previous!.Health : ServerHealth.Unknown;
+            var observed = snapshot;
+            if (previousHealth == ServerHealth.Unknown &&
+                snapshot.Health == ServerHealth.Offline &&
+                snapshot.ConsecutiveFailures < FirstReadingOfflineFailures)
             {
-                _baselines[serverId] = snapshot;
-                _baselineEpochs[serverId] = ++_epoch;
-                return;
+                observed = snapshot with { Health = ServerHealth.Unknown };
             }
 
-            _baselines[serverId] = snapshot;
-            var decision = ServerAlertPolicy.Evaluate(previous.Health, snapshot.Health);
+            _baselines[serverId] = observed;
+            if (!hasBaseline)
+            {
+                _baselineEpochs[serverId] = ++_epoch;
+            }
+
+            TrackProblem(serverId, observed.Health);
+            var decision = ServerAlertPolicy.Evaluate(previousHealth, observed.Health);
             if (decision is null || !_settings.NotificationsEnabled)
             {
                 return;
             }
 
+            var problemStamp = _openProblems.TryGetValue(serverId, out var open) ? open.Stamp : 0;
+
             // Safe indexer: keys(_baselines) == keys(_baselineEpochs), always written as a pair under _gate.
-            intent = new AlertIntent(serverId, decision, _settingsGeneration, _baselineEpochs[serverId]);
+            intent = new AlertIntent(serverId, decision, _settingsGeneration, _baselineEpochs[serverId], problemStamp);
             _intents.Writer.TryWrite(intent);
         }
     }
@@ -288,6 +368,14 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 if (intent is AlertIntent alert)
                 {
                     await ProcessIntentAsync(alert, cancellationToken).ConfigureAwait(false);
+                }
+                else if (intent is PruneWork)
+                {
+                    await PruneNotifiedAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else if (intent is PersistWork)
+                {
+                    PersistNotifiedIfDirty();
                 }
                 else if (intent is FlushWork flush)
                 {
@@ -375,8 +463,11 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 if (IsCurrentEpoch(intent))
                 {
                     _lastAlerts[alertKey] = _timeProvider.GetUtcNow();
+                    RecordNotifiedProblem(intent);
                 }
             }
+
+            PersistNotifiedIfDirty();
             _logger.LogDebug(
                 "Sent {Category} notification for server {ServerId}.",
                 intent.Decision.Category,
@@ -404,20 +495,147 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 _accepting &&
                 _settings.NotificationsEnabled &&
                 intent.SettingsGeneration == _settingsGeneration &&
-                (IsPriorityEscalation(intent.Decision) || IsCurrentEpoch(intent));
+                IsCurrentEpoch(intent) &&
+                !IsAlreadyNotified(intent);
         }
     }
 
     // SVA-13: an intent queued before its server was removed carries a retired epoch; if the same Id was re-added since,
-    // its alert describes the old server. Only non-priority alerts are dropped: Offline and Critical escalations are
-    // always shown, so removal racing delivery can never hide an urgent alert. Caller holds _gate.
+    // its alert describes the old server and is dropped. SVA-16: this now holds for Offline and Critical too (they used
+    // to be shown anyway): a server that is still monitored starts again from Unknown, so its own first Offline or
+    // Critical reading alerts once, and showing the stale one as well would make two. Caller holds _gate.
     private bool IsCurrentEpoch(AlertIntent intent) =>
         _baselineEpochs.TryGetValue(intent.ServerId, out var epoch) && epoch == intent.BaselineEpoch;
 
+    // SVA-16: a first reading after Unknown that shows the problem already notified for this server (the same ongoing
+    // problem, e.g. after a restart) is not shown again. Caller holds _gate.
+    private bool IsAlreadyNotified(AlertIntent intent) =>
+        intent.Decision.PreviousHealth == ServerHealth.Unknown &&
+        _notified.TryGetValue(intent.ServerId, out var notified) &&
+        notified.Health == intent.Decision.CurrentHealth;
+
+    // Offline and Critical escalations bypass cooldowns. SVA-16: so does Unknown -> Critical: a problem that closed
+    // (Healthy) and came back after Unknown is a new one, and the record above already stops repeats of the same one.
     private static bool IsPriorityEscalation(ServerAlertDecision decision) =>
         decision.CurrentHealth == ServerHealth.Offline ||
         decision.CurrentHealth == ServerHealth.Critical &&
-        decision.PreviousHealth is ServerHealth.Healthy or ServerHealth.Warning;
+        decision.PreviousHealth is ServerHealth.Healthy or ServerHealth.Warning or ServerHealth.Unknown;
+
+    /// <summary>
+    /// SVA-16: opens, changes or closes the server's problem for a known reading. Healthy and Warning close it; Offline
+    /// and Critical open it (a new stamp when it changes); Unknown leaves it. A notified problem that no longer matches
+    /// the open one is deleted. Caller holds _gate.
+    /// </summary>
+    private void TrackProblem(Guid serverId, ServerHealth health)
+    {
+        if (health == ServerHealth.Unknown)
+        {
+            return;
+        }
+
+        var isProblem = health is ServerHealth.Offline or ServerHealth.Critical;
+        var hasOpen = _openProblems.TryGetValue(serverId, out var open);
+        if (isProblem && (!hasOpen || open.Health != health))
+        {
+            _openProblems[serverId] = (health, ++_problemStamp);
+        }
+        else if (!isProblem && hasOpen)
+        {
+            _openProblems.Remove(serverId);
+        }
+
+        if (_notified.TryGetValue(serverId, out var notified) && (!isProblem || notified.Health != health))
+        {
+            _notified.Remove(serverId);
+            MarkNotifiedChanged();
+        }
+    }
+
+    /// <summary>
+    /// SVA-16: after an Offline or Critical notification was delivered, keeps it as the server's notified problem -
+    /// only while that same problem is still open (not closed or changed while it was being shown). Caller holds _gate
+    /// and has checked the epoch.
+    /// </summary>
+    private void RecordNotifiedProblem(AlertIntent intent)
+    {
+        if (intent.Decision.Category is not (ServerAlertCategory.Offline or ServerAlertCategory.Critical) ||
+            !_openProblems.TryGetValue(intent.ServerId, out var open) ||
+            open.Stamp != intent.ProblemStamp ||
+            open.Health != intent.Decision.CurrentHealth)
+        {
+            return;
+        }
+
+        _notified[intent.ServerId] = new NotifiedProblem(intent.ServerId, open.Health, _timeProvider.GetUtcNow());
+        _notifiedDirty = true;
+    }
+
+    /// <summary>Caller holds _gate. The file is written by the worker, never on the monitoring thread.</summary>
+    private void MarkNotifiedChanged()
+    {
+        _notifiedDirty = true;
+        if (_accepting)
+        {
+            _intents?.Writer.TryWrite(new PersistWork());
+        }
+    }
+
+    private void PersistNotifiedIfDirty()
+    {
+        NotifiedProblem[] snapshot;
+        lock (_gate)
+        {
+            if (!_notifiedDirty)
+            {
+                return;
+            }
+
+            _notifiedDirty = false;
+            snapshot = [.. _notified.Values];
+        }
+
+        if (!_alertState.TryWrite(snapshot))
+        {
+            lock (_gate)
+            {
+                _notifiedDirty = true;  // retried on the next change or at stop
+            }
+        }
+    }
+
+    private async Task PruneNotifiedAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (_serverService is IServerLoadStatusSource status &&
+                await status.GetLoadStatusAsync(cancellationToken).ConfigureAwait(false) == ServerLoadStatus.Unavailable)
+            {
+                return;  // the list could not be read: keep every record rather than guess
+            }
+
+            var servers = await _serverService.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            var configured = servers.Select(server => server.Id).ToHashSet();
+            lock (_gate)
+            {
+                foreach (var serverId in _notified.Keys.Where(id => !configured.Contains(id)).ToArray())
+                {
+                    _notified.Remove(serverId);
+                    _openProblems.Remove(serverId);
+                    _notifiedDirty = true;
+                }
+            }
+
+            PersistNotifiedIfDirty();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Normal lifecycle cancellation.
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning("Could not check notified problems against the server list ({Type}).", exception.GetType().Name);
+        }
+    }
 
     private UserNotification CreateNotification(string serverName, AlertIntent intent)
     {
@@ -448,7 +666,12 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
         Guid ServerId,
         ServerAlertDecision Decision,
         int SettingsGeneration,
-        long BaselineEpoch) : CoordinatorWork;
+        long BaselineEpoch,
+        long ProblemStamp) : CoordinatorWork;
 
     private sealed record FlushWork(TaskCompletionSource Completion) : CoordinatorWork;
+
+    private sealed record PruneWork : CoordinatorWork;
+
+    private sealed record PersistWork : CoordinatorWork;
 }

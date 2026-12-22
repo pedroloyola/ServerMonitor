@@ -51,7 +51,8 @@ servidor e chamadas globais concorrentes são coalescidas. O limite global e o s
 ## Alert policy
 
 `ServerAlertCoordinator` observa snapshots do `IServerMonitoringStateStore`. O primeiro estado
-de cada servidor estabelece baseline e nunca gera notificação. A policy inicial é:
+de cada servidor estabelece baseline; desde a SVA-16 só gera notificação quando é um problema
+(ver abaixo). A policy inicial é:
 
 - Healthy → Warning: Warning;
 - Healthy/Warning → Critical: Critical;
@@ -63,6 +64,15 @@ de cada servidor estabelece baseline e nunca gera notificação. A policy inicia
 O coordinator deduplica por transição e aplica cooldown de cinco minutos à mesma categoria por
 servidor usando `TimeProvider`. Escalation para categoria superior e Offline não são bloqueados
 por uma categoria anterior. Hidden continua a alertar; discovery nunca alerta.
+
+Atualização SVA-16: Unknown → Critical alerta Critical e Unknown → Offline alerta Offline a partir
+da segunda falha consecutiva (`ConsecutiveFailures >= 2`); Unknown → Healthy/Warning continua
+silencioso. O último problema notificado por servidor (Id, Offline ou Critical, hora) é guardado em
+`alert-state.json` só depois de o Windows mostrar o aviso, e impede que o mesmo problema volte a
+alertar, também depois de reiniciar. Healthy/Warning fecham o problema; Offline e Critical são
+problemas diferentes; remover o servidor apaga o registo. Todos os avisos, incluindo Offline e
+Critical, exigem a época atual do servidor: um aviso de um servidor já removido é descartado e o
+servidor adicionado de novo alerta uma vez por si.
 
 Quando notificações estão desativadas, o baseline continua a avançar, mas o serviço Windows não
 é chamado. Reativar não reproduz histórico: apenas uma transição futura pode alertar.

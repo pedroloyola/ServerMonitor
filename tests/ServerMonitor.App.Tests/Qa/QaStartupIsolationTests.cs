@@ -43,6 +43,7 @@ public sealed class QaStartupIsolationTests
         "LanguageSettingsStorageOptions.FilePath",
         "ThemeSettingsStorageOptions.FilePath",
         "OnboardingSettingsStorageOptions.FilePath",
+        "AlertStateStorageOptions.FilePath",
         "SshConfigFileImportSource.ConfigPath",
         "LocalSshKeyDiscovery.SshDirectory",
         "PrivateKeyFilePicker.UserProfile"
@@ -291,6 +292,7 @@ public sealed class QaStartupIsolationTests
         services.AddSingleton(new LanguageSettingsStorageOptions { FilePath = Path.Combine(Sentinel, "language-settings.json") });
         services.AddSingleton(new ThemeSettingsStorageOptions { FilePath = Path.Combine(Sentinel, "theme-settings.json") });
         services.AddSingleton(new OnboardingSettingsStorageOptions { FilePath = Path.Combine(Sentinel, "onboarding-settings.json") });
+        services.AddSingleton(new AlertStateStorageOptions { FilePath = Path.Combine(Sentinel, "alert-state.json") });
         services.AddSingleton(new UngatedCredentialStore(UninitializedCredentialManager()));
         services.AddSingleton<ISshConfigImportSource>(new SshConfigFileImportSource(Sentinel));
         services.AddSingleton<ILocalSshKeyDiscovery>(new LocalSshKeyDiscovery(Sentinel));

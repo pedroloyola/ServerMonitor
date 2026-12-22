@@ -61,6 +61,9 @@ public sealed class QaShellGraphCompositionTests : IDisposable
         // SVA-66: the remembered welcome-screen choice of a harness lives under the test root, never the user's file.
         var onboarding = Path.GetFullPath(provider.GetRequiredService<ServerMonitor.App.Services.OnboardingSettingsStorageOptions>().FilePath);
         Assert.Contains(_composition.TestRoots, root => QaStartupIsolation.IsUnder(onboarding, Path.GetFullPath(root)));
+        // SVA-16: so do the notified problems.
+        var alertState = Path.GetFullPath(provider.GetRequiredService<ServerMonitor.App.Services.AlertStateStorageOptions>().FilePath);
+        Assert.Contains(_composition.TestRoots, root => QaStartupIsolation.IsUnder(alertState, Path.GetFullPath(root)));
     }
 
     [Fact]

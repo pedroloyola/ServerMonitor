@@ -495,6 +495,10 @@ public partial class App : Application
         // OnboardingViewModel before it first decides whether to show.
         services.AddSingleton(OnboardingSettingsStorageOptions.ForCurrentUser());
         services.AddSingleton<IOnboardingDismissalStore, JsonOnboardingDismissalStore>();
+        // SVA-16: the last problem notified per server (alert-state.json), so the same ongoing problem never alerts
+        // again after a restart. Read by ServerAlertCoordinator when it starts.
+        services.AddSingleton(AlertStateStorageOptions.ForCurrentUser());
+        services.AddSingleton<IAlertStateStore, JsonAlertStateStore>();
         services.AddSingleton<IAppVersionProvider, AppVersionProvider>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IWindowContext, WindowContext>();
