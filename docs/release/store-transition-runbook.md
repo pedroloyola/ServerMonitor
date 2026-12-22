@@ -44,6 +44,7 @@ From the code (`src/`), not from assumptions:
 | Notification / background settings | `notification-settings.json`, `background-settings.json` (tray-on-close + notice flag; **not** autostart) | `App/Services/NotificationSettingsStorageOptions.cs:13`; `JsonBackgroundMonitoringSettingsService.cs:17,22-27` |
 | Window placement | `window-placement.json` | `App/Windowing/WindowPlacementStorageOptions.cs:13` |
 | Welcome screen dismissal (SVA-66) | `onboarding-settings.json` | `App/Services/OnboardingSettingsStorageOptions.cs:14` |
+| Theme choice (THEME-1: System, Light or Dark) | `theme-settings.json` | `App/Services/ThemeSettingsStorageOptions.cs:14`; `JsonThemePreferenceStore.cs:205-210` |
 | Widget state | `widget-state.json` (+ `.bak`, `widget-state.<guid>.tmp`), written by the app, read by the provider | `WidgetContract/WidgetStateLocation.cs:11-20`; `AtomicWidgetStateWriter.cs:20,92` |
 | Restore journal | `restore-journal\` (M14.6) | `Infrastructure/Backup/RestoreJournal.cs:99-108` |
 | SSH secrets | Credential Manager, GENERIC, `CRED_PERSIST_LOCAL_MACHINE`, target `ServerMonitor:v1:ssh:{server}:{kind}:{ref}` (legacy `pedroloyola.ServerMonitor:v1:ssh` read and migrated) | `Infrastructure/Security/CredentialTargetName.cs:9,13,37`; `WindowsCredentialStore.cs:15-16,164` |
