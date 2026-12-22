@@ -5,6 +5,8 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.25] — 2026-12-22
+
 ### Ecrã de boas-vindas
 
 - **"Agora não" e "Explorar primeiro" ficam lembrados.** Quem fecha o ecrã de boas-vindas com "Agora não" (em
@@ -19,6 +21,37 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 - **Licença e avisos de terceiros no pacote.** O MSIX passa a levar a licença MIT (`Notices/LICENSE.txt`) e os
   avisos de terceiros (`Notices/THIRD-PARTY-NOTICES.md`), iguais byte a byte aos ficheiros do repositório. O CI
   verifica-os no pacote construído e falha se faltarem ou forem diferentes. A app não muda.
+
+### Área de notificação
+
+- **O ícone volta a ser criado depois de uma falha.** As novas tentativas correm na thread da interface, por isso
+  passam a funcionar, e param quando a app está a fechar (#142, #145). As mensagens do Windows vão sempre para a
+  instância ativa, o que corrige uma falha possível depois de uma nova tentativa (#139).
+
+### Monitorização
+
+- **Sistema detetado na ligação.** Um servidor guardado sem testar a ligação mostra as métricas em vez do aviso de
+  sistema não suportado (#141).
+- **Servidores removidos.** Uma leitura que acaba depois de o servidor ser removido já não o traz de volta (#150), e
+  um aviso antigo já não aparece quando o mesmo servidor é removido e adicionado de novo; os alertas de servidor em
+  baixo e críticos continuam a aparecer sempre (#146). Os recursos de um monitor são libertados quando ele termina
+  (#144).
+- **Resposta demasiado grande.** Um comando SSH que passa o limite de tamanho para logo, em vez de esperar pelo tempo
+  limite (#140).
+- **Lista de serviços ilegível.** Se a resposta do systemd ou do launchd não puder ser lida, a app mostra um erro em
+  vez de uma lista vazia (#148).
+
+### Segurança
+
+- **Chave do servidor através de um servidor intermédio.** Quando a chave muda depois da primeira verificação, o
+  aviso mostra as duas impressões digitais e o caminho (#147).
+- **Confiança que não foi possível guardar.** Se a gravação falhar, a app volta a ler o ficheiro em vez de manter a
+  alteração em memória até fechar (#143).
+
+### Janela e histórico
+
+- **Posição da janela inválida.** Um valor extremo no ficheiro da posição da janela já não impede o arranque (#153).
+- **Mudança da hora.** O gráfico do histórico mantém as marcas do eixo quando a hora muda (#154).
 
 ## [1.1.24] — 2026-12-13
 

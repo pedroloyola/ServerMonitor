@@ -1,7 +1,13 @@
-O ServerAlyzer 1.1.24 atualiza a política de privacidade e traz mudanças internas. As telas que você já usa não mudam.
+O ServerAlyzer 1.1.25 corrige problemas na tela de boas-vindas, no ícone da área de notificação e no monitoramento.
 
-Privacidade. A política de privacidade tem uma seção nova sobre clientes de IA instalados no seu dispositivo. Ela explica o que um cliente desses poderia ler, que ele poderia enviar isso ao serviço de IA que usa, e que senhas, chaves, tokens, logs e dados da licença nunca são compartilhados.
-
-Linha de comando. O pacote do aplicativo agora inclui o comando serveralyzer-mcp. Nesta versão ele ainda não tem utilidade: não dá acesso aos seus dados e não envia nada.
-
-Nos bastidores. Mudanças internas na forma como os comandos são executados nos seus servidores. Nada muda na aparência nem no funcionamento do aplicativo.
+- A tela de boas-vindas não volta a aparecer depois que você escolhe "Agora não" ou "Explorar primeiro", mesmo sem servidores adicionados.
+- O ícone da área de notificação volta a ser criado se o Windows o recusar na primeira vez, e não reaparece mais enquanto o aplicativo fecha. Foi corrigida uma falha que podia fechar o aplicativo depois de uma segunda tentativa.
+- Um servidor adicionado sem testar a conexão agora mostra as métricas assim que o sistema operacional é detectado.
+- Um servidor removido não reaparece mais por causa de uma leitura que ainda estava em andamento.
+- Quando muda a identidade de um servidor acessado por um servidor intermediário, o aviso agora mostra as duas impressões digitais. Uma identidade confiável que não pôde ser salva não é mais mantida até você fechar o aplicativo.
+- Se não for possível ler a lista de serviços, o aplicativo avisa em vez de mostrar uma lista vazia.
+- Um comando com uma resposta grande demais para na hora, em vez de esperar pelo limite de tempo.
+- O gráfico do histórico mantém as marcas de horário quando o relógio muda.
+- O aplicativo abre mesmo que a posição salva da janela seja inválida.
+- O pacote do aplicativo agora inclui a licença e os avisos de terceiros.
+- A política de privacidade agora indica os dois arquivos no seu PC que guardam a escolha da tela de boas-vindas e o tema.
