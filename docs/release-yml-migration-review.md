@@ -81,8 +81,9 @@ Store signs the production package. Nothing was lost here.
 ## Release notes
 
 The old workflow had no notion of release notes. The new one uses
-`docs/release-notes-<version>.md` when it exists, and otherwise creates the Release with an
-explicit placeholder rather than inventing notes. Store listing notes are a separate thing
+`docs/release-notes-<version>.md`. It first created the Release with a placeholder when that file
+was missing, so the 1.1.8 and 1.1.9 Releases were created by hand instead; since RELEASE-NOTES-1 a
+missing or empty file fails the step and no Release is created. Store listing notes are a separate thing
 and live under `release/store/`.
 
 ## Failure behaviour

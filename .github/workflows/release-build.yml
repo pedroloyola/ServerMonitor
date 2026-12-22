@@ -333,16 +333,18 @@ jobs:
             exit 0
           }
 
+          # RELEASE-NOTES-1: the notes come only from the tagged commit, written and reviewed like any
+          # other change. A missing or empty file fails here, before anything is created: no placeholder
+          # Release and no generated notes.
           $notesPath = "docs/release-notes-${env:PRODUCT_VERSION}.md"
-          $arguments = @('release', 'create', $tag, '--title', "ServerAlyzer ${env:PRODUCT_VERSION}")
-          if (Test-Path -LiteralPath $notesPath) {
-            Write-Host "Using $notesPath for the release notes."
-            $arguments += @('--notes-file', $notesPath)
+          if (-not (Test-Path -LiteralPath $notesPath -PathType Leaf)) {
+            throw "No GitHub Release created: $notesPath is not in tag $tag. Commit the release notes before tagging."
           }
-          else {
-            Write-Host "No $notesPath found; creating the release with a pointer instead of invented notes."
-            $arguments += @('--notes', 'Release notes for this version are not in the repository yet.')
+          if ([string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $notesPath -Raw))) {
+            throw "No GitHub Release created: $notesPath is empty in tag $tag."
           }
+          Write-Host "Using $notesPath for the release notes."
+          $arguments = @('release', 'create', $tag, '--title', "ServerAlyzer ${env:PRODUCT_VERSION}", '--notes-file', $notesPath)
 
           if ($env:ATTACH_PACKAGE -eq 'true') {
             $arguments += "artifacts/release/${env:PACKAGE_NAME}"
