@@ -4,8 +4,18 @@ namespace ServerMonitor.App.Tests.Fakes;
 
 /// <summary>In-memory <see cref="IServerHistoryStore"/> for writer/query tests: records writes,
 /// serves scripted query results, and counts retention/init calls. No SQLite involved.</summary>
-internal sealed class FakeServerHistoryStore : IServerHistoryStore
+internal sealed class FakeServerHistoryStore : IServerHistoryStore, IServerHistoryDeletion
 {
+    private readonly List<Guid> _deleteCalls = [];
+    private readonly Dictionary<int, TaskCompletionSource<bool>> _deleteWaiters = [];
+
+    /// <summary>SVA-18: the answer of each server delete (true deletes the rows). Default: succeed when available.</summary>
+    public Func<Guid, bool>? DeleteServerResult { get; set; }
+
+    public Exception? DeleteServerThrows { get; set; }
+
+    public IReadOnlyList<Guid> DeleteCalls { get { lock (_sync) { return _deleteCalls.ToList(); } } }
+
     private readonly object _sync = new();
     private readonly List<ServerHistorySample> _written = [];
     private readonly Dictionary<int, TaskCompletionSource<bool>> _retentionWaiters = [];
@@ -151,6 +161,30 @@ internal sealed class FakeServerHistoryStore : IServerHistoryStore
         CanRetryInitialization = false;
         return Task.FromResult(true);
     }
+
+    public Task<bool> DeleteServerAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        bool deleted;
+        lock (_sync)
+        {
+            _deleteCalls.Add(serverId);
+            CompleteWaiters(_deleteWaiters, _deleteCalls.Count);
+            if (DeleteServerThrows is { } exception)
+            {
+                throw exception;
+            }
+
+            deleted = DeleteServerResult?.Invoke(serverId) ?? Available;
+            if (deleted)
+            {
+                _written.RemoveAll(sample => sample.ServerId == serverId);
+            }
+        }
+
+        return Task.FromResult(deleted);
+    }
+
+    public Task WaitForDeleteCallsAsync(int count) => WaitForAsync(_deleteWaiters, count, () => _deleteCalls.Count);
 
     public Task WaitForRetentionCallsAsync(int count) => WaitForAsync(_retentionWaiters, count, () => _retentionCallCount);
 

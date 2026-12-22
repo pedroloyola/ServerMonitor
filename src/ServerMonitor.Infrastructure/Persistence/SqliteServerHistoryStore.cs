@@ -14,7 +14,7 @@ namespace ServerMonitor.Infrastructure.Persistence;
 /// write gate (§27); reads use their own pooled connection so WAL lets them run without blocking the
 /// writer (§54).
 /// </summary>
-public sealed class SqliteServerHistoryStore : IServerHistoryStore, IDisposable
+public sealed class SqliteServerHistoryStore : IServerHistoryStore, IServerHistoryDeletion, IDisposable
 {
     private const int CurrentSchemaVersion = 3;
 
@@ -275,6 +275,38 @@ public sealed class SqliteServerHistoryStore : IServerHistoryStore, IDisposable
         catch (Exception exception)
         {
             DegradeIfFatal(exception, "clear");
+            return false;
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    public async Task<bool> DeleteServerAsync(Guid serverId, CancellationToken cancellationToken = default)
+    {
+        if (!_available)
+        {
+            return false;
+        }
+
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var connection = await OpenConfiguredAsync(cancellationToken).ConfigureAwait(false);
+            await using var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM history_samples WHERE server_id = $server_id;";
+            command.Parameters.AddWithValue("$server_id", serverId.ToString());
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            DegradeIfFatal(exception, "server delete");
             return false;
         }
         finally

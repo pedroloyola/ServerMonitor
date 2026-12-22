@@ -129,7 +129,7 @@ profile and does not sync it anywhere.
 |---|---|---|
 | Servers | `servers.json`, `routed-servers.json` | Name, host, port, SSH user, sign-in method, the **path** of a private key you choose, jump host, and server preferences (operating system, refresh interval, hidden or not, date added, an internal reference to the saved password). No passwords. |
 | Trusted host keys | `known-hosts.json`, `known-hosts.routes.json` | Host, port, key type and fingerprint. |
-| Metrics history | `history.db` (SQLite) | Per server: time, health state, CPU %, memory %, disk %. Kept for **30 days**: older entries are deleted automatically while the app runs (when it starts, then once a day). You can clear it in **Settings › Data and servers**. |
+| Metrics history | `history.db` (SQLite) | Per server: time, health state, CPU %, memory %, disk %. Kept for **30 days**: older entries are deleted automatically while the app runs (when it starts, then once a day). When you remove a server, its entries are normally deleted at once; if the history file cannot be changed at that moment, they go within the 30 days. You can clear it in **Settings › Data and servers**. |
 | Widget snapshot | `widget-state.json` | For the Windows widget: an internal server id, the name you gave the server (the app never replaces it with the host or IP address), health, CPU, memory and disk usage (percent, and GB used and total), uptime and last update time. |
 | Ignored network devices | `ignored-devices.json` | One-way fingerprints (SHA-256 hashes) of devices you chose to ignore. No names or addresses. |
 | Preferences | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json`, `onboarding-settings.json`, `theme-settings.json` | Language, notification and background monitoring choices, window position, theme, whether you closed the welcome screen with "Not now" or "Explore first". |
@@ -240,8 +240,10 @@ Hugeicons icons. Licenses are listed in `THIRD-PARTY-NOTICES.md` in the reposito
 
 ## Your control over your data
 
-- In the app you can remove a server and, in **Settings › Data and servers**, clear the metrics history
-  (**Clear history**) and show ignored devices again (**Show ignored devices again**).
+- In the app you can remove a server: its configuration and its metrics history are removed from this PC (the
+  history is normally deleted at once; if the history file cannot be changed at that moment, its entries go within
+  the 30 days). In **Settings › Data and servers** you can clear the metrics history (**Clear history**) and show
+  ignored devices again (**Show ignored devices again**).
 - You can also see the entries for your saved passwords and passphrases in Windows **Credential Manager** and
   remove them.
 - **Uninstalling:** on a clean install, Windows removes the app's package data folder and, with it, the files

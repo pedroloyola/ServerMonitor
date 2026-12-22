@@ -133,7 +133,7 @@ sincroniza com nenhum lugar.
 |---|---|---|
 | Servidores | `servers.json`, `routed-servers.json` | Nome, host, porta, usuário SSH, método de login, o **caminho** de uma chave privada que você escolher, jump host e preferências do servidor (sistema operacional, intervalo de atualização, oculto ou não, data em que foi adicionado, uma referência interna à senha salva). Sem senhas. |
 | Chaves de host confiáveis | `known-hosts.json`, `known-hosts.routes.json` | Host, porta, tipo de chave e impressão digital. |
-| Histórico de métricas | `history.db` (SQLite) | Por servidor: horário, estado de saúde, % de CPU, % de memória, % de disco. Mantido por **30 dias**: os registros mais antigos são apagados automaticamente enquanto o aplicativo está em execução (quando ele inicia e depois uma vez por dia). Você pode limpá-lo em **Configurações › Dados e servidores**. |
+| Histórico de métricas | `history.db` (SQLite) | Por servidor: horário, estado de saúde, % de CPU, % de memória, % de disco. Mantido por **30 dias**: os registros mais antigos são apagados automaticamente enquanto o aplicativo está em execução (quando ele inicia e depois uma vez por dia). Quando você remove um servidor, os registros dele normalmente são apagados na hora; se nesse momento não for possível alterar o arquivo do histórico, eles somem dentro dos 30 dias. Você pode limpá-lo em **Configurações › Dados e servidores**. |
 | Resumo para o widget | `widget-state.json` | Para o widget do Windows: um identificador interno do servidor, o nome que você deu ao servidor (o aplicativo nunca o substitui pelo host nem pelo endereço IP), estado de saúde, uso de CPU, memória e disco (porcentagem, e GB usados e totais), tempo ativo e horário da última atualização. |
 | Dispositivos de rede ignorados | `ignored-devices.json` | Impressões digitais unidirecionais (hashes SHA-256) dos dispositivos que você escolheu ignorar. Sem nomes nem endereços. |
 | Preferências | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json`, `onboarding-settings.json`, `theme-settings.json` | Idioma, escolhas de notificações e de monitoramento em segundo plano, posição da janela, tema, se você fechou a tela de boas-vindas com "Agora não" ou "Explorar primeiro". |
@@ -252,8 +252,10 @@ e os ícones Hugeicons. As licenças estão listadas em `THIRD-PARTY-NOTICES.md`
 
 ## O seu controle sobre os seus dados
 
-- No aplicativo você pode remover um servidor e, em **Configurações › Dados e servidores**, limpar o histórico
-  de métricas (**Limpar histórico**) e mostrar novamente os dispositivos ignorados (**Mostrar novamente os
+- No aplicativo você pode remover um servidor: a configuração e o histórico de métricas dele são removidos deste
+  PC (o histórico normalmente é apagado na hora; se nesse momento não for possível alterar o arquivo do histórico,
+  os registros somem dentro dos 30 dias). Em **Configurações › Dados e servidores** você pode limpar o histórico de
+  métricas (**Limpar histórico**) e mostrar novamente os dispositivos ignorados (**Mostrar novamente os
   dispositivos ignorados**).
 - Você também pode ver as entradas das senhas e frases secretas salvas no **Gerenciador de Credenciais** do
   Windows e removê-las.

@@ -49,6 +49,7 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
     private readonly Dictionary<Guid, NotifiedProblem> _notified = [];
     private long _problemStamp;
     private bool _notifiedDirty;
+    private int _persisting;  // 1 while one caller writes alert-state.json (see PersistNotifiedIfDirty)
 
     /// <summary>SVA-16: an Offline first reading alerts only from this many consecutive failed cycles.</summary>
     internal const int FirstReadingOfflineFailures = 2;
@@ -580,25 +581,51 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
         }
     }
 
+    /// <summary>
+    /// One writer of alert-state.json at a time, and never under <c>_gate</c> during the file I/O. A caller that finds a
+    /// write in progress (StopAsync after a timed-out drain, while the worker is still writing) leaves the record dirty
+    /// and returns at once; the writer in progress checks it again after its write and writes the newer snapshot. So
+    /// an older snapshot can never land after a newer one, and shutdown never waits for the file.
+    /// </summary>
     private void PersistNotifiedIfDirty()
     {
-        NotifiedProblem[] snapshot;
-        lock (_gate)
+        while (Interlocked.CompareExchange(ref _persisting, 1, 0) == 0)
         {
-            if (!_notifiedDirty)
+            var writeFailed = false;
+            try
             {
-                return;
+                NotifiedProblem[]? snapshot = null;
+                lock (_gate)
+                {
+                    if (_notifiedDirty)
+                    {
+                        _notifiedDirty = false;
+                        snapshot = [.. _notified.Values];
+                    }
+                }
+
+                if (snapshot is not null && !_alertState.TryWrite(snapshot))
+                {
+                    writeFailed = true;
+                    lock (_gate)
+                    {
+                        _notifiedDirty = true;  // retried on the next change or at stop
+                    }
+                }
+            }
+            finally
+            {
+                Volatile.Write(ref _persisting, 0);
             }
 
-            _notifiedDirty = false;
-            snapshot = [.. _notified.Values];
-        }
-
-        if (!_alertState.TryWrite(snapshot))
-        {
+            // Checked after releasing the writer slot: a change made while this call held it found the slot taken and
+            // returned, so it is written here. A failed write is not retried in a loop.
             lock (_gate)
             {
-                _notifiedDirty = true;  // retried on the next change or at stop
+                if (writeFailed || !_notifiedDirty)
+                {
+                    return;
+                }
             }
         }
     }

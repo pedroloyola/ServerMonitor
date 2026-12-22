@@ -96,7 +96,8 @@ internal static class Ui4TestKit
         INavigationService? navigationOverride = null,
         IServerDialogService? dialogs = null,
         IServerProfileService? profiles = null,
-        IServerEditorSession? editorSession = null)
+        IServerEditorSession? editorSession = null,
+        IServerHistoryRemoval? historyRemoval = null)
     {
         var servers = new FakeServerService();
         servers.Servers.AddRange(fleet.Entries.Select(entry => entry.Server));
@@ -131,7 +132,8 @@ internal static class Ui4TestKit
             NullLogger<DashboardViewModel>.Instance,
             refreshAllCoordinator: null,
             monitoringOptions: options,
-            clock: new PresentationClock(new FakeTimeProvider(Now)));
+            clock: new PresentationClock(new FakeTimeProvider(Now)),
+            historyRemoval: historyRemoval);
         return new Harness
         {
             Dashboard = dashboard,

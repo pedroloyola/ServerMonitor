@@ -200,9 +200,27 @@ Compact permanece glanceable, sem charts (§40, §94).
 
 ### 11. Remoção e hidden
 
-- **Servidor removido (§20)** → config removida, **histórico permanece** até retention/clear (evita
-  surpresa destrutiva). Histórico órfão não aparece na UI principal. Política destrutiva diferente
-  exigiria HUMAN CHECKPOINT.
+- **Servidor removido (§20)** → config **e histórico** removidos (ver a emenda SVA-18 abaixo). ~~Histórico
+  permanece até retention/clear~~ (substituído pela emenda, por decisão humana).
+
+> **Emenda SVA-18 (aceite, decisão humana de 2026-12-22) — remover um servidor apaga o seu histórico.**
+> O diálogo de confirmação passa a dizer que a configuração **e o histórico** são removidos, por isso a
+> eliminação deixa de ser silenciosa. Regras:
+> - Só apaga o histórico desse Id, e só depois de o utilizador confirmar **e** de o servidor ter sido
+>   realmente removido. Uma remoção cancelada ou falhada não toca no histórico.
+> - Passa pelo **mesmo FIFO do writer único** (como o Clear): as amostras aceites antes também são apagadas.
+>   A partir do momento em que o writer chega ao pedido, o Id fica marcado e nenhuma amostra dele volta a ser
+>   escrita nesta sessão, **mesmo que o DELETE falhe ou a store esteja indisponível** (o pedido fica pendente e
+>   é repetido quando a store recupera, na retention diária e com a remoção seguinte; um Clear/Reset bem
+>   sucedido resolve-o). Depois de um reinício, a retention dos 30 dias termina o trabalho.
+> - Uma store falhada ou indisponível nunca faz falhar a remoção nem bloqueia a UI; um pedido recusado pela
+>   fila (já fechada) devolve `false` sem exceção. Remover e sair logo: o pedido corre no drain do
+>   `StopAsync`; se o drain esgotar o tempo, a retention termina-o.
+> - **Nunca** se deduz uma remoção de "Id ausente da lista": ficheiros de servidores em quarentena ou
+>   ilegíveis mantêm o histórico. Não há limpeza de órfãos antigos; a retention trata deles.
+> - Ocultar, mudar o SO, editar e restaurar uma cópia de segurança **não** apagam histórico. Um restauro que
+>   substitui servidores deixa o histórico deles até à retention (inalterado por esta emenda).
+> - A interface de eliminação é separada (`IServerHistoryDeletion`); `IServerHistoryStore` não muda.
 - **Hidden (§21)** → continua monitorizado ⇒ continua a gerar histórico. Visibilidade
   Standard/Compact não altera a persistência.
 - **Discovered-only (§22)** → **não** gera histórico (só servidores adicionados/monitorizados).
@@ -231,5 +249,6 @@ telemetria, sem upload, sem login.
   — viola fresh-vs-stale (§14, §47); rejeitado.
 - **Gravar cada callback visual** — write amplification desnecessária; rejeitado a favor de
   amostragem 30 s.
-- **Apagar histórico ao remover servidor** — surpresa destrutiva; rejeitado (§20).
+- **Apagar histórico em silêncio ao remover servidor** — surpresa destrutiva; rejeitado (§20). A emenda
+  SVA-18 (§11) apaga-o, mas só com a confirmação explícita que o diz.
 - **Biblioteca de charts pesada** — desproporcionada para três linhas simples (§43); rejeitada.

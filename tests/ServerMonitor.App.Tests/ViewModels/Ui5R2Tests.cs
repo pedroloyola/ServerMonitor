@@ -231,7 +231,7 @@ public sealed class Ui5R2Tests
         var copy = DestructiveConfirmation.RemoveServer(server, new ResWLocalizationService("pt-PT"), "M0 0");
 
         Assert.Equal("Remover este servidor?", copy.Title);
-        Assert.Equal("A configuração de prod-web-01 será removida permanentemente deste dispositivo.", copy.Body);
+        Assert.Equal("A configuração e o histórico de prod-web-01 serão removidos permanentemente deste dispositivo.", copy.Body);
         Assert.Equal("prod-web-01 · 192.168.1.10:22", copy.Affected);
         Assert.Equal("O servidor remoto não é alterado. Esta ação não pode ser anulada.", copy.Note);
         Assert.Equal("Remover servidor", copy.PrimaryButtonText);
