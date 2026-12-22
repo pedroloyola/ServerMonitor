@@ -1057,6 +1057,56 @@ public sealed class ServerAlertCoordinatorTests
         Assert.Equal((1, 1), harness.Coordinator.GetProblemCounts());
     }
 
+    /// <summary>
+    /// #157 follow-up: StopAsync itself saves a record the worker could not. The worker's save of the closed problem
+    /// fails; the save at stop writes it, so the next start does not see a problem that already ended.
+    /// </summary>
+    [Fact]
+    public async Task StopAsync_SavesTheRecordTheWorkerCouldNot()
+    {
+        await using var harness = await Harness.CreateAsync();
+        harness.Observe(ServerHealth.Critical);
+        await harness.WaitForNotificationsAsync(1);
+        Assert.Equal(ServerHealth.Critical, Assert.Single(harness.AlertState.Problems).Health);
+
+        harness.AlertState.FailWrites = true;
+        harness.Observe(ServerHealth.Healthy);   // closes it; the worker's save fails
+        await harness.SettleAsync();
+        Assert.Single(harness.AlertState.Problems);
+        var writesBeforeStop = harness.AlertState.Writes;
+
+        harness.AlertState.FailWrites = false;
+        await harness.Coordinator.StopAsync(CancellationToken.None).WaitAsync(DeadlockGuard);
+
+        Assert.Equal(writesBeforeStop + 1, harness.AlertState.Writes);
+        Assert.Empty(harness.AlertState.Problems);
+    }
+
+    /// <summary>
+    /// #157 follow-up: after a timed-out stop, StopAsync and the worker can both want to save. The worker is still
+    /// writing an older snapshot (the open Critical) when the problem closes and StopAsync saves; the file must end with
+    /// the newer snapshot (nothing open), never with the older one landing last.
+    /// </summary>
+    [Fact]
+    public async Task ConcurrentSavesAfterATimedOutStop_NeverLetAnOlderSnapshotWin()
+    {
+        await using var harness = await Harness.CreateAsync();
+        var hold = harness.AlertState.HoldNextWrite();
+        harness.Observe(ServerHealth.Critical);
+        await hold.Entered.Task.WaitAsync(DeadlockGuard);     // the worker is writing [Critical]
+
+        harness.Observe(ServerHealth.Healthy);                 // the newest snapshot is now empty
+        using var timedOut = new CancellationTokenSource();
+        timedOut.Cancel();                                     // the host's shutdown bound has already elapsed
+        await harness.Coordinator.StopAsync(timedOut.Token).WaitAsync(DeadlockGuard);  // never waits for the file
+
+        hold.Release.TrySetResult();
+        await hold.Returned.Task.WaitAsync(DeadlockGuard);
+        await harness.AlertState.WaitForStoredAsync(2).WaitAsync(DeadlockGuard);
+
+        Assert.Empty(harness.AlertState.Problems);
+    }
+
     /// <summary>SVA-16 restart through the real file: a second coordinator over the same alert-state.json.</summary>
     [Fact]
     public async Task Restart_ThroughTheRealFile_DoesNotRepeatTheSameProblem()

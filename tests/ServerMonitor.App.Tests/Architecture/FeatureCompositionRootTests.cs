@@ -238,4 +238,60 @@ public sealed class FeatureCompositionRootTests
         Assert.Equal(7, hosted.Length);
         Assert.All(hosted, factory => Assert.NotNull(factory));
     }
+
+    /// <summary>
+    /// #157 follow-up: the order itself, not only the count. The host starts hosted services in registration order
+    /// and stops them in reverse, so the alert coordinator must come before the engine (it captures the first
+    /// published state and is stopped after the engine stops producing), and so must the history writer (it drains
+    /// the engine's last samples). Each factory is invoked against a provider that only records what it asks for;
+    /// nothing is constructed.
+    /// </summary>
+    [Fact]
+    public void Hosted_services_start_in_the_documented_order()
+    {
+        var order = RealComposition()
+            .Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
+            .Select(descriptor => RequestedBy(descriptor.ImplementationFactory!))
+            .ToArray();
+
+        Assert.Equal(
+            [
+                typeof(TrayService),
+                typeof(WindowsAppNotificationService),
+                typeof(ServerAlertCoordinator),
+                typeof(HistoryWriterService),
+                typeof(WorkloadCollectorService),
+                typeof(MonitoringEngine),
+                typeof(ServerDiscoveryService)
+            ],
+            order);
+        Assert.True(Array.IndexOf(order, typeof(ServerAlertCoordinator)) < Array.IndexOf(order, typeof(MonitoringEngine)));
+        Assert.True(Array.IndexOf(order, typeof(HistoryWriterService)) < Array.IndexOf(order, typeof(MonitoringEngine)));
+    }
+
+    private static Type RequestedBy(Func<IServiceProvider, object> factory)
+    {
+        var provider = new RecordingServiceProvider();
+        try
+        {
+            factory(provider);
+        }
+        catch (InvalidOperationException)
+        {
+            // GetRequiredService over a provider that resolves nothing; the request is what matters.
+        }
+
+        return Assert.Single(provider.Requested);
+    }
+
+    private sealed class RecordingServiceProvider : IServiceProvider
+    {
+        public List<Type> Requested { get; } = [];
+
+        public object? GetService(Type serviceType)
+        {
+            Requested.Add(serviceType);
+            return null;
+        }
+    }
 }
