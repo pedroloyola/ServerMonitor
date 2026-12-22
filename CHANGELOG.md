@@ -5,6 +5,19 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Notificações
+
+- **Um servidor já em baixo ou crítico ao arrancar passa a avisar.** Quando a primeira leitura de um servidor (ao
+  abrir a app, ao adicioná-lo de novo, ao mudar o sistema ou depois de um estado desconhecido) mostra um problema,
+  aparece o aviso normal: crítico logo, em baixo só na segunda falha seguida, para uma falha passageira não avisar.
+  Uma primeira leitura saudável ou com aviso continua em silêncio. O mesmo problema não volta a avisar, nem depois
+  de reiniciar a app: o último problema avisado por servidor fica só neste PC, no ficheiro `alert-state.json`
+  (identificador do servidor, em baixo ou crítico, hora). Fica registado só depois de o Windows mostrar o aviso;
+  com as notificações desligadas nada é registado e ligá-las não envia avisos antigos. Remover o servidor apaga o
+  registo. Os textos dos avisos não mudam. A política de privacidade passa a dizê-lo.
+- **Servidor removido e adicionado de novo.** Um aviso de em baixo ou crítico que chega depois de o servidor ser
+  removido deixa de aparecer; o servidor adicionado de novo, se continuar com o problema, avisa uma vez por si.
+
 ## [1.1.25] — 2026-12-22
 
 ### Ecrã de boas-vindas

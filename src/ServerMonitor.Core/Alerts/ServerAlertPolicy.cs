@@ -3,17 +3,27 @@ using ServerMonitor.Core.Enums;
 namespace ServerMonitor.Core.Alerts;
 
 /// <summary>
-/// Pure M8 transition policy. Initial observations and transitions involving Unknown are
-/// baselines rather than alerts; repeated states and partial recovery from Critical to
-/// Warning are also silent.
+/// Pure M8 transition policy. A first known reading after Unknown alerts only when it is a
+/// problem (Offline or Critical); Unknown to Healthy or Warning, any transition into Unknown,
+/// repeated states and partial recovery from Critical to Warning are silent.
 /// </summary>
 public static class ServerAlertPolicy
 {
     public static ServerAlertDecision? Evaluate(ServerHealth previous, ServerHealth current)
     {
-        if (previous == current || previous == ServerHealth.Unknown || current == ServerHealth.Unknown)
+        if (previous == current || current == ServerHealth.Unknown)
         {
             return null;
+        }
+
+        if (previous == ServerHealth.Unknown)
+        {
+            return current switch
+            {
+                ServerHealth.Offline => new(ServerAlertCategory.Offline, previous, current),
+                ServerHealth.Critical => new(ServerAlertCategory.Critical, previous, current),
+                _ => null,
+            };
         }
 
         if (current == ServerHealth.Offline)

@@ -44,6 +44,7 @@ From the code (`src/`), not from assumptions:
 | Notification / background settings | `notification-settings.json`, `background-settings.json` (tray-on-close + notice flag; **not** autostart) | `App/Services/NotificationSettingsStorageOptions.cs:13`; `JsonBackgroundMonitoringSettingsService.cs:17,22-27` |
 | Window placement | `window-placement.json` | `App/Windowing/WindowPlacementStorageOptions.cs:13` |
 | Welcome screen dismissal (SVA-66) | `onboarding-settings.json` | `App/Services/OnboardingSettingsStorageOptions.cs:14` |
+| Last notified problem per server (SVA-16: server Id, Offline or Critical, time shown) | `alert-state.json` | `App/Services/AlertStateStorageOptions.cs`; `JsonAlertStateStore.cs` |
 | Theme choice (THEME-1: System, Light or Dark) | `theme-settings.json` | `App/Services/ThemeSettingsStorageOptions.cs:14`; `JsonThemePreferenceStore.cs:205-210` |
 | Widget state | `widget-state.json` (+ `.bak`, `widget-state.<guid>.tmp`), written by the app, read by the provider | `WidgetContract/WidgetStateLocation.cs:11-20`; `AtomicWidgetStateWriter.cs:20,92` |
 | Restore journal | `restore-journal\` (M14.6) | `Infrastructure/Backup/RestoreJournal.cs:99-108` |

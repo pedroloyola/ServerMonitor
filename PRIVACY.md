@@ -133,6 +133,7 @@ profile and does not sync it anywhere.
 | Widget snapshot | `widget-state.json` | For the Windows widget: an internal server id, the name you gave the server (the app never replaces it with the host or IP address), health, CPU, memory and disk usage (percent, and GB used and total), uptime and last update time. |
 | Ignored network devices | `ignored-devices.json` | One-way fingerprints (SHA-256 hashes) of devices you chose to ignore. No names or addresses. |
 | Preferences | `language-settings.json`, `notification-settings.json`, `background-settings.json`, `window-placement.json`, `onboarding-settings.json`, `theme-settings.json` | Language, notification and background monitoring choices, window position, theme, whether you closed the welcome screen with "Not now" or "Explore first". |
+| Alert record | `alert-state.json` | Per server: an internal server id, the last problem you were alerted about (offline or critical) and when that alert was shown. It is used so that the same ongoing problem does not alert again after the app restarts. A server's entry is deleted when its problem ends or when you remove the server. It stays on this PC. |
 | Restore safety copy | `restore-journal` folder | A temporary copy used only while a backup is being restored, so that an interrupted restore can be undone. |
 
 **Passwords and key passphrases** are stored in **Windows Credential Manager**, for your Windows account on

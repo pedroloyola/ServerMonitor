@@ -114,6 +114,7 @@ public sealed class MonitoringEngineRetiredServerTests
             new AlwaysEnabledNotificationSettings(),
             new SilentNotificationService(),
             new FakeLocalizationService(),
+            new FakeAlertStateStore(),
             NullLogger<ServerAlertCoordinator>.Instance);
         await coordinator.StartAsync(CancellationToken.None);
         Assert.Equal(1, coordinator.GetTrackedStateCounts().Baselines);

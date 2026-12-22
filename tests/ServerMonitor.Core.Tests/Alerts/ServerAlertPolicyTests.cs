@@ -26,6 +26,8 @@ public sealed class ServerAlertPolicyTests
     [InlineData(ServerHealth.Offline, ServerHealth.Critical, ServerAlertCategory.Recovery)]
     [InlineData(ServerHealth.Warning, ServerHealth.Healthy, ServerAlertCategory.Recovery)]
     [InlineData(ServerHealth.Critical, ServerHealth.Healthy, ServerAlertCategory.Recovery)]
+    [InlineData(ServerHealth.Unknown, ServerHealth.Offline, ServerAlertCategory.Offline)]
+    [InlineData(ServerHealth.Unknown, ServerHealth.Critical, ServerAlertCategory.Critical)]
     public void AlertingTransition_ReturnsExpectedCategory(
         ServerHealth previous,
         ServerHealth current,
@@ -43,10 +45,10 @@ public sealed class ServerAlertPolicyTests
     [InlineData(ServerHealth.Critical, ServerHealth.Warning)]
     [InlineData(ServerHealth.Unknown, ServerHealth.Healthy)]
     [InlineData(ServerHealth.Unknown, ServerHealth.Warning)]
-    [InlineData(ServerHealth.Unknown, ServerHealth.Critical)]
-    [InlineData(ServerHealth.Unknown, ServerHealth.Offline)]
     [InlineData(ServerHealth.Healthy, ServerHealth.Unknown)]
     [InlineData(ServerHealth.Offline, ServerHealth.Unknown)]
+    [InlineData(ServerHealth.Critical, ServerHealth.Unknown)]
+    [InlineData(ServerHealth.Warning, ServerHealth.Unknown)]
     public void SilentTransition_DoesNotAlert(ServerHealth previous, ServerHealth current) =>
         Assert.Null(ServerAlertPolicy.Evaluate(previous, current));
 }
