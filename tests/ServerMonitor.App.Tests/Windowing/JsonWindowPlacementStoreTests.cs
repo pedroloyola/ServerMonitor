@@ -115,6 +115,48 @@ public sealed class JsonWindowPlacementStoreTests : IDisposable
         Assert.Null(settings.CompactBounds);
     }
 
+    // SVA-69: int.MinValue used to make IsSane throw OverflowException, which Load did not catch,
+    // so the app could not start. Extreme coordinates must sanitize to "no saved bounds" instead.
+    [Theory]
+    [InlineData(int.MinValue, 20)]
+    [InlineData(int.MaxValue, 20)]
+    [InlineData(10, int.MinValue)]
+    [InlineData(10, int.MaxValue)]
+    public void ExtremeCoordinates_SanitizeToNull(int x, int y)
+    {
+        File.WriteAllText(
+            _filePath,
+            $$"""
+            {
+              "mode": 1,
+              "standardBounds": { "x": {{x}}, "y": {{y}}, "width": 780, "height": 760 },
+              "standardDpiScalePercent": 150,
+              "compactBounds": { "x": {{x}}, "y": {{y}}, "width": 348, "height": 420 },
+              "compactAlwaysOnTop": true
+            }
+            """);
+
+        var settings = CreateStore().Load();
+
+        Assert.Null(settings.StandardBounds);
+        Assert.Null(settings.CompactBounds);
+        Assert.Equal(WindowMode.Compact, settings.Mode);
+        Assert.Equal(150, settings.StandardDpiScalePercent);
+        Assert.True(settings.CompactAlwaysOnTop);
+    }
+
+    [Fact]
+    public void CoordinateBeyondInt32_ReturnsDefault()
+    {
+        File.WriteAllText(
+            _filePath,
+            """{ "mode": 1, "standardBounds": { "x": 2147483648, "y": 0, "width": 780, "height": 760 } }""");
+
+        var settings = CreateStore().Load();
+
+        Assert.Equal(WindowPlacementSettings.Default, settings);
+    }
+
     [Fact]
     public void PartialBounds_SanitizeToNull()
     {

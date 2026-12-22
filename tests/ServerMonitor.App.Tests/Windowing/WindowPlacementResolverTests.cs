@@ -47,6 +47,69 @@ public sealed class WindowPlacementResolverTests
         Assert.True(Primary.ContainsPoint(result.CenterX, result.CenterY));
     }
 
+    // SVA-69: a corrupt file can hold the extreme int values. The coordinate check must reject them
+    // without overflowing (Math.Abs(int.MinValue) throws), so the window still opens on the primary display.
+    [Theory]
+    [InlineData(int.MinValue, 100)]
+    [InlineData(int.MaxValue, 100)]
+    [InlineData(100, int.MinValue)]
+    [InlineData(100, int.MaxValue)]
+    [InlineData(int.MinValue, int.MinValue)]
+    [InlineData(int.MaxValue, int.MaxValue)]
+    public void ExtremeCoordinates_AreNotSane(int x, int y)
+    {
+        Assert.False(WindowPlacementResolver.IsSane(new WindowBounds(x, y, 700, 700)));
+    }
+
+    [Theory]
+    [InlineData(int.MinValue, 100)]
+    [InlineData(int.MaxValue, 100)]
+    [InlineData(100, int.MinValue)]
+    [InlineData(100, int.MaxValue)]
+    public void ExtremeCoordinates_FallBackToDefault(int x, int y)
+    {
+        var result = WindowPlacementResolver.Resolve(new WindowBounds(x, y, 700, 700), 100, [Primary], Standard);
+
+        Assert.Equal(WindowPlacementResolver.CenterDefault(Primary, Standard), result);
+    }
+
+    [Theory]
+    [InlineData(WindowPlacementResolver.MaxCoordinate, 0)]
+    [InlineData(-WindowPlacementResolver.MaxCoordinate, 0)]
+    [InlineData(0, WindowPlacementResolver.MaxCoordinate)]
+    [InlineData(0, -WindowPlacementResolver.MaxCoordinate)]
+    public void CoordinatesAtTheLimit_AreStillSane(int x, int y)
+    {
+        Assert.True(WindowPlacementResolver.IsSane(new WindowBounds(x, y, WindowPlacementResolver.MaxDimension, WindowPlacementResolver.MaxDimension)));
+    }
+
+    [Theory]
+    [InlineData(WindowPlacementResolver.MaxCoordinate + 1, 0)]
+    [InlineData(-WindowPlacementResolver.MaxCoordinate - 1, 0)]
+    [InlineData(0, WindowPlacementResolver.MaxCoordinate + 1)]
+    [InlineData(0, -WindowPlacementResolver.MaxCoordinate - 1)]
+    public void CoordinatesPastTheLimit_AreNotSane(int x, int y)
+    {
+        Assert.False(WindowPlacementResolver.IsSane(new WindowBounds(x, y, 700, 700)));
+    }
+
+    // The largest sane rectangle keeps Right/Bottom far from int overflow, so the resolver's later
+    // X + Width arithmetic (overlap, clamping) stays exact for every value IsSane lets through.
+    [Fact]
+    public void LargestSaneRectangle_EdgesDoNotOverflow()
+    {
+        var bounds = new WindowBounds(
+            WindowPlacementResolver.MaxCoordinate,
+            WindowPlacementResolver.MaxCoordinate,
+            WindowPlacementResolver.MaxDimension,
+            WindowPlacementResolver.MaxDimension);
+
+        Assert.True(WindowPlacementResolver.IsSane(bounds));
+        Assert.Equal((long)bounds.X + bounds.Width, bounds.Right);
+        Assert.Equal((long)bounds.Y + bounds.Height, bounds.Bottom);
+        Assert.Equal(0, Primary.IntersectionArea(bounds));
+    }
+
     [Fact]
     public void ValidSavedWithinDisplay_IsPreserved()
     {

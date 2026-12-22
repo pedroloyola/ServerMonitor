@@ -86,14 +86,17 @@ public static class WindowPlacementResolver
         return new WindowBounds(x, y, width, height);
     }
 
-    /// <summary>Whether a persisted rectangle is within sane bounds; corrupt/absurd values fail closed.</summary>
+    /// <summary>
+    /// Whether a persisted rectangle is within sane bounds; corrupt/absurd values fail closed. A plain range check, not
+    /// <c>Math.Abs</c>, which throws for <see cref="int.MinValue"/> (SVA-69). Every rectangle that passes keeps
+    /// <c>X + Width</c> and <c>Y + Height</c> within ±(<see cref="MaxCoordinate"/> + <see cref="MaxDimension"/>), so the
+    /// resolver's later edge arithmetic cannot overflow either.
+    /// </summary>
     public static bool IsSane(WindowBounds bounds) =>
-        bounds.Width > 0
-        && bounds.Height > 0
-        && bounds.Width <= MaxDimension
-        && bounds.Height <= MaxDimension
-        && Math.Abs(bounds.X) <= MaxCoordinate
-        && Math.Abs(bounds.Y) <= MaxCoordinate;
+        bounds.Width is > 0 and <= MaxDimension
+        && bounds.Height is > 0 and <= MaxDimension
+        && bounds.X is >= -MaxCoordinate and <= MaxCoordinate
+        && bounds.Y is >= -MaxCoordinate and <= MaxCoordinate;
 
     public static bool IsValidDpi(int dpiScalePercent) =>
         dpiScalePercent is >= MinDpiScalePercent and <= MaxDpiScalePercent;
