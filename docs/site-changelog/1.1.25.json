@@ -1,0 +1,104 @@
+{
+  "version": "1.1.25",
+  "date": "2026-12-22",
+  "en": {
+    "title": "Welcome screen, notification area icon and monitoring fixes",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "The welcome screen no longer comes back after you choose \"Not now\" or \"Explore first\", even with no servers added.",
+          "The notification area icon is created again if Windows refuses it the first time, and it no longer comes back while the app is closing. A crash that could follow a second attempt is fixed.",
+          "A server added without testing the connection now shows its metrics once its operating system is detected.",
+          "A server you remove no longer reappears because of a reading that was still in progress.",
+          "When the identity of a server reached through a jump host changes, the warning now shows both fingerprints. A trusted identity that could not be saved is no longer kept until you close the app.",
+          "If the list of services cannot be read, the app now says so instead of showing an empty list.",
+          "A command whose output is too large now stops at once instead of waiting for the time limit.",
+          "The history chart keeps its time marks when the clocks change.",
+          "The app now starts even if its saved window position is invalid.",
+          "The app package now includes the licence and the third-party notices.",
+          "The privacy policy now lists the two files on your PC that keep the welcome screen choice and the theme."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: at a Windows text size of about 175% or larger, some text in Settings can be cut off and wrapped descriptions can overlap. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again. Fixes are planned for a later version."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Correções no ecrã de boas-vindas, no ícone da área de notificação e na monitorização",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "O ecrã de boas-vindas já não volta a aparecer depois de escolher \"Agora não\" ou \"Explorar primeiro\", mesmo sem servidores adicionados.",
+          "O ícone da área de notificação volta a ser criado se o Windows o recusar à primeira, e já não reaparece enquanto a aplicação fecha. Foi corrigida uma falha que podia fechar a aplicação depois de uma segunda tentativa.",
+          "Um servidor adicionado sem testar a ligação mostra agora as métricas assim que o sistema operativo é detetado.",
+          "Um servidor removido já não reaparece por causa de uma leitura que ainda estava em curso.",
+          "Quando muda a identidade de um servidor a que se chega por um servidor intermédio, o aviso mostra agora as duas impressões digitais. Uma identidade de confiança que não foi possível guardar já não se mantém até fechar a aplicação.",
+          "Se não for possível ler a lista de serviços, a aplicação avisa em vez de mostrar uma lista vazia.",
+          "Um comando com uma resposta demasiado grande para de imediato, em vez de esperar pelo limite de tempo.",
+          "O gráfico do histórico mantém as marcas das horas quando a hora muda.",
+          "A aplicação abre mesmo que a posição guardada da janela seja inválida.",
+          "O pacote da aplicação inclui agora a licença e os avisos de terceiros.",
+          "A política de privacidade indica agora os dois ficheiros no seu PC que guardam a escolha do ecrã de boas-vindas e o tema."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o tamanho do texto do Windows a cerca de 175% ou mais, algum texto nas Definições pode ficar cortado e descrições em várias linhas podem sobrepor-se. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação. Estão previstas correções numa versão futura."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Correções na tela de boas-vindas, no ícone da área de notificação e no monitoramento",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "A tela de boas-vindas não volta a aparecer depois que você escolhe \"Agora não\" ou \"Explorar primeiro\", mesmo sem servidores adicionados.",
+          "O ícone da área de notificação volta a ser criado se o Windows o recusar na primeira vez, e não reaparece mais enquanto o aplicativo fecha. Foi corrigida uma falha que podia fechar o aplicativo depois de uma segunda tentativa.",
+          "Um servidor adicionado sem testar a conexão agora mostra as métricas assim que o sistema operacional é detectado.",
+          "Um servidor removido não reaparece mais por causa de uma leitura que ainda estava em andamento.",
+          "Quando muda a identidade de um servidor acessado por um servidor intermediário, o aviso agora mostra as duas impressões digitais. Uma identidade confiável que não pôde ser salva não é mais mantida até você fechar o aplicativo.",
+          "Se não for possível ler a lista de serviços, o aplicativo avisa em vez de mostrar uma lista vazia.",
+          "Um comando com uma resposta grande demais para na hora, em vez de esperar pelo limite de tempo.",
+          "O gráfico do histórico mantém as marcas de horário quando o relógio muda.",
+          "O aplicativo abre mesmo que a posição salva da janela seja inválida.",
+          "O pacote do aplicativo agora inclui a licença e os avisos de terceiros.",
+          "A política de privacidade agora indica os dois arquivos no seu PC que guardam a escolha da tela de boas-vindas e o tema."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o tamanho de texto do Windows em cerca de 175% ou mais, alguns textos nas Configurações podem ficar cortados e descrições em várias linhas podem se sobrepor. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo. Correções estão previstas para uma versão futura."
+      }
+    ]
+  },
+  "es": {
+    "title": "Correcciones en la pantalla de bienvenida, el icono del área de notificación y la monitorización",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "La pantalla de bienvenida ya no vuelve a aparecer después de elegir \"Not now\" o \"Explore first\", aunque no haya servidores añadidos.",
+          "El icono del área de notificación se vuelve a crear si Windows lo rechaza la primera vez, y ya no reaparece mientras la aplicación se cierra. Se ha corregido un fallo que podía cerrar la aplicación después de un segundo intento.",
+          "Un servidor añadido sin probar la conexión ahora muestra sus métricas en cuanto se detecta su sistema operativo.",
+          "Un servidor eliminado ya no reaparece por una lectura que todavía estaba en curso.",
+          "Cuando cambia la identidad de un servidor al que se llega por un servidor intermedio, el aviso ahora muestra las dos huellas digitales. Una identidad de confianza que no se pudo guardar ya no se mantiene hasta cerrar la aplicación.",
+          "Si no se puede leer la lista de servicios, la aplicación lo indica en lugar de mostrar una lista vacía.",
+          "Un comando con una respuesta demasiado grande se detiene al momento, en lugar de esperar al límite de tiempo.",
+          "El gráfico del historial conserva las marcas de hora cuando cambia la hora.",
+          "La aplicación se abre aunque la posición guardada de la ventana no sea válida.",
+          "El paquete de la aplicación ahora incluye la licencia y los avisos de terceros.",
+          "La política de privacidad ahora indica los dos archivos de tu PC que guardan la elección de la pantalla de bienvenida y el tema."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto de Windows de aproximadamente el 175 % o más, parte del texto de Settings puede cortarse y las descripciones en varias líneas pueden solaparse. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación. Hay correcciones previstas para una versión posterior."
+      }
+    ]
+  }
+}

@@ -42,15 +42,11 @@ Store listing.
 
 ## Current contents
 
-Notes for **1.1.24** (package 1.1.24.0, tag `v1.1.24`). The Store is live at 1.1.21, so these notes cover only
-what changes for someone coming from 1.1.21: the privacy policy's new section on AI clients installed on the device
-(from 1.1.22), the `serveralyzer-mcp` command in the app package, which has no use yet in this version, gives no
-access to the user's data and sends nothing (from 1.1.22), and internal changes to how
-remote commands are run (1.1.23: groundwork for actions on a server that you start yourself with a click, which this
-build does not register, and each remote command typed as a read or an action). 1.1.24 itself changes no app code.
-The existing screens do not change. The load average, the 1-minute load in the local history and the module pages
-(1.1.12, 1.1.13) and the light theme fills (1.1.21) are already in the Store and are not repeated here. Do not
-suggest that an AI client can be connected in this version. The notes do not describe the command's output.
+Notes for **1.1.25** (package 1.1.25.0, tag `v1.1.25`). The Store is live at 1.1.24, so these notes cover only
+what changes for someone coming from 1.1.24: the welcome screen that stays closed, the notification area icon, the
+monitoring, host key, service list and history fixes, the licence and notices in the package, and the two local
+files the privacy policy now lists. The privacy policy section on AI clients and the `serveralyzer-mcp` command
+(1.1.24) are already in the Store and are not repeated here. Do not suggest that an AI client can be connected in this version.
 
-Known issues that are **not** fixed in 1.1.24 (large text size, switching between two high contrast
-themes) are listed in `docs/release/1.1.24-known-issues.md`. Do not describe them as fixed here.
+Known issues that are **not** fixed in 1.1.25 (large text size, switching between two high contrast
+themes) are listed in `docs/release/1.1.25-known-issues.md`. Do not describe them as fixed here.

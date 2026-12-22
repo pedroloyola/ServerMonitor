@@ -1,7 +1,13 @@
-O ServerAlyzer 1.1.24 atualiza a política de privacidade e traz alterações internas. Os ecrãs que já usa não mudam.
+O ServerAlyzer 1.1.25 corrige problemas no ecrã de boas-vindas, no ícone da área de notificação e na monitorização.
 
-Privacidade. A política de privacidade tem uma secção nova sobre clientes de IA instalados no seu dispositivo. Explica o que um cliente desses poderia ler, que o poderia enviar ao serviço de IA que usa, e que palavras-passe, chaves, tokens, registos e dados da licença nunca são partilhados.
-
-Linha de comandos. O pacote da aplicação inclui agora o comando serveralyzer-mcp. Nesta versão ainda não tem utilidade: não dá acesso aos seus dados e não envia nada.
-
-Por dentro. Alterações internas na forma como os comandos são executados nos seus servidores. Nada muda no aspeto nem no funcionamento da aplicação.
+- O ecrã de boas-vindas já não volta a aparecer depois de escolher "Agora não" ou "Explorar primeiro", mesmo sem servidores adicionados.
+- O ícone da área de notificação volta a ser criado se o Windows o recusar à primeira, e já não reaparece enquanto a aplicação fecha. Foi corrigida uma falha que podia fechar a aplicação depois de uma segunda tentativa.
+- Um servidor adicionado sem testar a ligação mostra agora as métricas assim que o sistema operativo é detetado.
+- Um servidor removido já não reaparece por causa de uma leitura que ainda estava em curso.
+- Quando muda a identidade de um servidor a que se chega por um servidor intermédio, o aviso mostra agora as duas impressões digitais. Uma identidade de confiança que não foi possível guardar já não se mantém até fechar a aplicação.
+- Se não for possível ler a lista de serviços, a aplicação avisa em vez de mostrar uma lista vazia.
+- Um comando com uma resposta demasiado grande para de imediato, em vez de esperar pelo limite de tempo.
+- O gráfico do histórico mantém as marcas das horas quando a hora muda.
+- A aplicação abre mesmo que a posição guardada da janela seja inválida.
+- O pacote da aplicação inclui agora a licença e os avisos de terceiros.
+- A política de privacidade indica agora os dois ficheiros no seu PC que guardam a escolha do ecrã de boas-vindas e o tema.
