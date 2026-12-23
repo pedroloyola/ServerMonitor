@@ -25,10 +25,10 @@ public sealed class Ui6C2ContractTests
         Assert.Equal("4", A(group,"ColumnSpacing"));
         Assert.Equal("436", A(Named(d,"RangeTrack"),"Width"));
         var usable = contentWidth - 48;
-        var track = HistoryPage.RangeTrackWidth(usable);
+        var track = HistoryPage.RangeTrackWidth(usable, 1);
         Assert.True(track <= usable);
         Assert.True((track - 8 - 4 * 4) / 5 >= 74);
-        Assert.Contains("RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right)",AppSourceTree.CodeWithoutComments("Views/HistoryPage.xaml.cs"));
+        Assert.Contains("RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right, SystemTextScale.Shared.Scale)",AppSourceTree.CodeWithoutComments("Views/HistoryPage.xaml.cs"));
     }
 
     [Theory]
@@ -56,10 +56,24 @@ public sealed class Ui6C2ContractTests
             Assert.Null(A(item,"Width")); Assert.Null(A(item,"Margin"));
             Assert.Equal("74", A(item,"MinWidth"));
             Assert.Equal(widths.Count.ToString(CultureInfo.InvariantCulture), A(item,"Grid.Column"));
-            widths.Add((HistoryPage.RangeTrackWidth(usableWidth) - 8 - 4 * 4) / columns.Length);
+            widths.Add((HistoryPage.RangeTrackWidth(usableWidth, 1) - 8 - 4 * 4) / columns.Length);
         }
         Assert.Equal(5, widths.Count);
         Assert.All(widths, width => { Assert.Equal(expected,width,5); Assert.True(width >= 74); });
+    }
+
+    [Theory]
+    // SVA-73: each item keeps its 32 of padding and its 50.4 of text grows with the Windows text size; never past the content.
+    [InlineData(1, 2000, 436)] [InlineData(1.5, 2000, 562)] [InlineData(2, 2000, 688)] [InlineData(2.25, 2000, 751)]
+    [InlineData(2.25, 592, 592)] [InlineData(0.5, 2000, 436)] [InlineData(double.NaN, 2000, 436)] [InlineData(2, -10, 0)]
+    public void History_RangeTrack_GrowsWithTheTextScale_UpToTheContentWidth(double scale, double usable, double expected)
+    {
+        Assert.Equal(expected, HistoryPage.RangeTrackWidth(usable, scale), 5);
+        var code = AppSourceTree.CodeWithoutComments("Views/HistoryPage.xaml.cs");
+        Assert.Contains("HistoryPage : Page, ServerMonitor.App.Services.IHistoryView, IDisposable, ITextScaleListener", code, StringComparison.Ordinal);
+        Assert.Contains("SystemTextScale.Shared.Subscribe(this);", code, StringComparison.Ordinal);
+        Assert.Contains("Unloaded += (_, _) => SystemTextScale.Shared.Unsubscribe(this);", code, StringComparison.Ordinal);
+        Assert.Contains("void ITextScaleListener.OnTextScaleChanged(double scale) => UpdateRangeTrackWidth();", code, StringComparison.Ordinal);
     }
 
     [Fact]

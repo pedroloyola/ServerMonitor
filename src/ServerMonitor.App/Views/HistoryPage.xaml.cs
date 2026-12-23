@@ -1,10 +1,11 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using ServerMonitor.App.Services;
 using ServerMonitor.App.ViewModels;
 
 namespace ServerMonitor.App.Views;
 
-public sealed partial class HistoryPage : Page, ServerMonitor.App.Services.IHistoryView, IDisposable
+public sealed partial class HistoryPage : Page, ServerMonitor.App.Services.IHistoryView, IDisposable, ITextScaleListener
 {
     public HistoryPage(HistoryViewModel viewModel)
     {
@@ -14,13 +15,28 @@ public sealed partial class HistoryPage : Page, ServerMonitor.App.Services.IHist
         SizeChanged += (_, _) => UpdateRangeTrackWidth();
         PageRoot.RegisterPropertyChangedCallback(Grid.PaddingProperty, (_, _) => UpdateRangeTrackWidth());
         Loaded += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ShellPageFocus.FocusHeading(this));
+        // SVA-73: the range labels grow with the Windows text size, so the track is sized again when it changes.
+        Loaded += (_, _) =>
+        {
+            SystemTextScale.Shared.Subscribe(this);
+            UpdateRangeTrackWidth();
+        };
+        Unloaded += (_, _) => SystemTextScale.Shared.Unsubscribe(this);
         Unloaded += (_, _) => ViewModel.Dispose();
     }
 
-    internal static double RangeTrackWidth(double usableWidth) => Math.Min(436, Math.Max(0, usableWidth));
+    /// <summary>
+    /// The range track: Figma 436 at 100 % (8 padding + 4 x 4 gaps + 5 items of 16 + 50.4 + 16). SVA-73: only the
+    /// 50.4 of each item's text grows with the Windows text size, so the labels keep their room instead of running past
+    /// their item; never wider than the content.
+    /// </summary>
+    internal static double RangeTrackWidth(double usableWidth, double textScale) =>
+        Math.Min(184 + 252 * TextScaleSource.Normalize(textScale), Math.Max(0, usableWidth));
+
+    void ITextScaleListener.OnTextScaleChanged(double scale) => UpdateRangeTrackWidth();
 
     private void UpdateRangeTrackWidth() =>
-        RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right);
+        RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right, SystemTextScale.Shared.Scale);
 
     public HistoryViewModel ViewModel { get; }
 

@@ -16,13 +16,13 @@
             <VisualStateGroup x:Name="WidthStates">
                 <VisualState x:Name="Wide">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="900" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="900" ScalesWithText="True" />
                     </VisualState.StateTriggers>
                 </VisualState>
                 <!-- 640-899: the range moves under the server selector (Prism inventory 8). -->
                 <VisualState x:Name="Medium">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="640" MaxWidth="900" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="640" MaxWidth="900" ScalesWithText="True" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="RangeTrack.(Grid.Row)" Value="1" />
@@ -33,7 +33,7 @@
                 <!-- < 640: compact padding, range under the selector, chart summary above the plot, footer stacked. -->
                 <VisualState x:Name="Narrow">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="0" MaxWidth="640" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="0" MaxWidth="640" ScalesWithText="True" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="PageRoot.Padding" Value="{StaticResource SaPagePaddingCompact}" />
@@ -77,10 +77,10 @@
             <Button
                 x:Uid="HistoryBackButton" AutomationProperties.Name="{Binding BackAutomationName}" Visibility="{Binding ShowDetailBack, Converter={StaticResource BooleanToVisibilityConverter}}"
                 VerticalAlignment="Top"
-                Height="22" HorizontalAlignment="Left"
+                MinHeight="22" HorizontalAlignment="Left"
                 Command="{Binding BackCommand}"
                 Style="{StaticResource SaBreadcrumbParentButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="8"><primitives:SaIcon Data="{StaticResource SaIconArrowRight01Data}" Size="16" RenderTransformOrigin="0.5,0.5"><primitives:SaIcon.RenderTransform><RotateTransform Angle="180"/></primitives:SaIcon.RenderTransform></primitives:SaIcon><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="160"/></StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8"><primitives:SaIcon Data="{StaticResource SaIconArrowRight01Data}" Size="16" RenderTransformOrigin="0.5,0.5"><primitives:SaIcon.RenderTransform><RotateTransform Angle="180"/></primitives:SaIcon.RenderTransform></primitives:SaIcon><TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" MaxWidth="160" primitives:SaTrimmedToolTip.IsEnabled="True"/></StackPanel>
             </Button>
             <StackPanel Spacing="5">
                 <primitives:SaHeadingHost AutomationProperties.HeadingLevel="Level1" IsTabStop="False">

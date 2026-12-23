@@ -62,7 +62,8 @@ public sealed class Ui6C1ContractTests
             Assert.Equal("StackPanel", heading.Parent!.Parent!.Name.LocalName);
             Assert.Null(A(heading.Parent!, "Grid.Column"));
             var back = heading.Parent.Parent.Elements().Single(e => e.Name.LocalName == "Button");
-            Assert.Equal("22", A(back, "Height"));
+            Assert.Equal("22", A(back, "MinHeight"));   // SVA-73: grows with the Windows text size
+            Assert.Null(A(back, "Height"));
         }
         // Detail's identity icon and Data/Workloads back affordances intentionally precede H1 within the same column.
     }
