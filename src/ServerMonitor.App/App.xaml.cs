@@ -982,6 +982,10 @@ public partial class App : Application
         services.AddSingleton<IBackupRestoreInteraction, BackupRestoreDialogService>();
         services.AddSingleton<BackupRestoreViewModel>();
 
+        // SVA-40: "Licenças de terceiros" in the About card - the packaged notices file, read locally when it opens.
+        services.AddSingleton<ThirdPartyNoticesReader>();
+        services.AddSingleton<ThirdPartyLicensesDialogService>();
+
         // UI.5 fix round 4 (Boss): the notice / toast owners REQUIRE a clock; production passes the system clock
         // explicitly, here. TRY-add: a QA harness that fixed the presentation clock has already registered it above
         // (QaOverviewComposition runs earlier in this method) and must keep winning (runtime smoke: "Há 8 segundos").

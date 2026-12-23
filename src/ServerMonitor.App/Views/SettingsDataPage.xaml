@@ -72,9 +72,8 @@
                             <Setter Target="BackupActions.(Grid.Row)" Value="1" />
                             <Setter Target="BackupActions.(Grid.Column)" Value="0" />
                             <Setter Target="BackupActions.HorizontalAlignment" Value="Left" />
-                            <Setter Target="GitHubButton.(Grid.Row)" Value="1" />
-                            <Setter Target="GitHubButton.(Grid.Column)" Value="0" />
-                            <Setter Target="GitHubButton.HorizontalAlignment" Value="Left" />
+                            <!-- SVA-40: the About actions ("Licenças de terceiros", "Ver no GitHub") go under the title, and wrap. -->
+                            <Setter Target="AboutHeader.ForceBelow" Value="True" />
                         </VisualState.Setters>
                     </VisualState>
                 </VisualStateGroup>
@@ -339,23 +338,20 @@
                     </StackPanel>
                 </Border>
 
-                <!-- About ServerAlyzer 112:8266: header (title | "Ver no GitHub" 180×36), the REAL version, licence. -->
+                <!-- About ServerAlyzer 112:8266: header (title | "Licenças de terceiros" + "Ver no GitHub", each 180×36, 12 apart -
+                     SVA-40, 368:477 / 368:594), the REAL version, licence. The actions sit right of the title while they fit and
+                     go under it, wrapping, when narrow or with large text (SaCardHeaderPanel), never clipped. -->
                 <Border x:Name="AboutSection" Style="{StaticResource SaGlassSurfaceStyle}">
                     <StackPanel Spacing="10">
-                        <Grid MinHeight="36" ColumnSpacing="{StaticResource SaSpace16}" RowSpacing="{StaticResource SaSpace8}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                        <primitives:SaCardHeaderPanel x:Name="AboutHeader" MinHeight="36" ColumnSpacing="{StaticResource SaSpace16}"
+                                                      Spacing="{StaticResource SaSpace12}" RowSpacing="{StaticResource SaSpace8}">
                             <TextBlock x:Uid="SettingsAboutTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"
                                        Style="{StaticResource SaCardTitleTextStyle}" TextWrapping="Wrap" />
-                            <Button x:Name="GitHubButton" x:Uid="SettingsAboutGitHub" Grid.Column="1" MinWidth="180"
+                            <Button x:Name="ThirdPartyLicensesButton" x:Uid="SettingsAboutThirdPartyLicenses" MinWidth="180"
+                                    Style="{StaticResource SaPillButtonSmallStyle}" Click="OnThirdPartyLicensesClick" />
+                            <Button x:Name="GitHubButton" x:Uid="SettingsAboutGitHub" MinWidth="180"
                                     Style="{StaticResource SaPillButtonSmallStyle}" Click="OnGitHubClick" />
-                        </Grid>
+                        </primitives:SaCardHeaderPanel>
                         <TextBlock Text="{Binding AboutVersionText}" Style="{StaticResource SaControlTextStyle}" FontWeight="Normal" IsTextSelectionEnabled="True" />
                         <TextBlock x:Uid="SettingsAboutLicense" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
                     </StackPanel>

@@ -87,7 +87,11 @@ public sealed partial class XamlContractAndResourceGuardTests
             // SVA-14: the end of a search is announced on its caption.
             "LocalNetworkNothingFound", "LocalNetworkTimeLimit", "LocalNetworkFailed",
             // UI.5 fix round 3 (Beacon C2 R2-M1): focus returns to the history button that opened its dialog.
-            "ClearHistoryButton", "ResetHistoryButton"],
+            "ClearHistoryButton", "ResetHistoryButton",
+            // SVA-40: the Narrow state puts the About actions under the title; focus returns to "Licenças de terceiros".
+            "AboutHeader", "ThirdPartyLicensesButton"],
+        // SVA-40: the notices are drawn, sized and replaced by the unavailable line from code-behind.
+        ["Views/ThirdPartyLicensesDialog.xaml"] = ["NoticesSurface", "NoticesPanel", "UnavailableText"],
         // UI.3: adaptive VisualState setters reflow these (no code-behind dependency).
         ["Views/HistoryPage.xaml"] = ["PageViewport", "ControlsFirstColumn", "RangeItems", "RangeLast30Days", "UnavailableState", "EmptyState", "PageRoot", "ControlsRow", "ServerSelector", "RangeTrack", "CpuChart", "MemoryChart", "DiskChart", "RetentionText"],
         ["Views/WorkloadsPage.xaml"] = ["PageViewport", "PageHost", "PageScroll", "PageRoot", "QueryRow", "SearchBox", "FilterTrack", "ServicesCard", "CardsGrid", "CardsColumn2", "CardsRow1", "CardsRow2", "ContainersScroll", "ServicesScroll",
