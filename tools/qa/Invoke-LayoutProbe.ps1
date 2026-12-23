@@ -58,7 +58,9 @@ function Send-SettingChange {
 $key = 'HKCU:\Software\Microsoft\Accessibility'
 $name = 'TextScaleFactor'
 if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
-$original = (Get-ItemProperty -Path $key -Name $name -ErrorAction SilentlyContinue).$name
+# A fresh runner has no TextScaleFactor value: read it through PSObject, since StrictMode throws on a missing property.
+$existing = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+$original = if ($existing -and $existing.PSObject.Properties[$name]) { $existing.$name } else { $null }
 $launcher = Join-Path $PSScriptRoot 'Start-QaApp.ps1'
 $qaRoot = Join-Path ([IO.Path]::GetTempPath()) 'ServerMonitor-QA\isolated'
 $runs = [System.Collections.Generic.List[object]]::new()

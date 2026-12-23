@@ -79,6 +79,15 @@ public sealed partial class LayoutProbeScriptTests
         Assert.Contains("Set-ItemProperty -Path $key -Name $name -Value $original", source[finallyBlock..], StringComparison.Ordinal);
     }
 
+    /// <summary>A fresh hosted runner has no TextScaleFactor value; under StrictMode a direct property read throws.</summary>
+    [Fact]
+    public void TheOriginalValue_IsReadWithoutAssumingItExists()
+    {
+        var source = File.ReadAllText(Script);
+        Assert.DoesNotContain("-ErrorAction SilentlyContinue).$name", source, StringComparison.Ordinal);
+        Assert.Contains("$existing.PSObject.Properties[$name]", source, StringComparison.Ordinal);
+    }
+
     /// <summary>The probe never gates a merge: informational, time-boxed, and only on the hosted windows-latest job.</summary>
     [Fact]
     public void TheCiStep_CannotFailTheJob_AndRunsOnlyOnAHostedRunner()
