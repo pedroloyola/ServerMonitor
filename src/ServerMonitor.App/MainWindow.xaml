@@ -33,6 +33,13 @@
              AppWindow.TitleBar.Height; 34 is only the provisional value) - so "Expandir" ends at the content's right edge
              (W - 20, like the rows and the footer) and no column reserves the caption width any more. -->
         <Grid x:Name="CompactRoot" Visibility="Collapsed">
+            <Grid.Resources>
+                <!-- SVA-73 (373:474): "Expandir" is at least the 36 tier and grows with a larger text size (F06 local tier style). -->
+                <Style x:Key="CompactExpandGrowingButtonStyle" TargetType="Button" BasedOn="{StaticResource SaCompactButtonStyle}">
+                    <Setter Property="Height" Value="Auto" />
+                    <Setter Property="MinHeight" Value="36" />
+                </Style>
+            </Grid.Resources>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -49,13 +56,14 @@
                      (CompactTitleLayout). Top padding = the measured caption height + 2 (code). -->
                 <Grid x:Name="CompactDragRegion" Padding="{StaticResource SaCompactTitlePadding}" Background="Transparent">
                     <!-- A Grid, not a StackPanel: the wordmark gets the remaining width, so it trims with an ellipsis (never clipped). -->
-                    <Grid x:Name="CompactBrand" Height="40" ColumnSpacing="{StaticResource SaSpace12}" VerticalAlignment="Top">
+                    <!-- SVA-73 (373:474): the line is at least 40 and as tall as the button beside it (both share the row). -->
+                    <Grid x:Name="CompactBrand" MinHeight="40" ColumnSpacing="{StaticResource SaSpace12}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <primitives:SaBrandMark x:Name="CompactBrandMark" Size="23" VerticalAlignment="Center" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" x:Name="CompactWordmark" x:Uid="AppNameText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaBrandTextStyle}"
+                        <TextBlock x:Name="CompactWordmark" x:Uid="AppNameText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaBrandTextStyle}"
                                    Foreground="{ThemeResource SaTextBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                    AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
@@ -65,8 +73,9 @@
                      same accessible name + tooltip. UI.10 F15: ArrowExpand01 (leave compact), the opposite of Entrar's ArrowShrink01. -->
                 <!-- H07: right margin 20 = the body padding; top = the strip line + 2 (a 36 button centred on the 40 line), so
                      its -3 focus ring stays below the caption band. Outside the drag rectangle: always clickable. -->
-                <Button x:Name="CompactExpandButton" x:Uid="CompactExpandButton" Grid.Column="1" Margin="0,36,20,0" VerticalAlignment="Top"
-                        Style="{StaticResource SaCompactButtonStyle}" Command="{x:Bind ModeView.ExitCompactCommand}">
+                <!-- SVA-73: 2 below as well, so a taller button keeps the strip line centred on it (373:480). -->
+                <Button x:Name="CompactExpandButton" x:Uid="CompactExpandButton" Grid.Column="1" Margin="0,36,20,2" VerticalAlignment="Top"
+                        Style="{StaticResource CompactExpandGrowingButtonStyle}" Command="{x:Bind ModeView.ExitCompactCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <TextBlock x:Name="CompactExpandText" x:Uid="CompactExpandButtonText" VerticalAlignment="Center" TextWrapping="NoWrap" />
                         <primitives:SaIcon Data="{StaticResource SaIconArrowExpand01Data}" Size="16" VerticalAlignment="Center" />

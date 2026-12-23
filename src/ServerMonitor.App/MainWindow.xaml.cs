@@ -523,14 +523,15 @@ public sealed partial class MainWindow : Window
         var infinite = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
         CompactWordmark.Measure(infinite);
         CompactExpandText.Measure(infinite);
-        var padding = CompactExpandButton.Padding;
-        var buttonWithText = padding.Left + CompactExpandText.DesiredSize.Width + 6 + 16 + padding.Right;
+        // SVA-73: measured at the regular padding (never the current one, which is 0 while the button is icon-only).
+        var buttonWithText = 2 * CompactTitleLayout.Padding + CompactExpandText.DesiredSize.Width + 6 + 16;
         // UI.10 H07: the strip is below the native captions, so the whole width minus the two 20 edges is available.
         var available = CompactRoot.ActualWidth - CompactDragRegion.Padding.Left - CompactExpandButton.Margin.Right;
         var decision = CompactTitleLayout.Decide(available, CompactBrandMark.Size, CompactWordmark.DesiredSize.Width, buttonWithText);
 
         CompactExpandText.Visibility = decision.ShowExpandText ? Visibility.Visible : Visibility.Collapsed;
-        CompactExpandButton.Padding = decision.ShowExpandText ? new Thickness(14, 0, 14, 0) : new Thickness(0);
+        var side = decision.NarrowButton ? CompactTitleLayout.NarrowPadding : CompactTitleLayout.Padding;
+        CompactExpandButton.Padding = decision.ShowExpandText ? new Thickness(side, 0, side, 0) : new Thickness(0);
         CompactExpandButton.Width = decision.ShowExpandText ? double.NaN : CompactTitleLayout.IconButtonWidth;
         CompactBrandMark.Visibility = decision.ShowMark ? Visibility.Visible : Visibility.Collapsed;
         CompactWordmark.Visibility = decision.ShowWordmark ? Visibility.Visible : Visibility.Collapsed;

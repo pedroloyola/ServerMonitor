@@ -119,14 +119,9 @@ public sealed class SharedTypographyContractTests
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
-        // The SVA-73 list. Shrinks as each screen is adapted (a real fix removes the fixed height, then the opt-out).
-        Assert.Equal(
-            new Dictionary<string, int>(StringComparer.Ordinal)
-            {
-                ["Controls/CompactShell.xaml"] = 10,
-                ["MainWindow.xaml"] = 1,
-            },
-            expected);
+        // The SVA-73 list, now empty: Compact was the last screen with fixed-height text slots (a real fix removes the
+        // fixed height, then the opt-out). A new fixed slot has to come back here on purpose.
+        Assert.Empty(expected);
     }
 
     [Fact]

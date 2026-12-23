@@ -178,6 +178,7 @@ public sealed class QaCompactHarnessTests
         });
         Assert.All(QaCompactCatalog.Build("stale").Entries, e => Assert.True(e.State.IsStale));
         Assert.Contains(QaCompactCatalog.Build("long-names").Servers, s => s.Name.Length > 50);
+        Assert.Contains(QaCompactCatalog.Build("long-names").Entries, e => e.Snapshot is { CpuUsagePercent: 100, MemoryUsagePercent: 100, DiskUsagePercent: 100 });
         Assert.Contains(QaCompactCatalog.Build("mixed").Entries, e => e.Snapshot is { MemoryUsagePercent: null }); // unknown stays null
     }
 

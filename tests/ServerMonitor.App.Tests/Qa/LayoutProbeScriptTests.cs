@@ -107,7 +107,7 @@ public sealed partial class LayoutProbeScriptTests
         var exe = Path.Combine(Path.GetTempPath(), "no-such-dir", "ServerMonitor.App.exe").Replace("'", "''", StringComparison.Ordinal);
         // The tours as the script lists them, so a launch added there is checked here too.
         var tours = Tour().Matches(source).Select(match => match.Groups["arguments"].Value).ToList();
-        Assert.Equal(8, tours.Count);
+        Assert.Equal(9, tours.Count);
         Assert.All(tours, tour => Assert.Contains("'--qa-layout-probe', '--qa-reduced-motion'", tour, StringComparison.Ordinal));
         Assert.Contains("$arguments += \"--qa-ui-language=$($launch.Language)\"", source, StringComparison.Ordinal);
         var command = "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; "
