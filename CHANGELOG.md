@@ -13,8 +13,8 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   mesma largura, a que o maior nome precisa nesse tamanho, e os cartões de ligações reorganizam-se logo que o
   tamanho do texto ou a largura da janela muda, sem cortar texto. A 100 % nada muda. Os outros ecrãs usam os
   mesmos estilos de texto; onde um texto está num espaço de altura fixa (modo compacto, cartões de métricas do
-  servidor, resumo do painel geral, linhas dos contentores e serviços, caminho de navegação), a altura da linha fica
-  como estava, para não cortar texto, até esses ecrãs serem adaptados.
+  servidor, resumo do painel geral, linhas dos contentores e serviços, caminho de navegação, nome da aplicação na
+  barra lateral), a altura da linha fica como estava, para não cortar texto, até esses ecrãs serem adaptados.
 
 ### Notificações
 

@@ -124,6 +124,7 @@ public sealed class SharedTypographyContractTests
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 ["Controls/CompactShell.xaml"] = 10,
+                ["Controls/SaSidebar.xaml"] = 1,
                 ["MainWindow.xaml"] = 1,
                 ["Styles/Components/Sa.Primitives.xaml"] = 1,
                 ["Views/DashboardPage.xaml"] = 1,
@@ -171,20 +172,100 @@ public sealed class SharedTypographyContractTests
         Assert.Contains("scalesWithText ? token * TextScaleSource.Normalize(scale) : token", targets, StringComparison.Ordinal);
     }
 
+    // Keyed styles of the app XAML (key -> style), for a Height or MaxHeight that an ancestor gets from its style.
+    private static readonly Lazy<Dictionary<string, XElement>> Styles = new(() =>
+    {
+        var styles = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        foreach (var (_, document) in Xaml())
+        {
+            foreach (var style in document.Descendants().Where(e => e.Name.LocalName == "Style"))
+            {
+                if ((string?)style.Attribute(AppSourceTree.Xaml + "Key") is { } key) styles.TryAdd(key, style);
+            }
+        }
+
+        return styles;
+    });
+
+    private static readonly Regex StaticResource = new(@"^\{StaticResource\s+(?<key>[^\s}]+)\s*\}$", RegexOptions.CultureInvariant);
+
+    private static bool IsFixed(string? size) =>
+        size is not null && double.TryParse(size, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value);
+
+    // A style the element names: its own document first, then the app XAML.
+    private static XElement? FindStyle(XElement element, string key) =>
+        element.Document?.Descendants().FirstOrDefault(e => e.Name.LocalName == "Style" && (string?)e.Attribute(AppSourceTree.Xaml + "Key") == key)
+        ?? Styles.Value.GetValueOrDefault(key);
+
+    // A literal Height or MaxHeight, or one from the element's keyed style, following BasedOn (cycles end the walk).
+    private static bool HasFixedHeight(XElement element)
+    {
+        if (IsFixed(A(element, "Height")) || IsFixed(A(element, "MaxHeight"))) return true;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var reference = A(element, "Style");
+        while (reference is not null && StaticResource.Match(reference) is { Success: true } match
+               && seen.Add(match.Groups["key"].Value) && FindStyle(element, match.Groups["key"].Value) is { } style)
+        {
+            if (style.Elements().Where(e => e.Name.LocalName == "Setter")
+                .Any(s => A(s, "Property") is "Height" or "MaxHeight" && IsFixed(A(s, "Value")))) return true;
+            reference = A(style, "BasedOn");
+        }
+
+        return false;
+    }
+
+    // The element sits in a Grid row (Grid.Row, default 0; every row Grid.RowSpan covers) whose height is a number.
+    private static bool InFixedGridRow(XElement element)
+    {
+        if (element.Parent is not { } grid || grid.Name.LocalName != "Grid") return false;
+        var rows = grid.Elements().Where(e => e.Name.LocalName == "Grid.RowDefinitions")
+            .SelectMany(d => d.Elements().Where(r => r.Name.LocalName == "RowDefinition")).ToList();
+        if (rows.Count == 0) return false;
+        var row = int.TryParse(A(element, "Grid.Row"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var r) ? r : 0;
+        var span = int.TryParse(A(element, "Grid.RowSpan"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 1 ? n : 1;
+        row = Math.Clamp(row, 0, rows.Count - 1);
+        var covered = rows.Skip(row).Take(span).ToList();
+        return covered.All(d => IsFixed(A(d, "Height") ?? "*") || IsFixed(A(d, "MaxHeight")));
+    }
+
     private static XElement? FixedSlotAncestor(XElement text)
     {
+        if (InFixedGridRow(text)) return text.Parent;
         foreach (var ancestor in text.Ancestors())
         {
             var name = ancestor.Name.LocalName;
             if (Scrolls.Contains(name)) return null;
-            if (!NoText.Contains(name) && A(ancestor, "Height") is { } height
-                && double.TryParse(height, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value))
-            {
-                return ancestor;
-            }
+            if (name.Contains('.')) continue; // a property element (Button.Content), not a container
+            if (!NoText.Contains(name) && HasFixedHeight(ancestor)) return ancestor;
+            if (InFixedGridRow(ancestor)) return ancestor.Parent;
         }
 
         return null;
+    }
+
+    [Theory]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"44\"/></Grid.RowDefinitions><StackPanel><TextBlock Style=\"{StaticResource T}\"/></StackPanel></Grid>", true)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"*\"/><RowDefinition Height=\"40\"/></Grid.RowDefinitions><TextBlock Grid.Row=\"1\" Style=\"{StaticResource T}\"/></Grid>", true)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"40\"/><RowDefinition Height=\"*\"/></Grid.RowDefinitions><TextBlock Grid.Row=\"1\" Style=\"{StaticResource T}\"/></Grid>", false)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"40\"/><RowDefinition Height=\"Auto\"/></Grid.RowDefinitions><TextBlock Grid.RowSpan=\"2\" Style=\"{StaticResource T}\"/></Grid>", false)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"40\"/><RowDefinition Height=\"20\"/></Grid.RowDefinitions><TextBlock Grid.RowSpan=\"2\" Style=\"{StaticResource T}\"/></Grid>", true)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"Auto\" MaxHeight=\"30\"/></Grid.RowDefinitions><TextBlock Style=\"{StaticResource T}\"/></Grid>", true)]
+    [InlineData("<Grid><TextBlock Style=\"{StaticResource T}\"/></Grid>", false)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"44\"/></Grid.RowDefinitions><Grid.Resources><DataTemplate x:Key=\"D\"><StackPanel><TextBlock Style=\"{StaticResource T}\"/></StackPanel></DataTemplate></Grid.Resources></Grid>", false)]
+    [InlineData("<Border MaxHeight=\"30\"><TextBlock Style=\"{StaticResource T}\"/></Border>", true)]
+    [InlineData("<Border Style=\"{StaticResource Leaf}\"><TextBlock Style=\"{StaticResource T}\"/></Border>", true)]
+    [InlineData("<Border Style=\"{StaticResource Loose}\"><TextBlock Style=\"{StaticResource T}\"/></Border>", false)]
+    [InlineData("<Grid><Grid.RowDefinitions><RowDefinition Height=\"44\"/></Grid.RowDefinitions><ScrollViewer><TextBlock Style=\"{StaticResource T}\"/></ScrollViewer></Grid>", false)]
+    public void TheFixedSlotSearch_SeesRowsStylesAndMaxHeight(string body, bool fixedSlot)
+    {
+        var document = XDocument.Parse(
+            "<Page xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">"
+            + "<Page.Resources><Style x:Key=\"Base\" TargetType=\"Border\"><Setter Property=\"MaxHeight\" Value=\"30\"/></Style>"
+            + "<Style x:Key=\"Leaf\" TargetType=\"Border\" BasedOn=\"{StaticResource Base}\"><Setter Property=\"Padding\" Value=\"4\"/></Style>"
+            + "<Style x:Key=\"Loose\" TargetType=\"Border\" BasedOn=\"{StaticResource Loose}\"><Setter Property=\"Height\" Value=\"Auto\"/></Style></Page.Resources>"
+            + body + "</Page>");
+        var text = document.Descendants().Single(e => e.Name.LocalName == "TextBlock");
+        Assert.Equal(fixedSlot, FixedSlotAncestor(text) is not null);
     }
 
     private static int Line(XElement element) => ((System.Xml.IXmlLineInfo)element).LineNumber;
