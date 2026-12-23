@@ -33,7 +33,7 @@ Todos os comandos pertencem ao sistema base do macOS (sem Homebrew, sem coreutil
 | --- | --- | --- |
 | CPU | `top -l 2 -n 0` | `top` auto-amostra duas leituras a ~1s; usa a última linha `CPU usage:`, `user + sys`; sem `sleep` remoto |
 | Memória | `vm_stat` + `sysctl -n hw.memsize` | `used = (active + wired down + compressor) * pageSize`; total = `hw.memsize` |
-| Disco raiz | `df -P -k /` | BSD df sem `-B`; blocos de 1024 bytes convertidos para bytes; percentagem da coluna Capacity |
+| Disco raiz | `df -P -k /` | BSD df sem `-B`; blocos de 1024 bytes convertidos para bytes; `used = total − Available`, percentagem calculada (ver nota de 2026-12-23) |
 | Uptime | `sysctl -n kern.boottime` | apenas o campo `sec` (epoch UTC); uptime derivado pelo `TimeProvider` do collector |
 | Hostname | `hostname` | texto simples, parser partilhado e agnóstico de OS |
 | Sistema | `sw_vers` | allowlist de `ProductName`, `ProductVersion` e `BuildVersion` |
@@ -68,6 +68,12 @@ Inactive, speculative e purgeable são tratadas como recuperáveis (disponíveis
 - não existe polling nem histórico;
 - nomes comerciais de versão (Sonoma, Sequoia, …) não são mapeados neste milestone;
 - Collectors conhece a porta especializada da Infrastructure, tal como no M4.
+
+## Nota de 2026-12-23 — disco no APFS (SVA-72)
+
+A regra original lia Used e a percentagem da coluna Capacity. Em APFS, `/` é o volume de sistema selado: Used e Capacity cobrem só esse volume, enquanto 1024-blocks e Available cobrem o contentor inteiro. Num Mac real (macOS 27.2.1) a linha `/dev/disk3s1s1  482797652  13431568  191920472  7%  /` dava 7% com o contentor 60,2% cheio, por isso o estado do disco e os alertas de disco estavam errados.
+
+Decisão: com o mesmo comando e sem nova chamada SSH, `used = total − available` e `percent = used / total × 100`. Used e Capacity continuam a ser validados (Used entre 0 e o total, Capacity um `N%` entre 0 e 100), mas já não são a fonte do valor; Available tem de ser um número entre 0 e o total. O volume continua a ter de ser exatamente `/`. Num sistema de ficheiros sem contentor, onde `used + available = total`, o resultado não muda. Consequência: em Macs com APFS a percentagem sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e podem aparecer alertas de disco que antes faltavam. Linux fica fora deste âmbito.
 
 ## Alternativas rejeitadas
 

@@ -7,10 +7,15 @@ namespace ServerMonitor.Collectors.MacOS.Parsing;
 /// data row of: Filesystem, 1024-blocks, Used, Available, Capacity, Mounted-on.
 /// macOS df has no GNU -B byte flag, so -k reports 1024-byte blocks that are
 /// multiplied to bytes here. Reads the last six whitespace tokens so a wrapped
-/// filesystem-name line is still handled. The mount point must be exactly "/";
-/// the percentage is taken from df's own Capacity column, which already
-/// accounts for reserved blocks. Only the root volume is measured — no APFS
-/// snapshots, no additional or network mounts.
+/// filesystem-name line is still handled. The mount point must be exactly "/".
+/// On APFS "/" is the sealed system volume: its Used and Capacity columns cover
+/// only that volume, while 1024-blocks and Available cover the whole container
+/// that every volume shares. Used and the percentage are therefore derived from
+/// the container figures: used = total - available, percent = used / total * 100.
+/// Used and Capacity must still be well-formed (a non-negative Used no larger
+/// than the total, and a 0-100% Capacity) for the row to be accepted, but
+/// neither is the source of the reported value. Only the root container is
+/// measured: no snapshots, no additional or network mounts.
 /// </summary>
 public static class MacDiskUsageParser
 {
@@ -63,18 +68,22 @@ public static class MacDiskUsageParser
 
         if (!long.TryParse(totalToken, NumberStyles.None, CultureInfo.InvariantCulture, out var totalBlocks) ||
             totalBlocks <= 0 ||
-            !long.TryParse(usedToken, NumberStyles.None, CultureInfo.InvariantCulture, out var usedBlocks) ||
-            !long.TryParse(availableToken, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
-            usedBlocks > totalBlocks)
+            !long.TryParse(usedToken, NumberStyles.None, CultureInfo.InvariantCulture, out var volumeUsedBlocks) ||
+            volumeUsedBlocks > totalBlocks ||
+            !long.TryParse(availableToken, NumberStyles.None, CultureInfo.InvariantCulture, out var availableBlocks) ||
+            availableBlocks > totalBlocks)
         {
             return MacDiskUsageResult.Empty;
         }
+
+        var usedBlocks = totalBlocks - availableBlocks;
+        var usagePercent = (double)usedBlocks / totalBlocks * 100d;
 
         try
         {
             checked
             {
-                return new MacDiskUsageResult(totalBlocks * BlockBytes, usedBlocks * BlockBytes, capacityPercent);
+                return new MacDiskUsageResult(totalBlocks * BlockBytes, usedBlocks * BlockBytes, usagePercent);
             }
         }
         catch (OverflowException)

@@ -59,11 +59,13 @@ O macOS usa a userland BSD (sem GNU coreutils) e não expõe um contador cumulat
 | --- | --- | --- |
 | CPU | `top -l 2 -n 0` | duas amostras auto-geradas por `top` (~1s); última linha `CPU usage:`, `user + sys`; sem `sleep` remoto |
 | Memória | `vm_stat` + `sysctl -n hw.memsize` | `used = (active + wired down + compressor) * pageSize`; total = `hw.memsize`; inactive/speculative/purgeable contam como disponíveis |
-| Disco raiz | `df -P -k /` | apenas `/`; BSD df sem `-B`; blocos de 1024 bytes convertidos para bytes; percentagem da coluna Capacity |
+| Disco raiz | `df -P -k /` | apenas `/`; BSD df sem `-B`; blocos de 1024 bytes convertidos para bytes; `used = 1024-blocks − Available` e `percent = used / 1024-blocks × 100` (contentor APFS); Used e Capacity só são validados (desde SVA-72) |
 | Uptime | `sysctl -n kern.boottime` | apenas o campo `sec` (epoch UTC); uptime derivado pelo `TimeProvider`, descartado se negativo |
 | Hostname | `hostname` | parser partilhado e agnóstico de OS |
 | Sistema | `sw_vers` | allowlist de `ProductName`, `ProductVersion`, `BuildVersion` |
 | Load average | `sysctl -n vm.loadavg hw.logicalcpu` | duas linhas no mesmo exec: `{ a b c }` e o número de CPUs lógicas; cada linha é lida sozinha, uma inválida ou em falta fica `null` e não esconde a outra; se o próprio `sysctl` falhar (saída ≠ 0) as duas ficam `null` (M16.1, load average) |
+
+Disco no APFS (SVA-72, 2026-12-23): em APFS, `/` é o volume de sistema selado. Na mesma linha do `df`, as colunas Used e Capacity referem-se só a esse volume, enquanto 1024-blocks e Available são do contentor inteiro, partilhado por todos os volumes. Ler Used e Capacity mostrava, por exemplo, 7% num Mac cujo contentor estava 60,2% cheio. O valor passa a ser `used = total − available` e `percent = used / total × 100`, com o mesmo comando. A linha continua a ser rejeitada (disco desconhecido) se o volume não for exatamente `/`, se o total não for positivo, se Used ou Available não forem números ≥ 0 e ≤ total, ou se Capacity não for um `N%` entre 0 e 100. Num sistema de ficheiros sem contentor, onde `used + available = total`, o valor é o mesmo de antes.
 
 O tamanho da página é lido do cabeçalho do `vm_stat` e nunca assumido como 4096 (Apple Silicon usa 16384). As regras de falha parcial, segurança, limites e não-persistência são as mesmas do Linux. O catálogo e as decisões constam da ADR-010.
 
