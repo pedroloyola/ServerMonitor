@@ -17,6 +17,8 @@ public sealed class TextScaleLayoutContractTests
 
     private static string? Key(XElement e) => (string?)e.Attribute(AppSourceTree.Xaml + "Key");
 
+    private static readonly XNamespace Primitives = "using:ServerMonitor.App.Controls.Primitives";
+
     private static XDocument Settings() => AppSourceTree.LoadXaml("Views/SettingsPage.xaml");
 
     private static XElement Group(XDocument page, string name) =>
@@ -122,14 +124,91 @@ public sealed class TextScaleLayoutContractTests
     }
 
     [Fact]
-    public void TheThemeItems_KeepTheSharedFixedWidth_SoDraggingStaysStable()
+    public void TheThemeItems_KeepAFixedWidth_SizedFromTheWidestMediumLabel_NeverDuringADrag()
     {
-        // The theme track allows dragging: its items must not follow the predicted label's weight (Ui111 C-1).
-        var style = Settings().Descendants().Single(e => e.Name.LocalName == "Style" && Key(e) == "SettingsThemeItemStyle");
+        // The theme track allows dragging: its items must not follow the predicted label's weight (Ui111 C-1). The
+        // style keeps the shared fixed 88 (never Auto); the page sets one number for the three from the labels.
+        var page = Settings();
+        var style = page.Descendants().Single(e => e.Name.LocalName == "Style" && Key(e) == "SettingsThemeItemStyle");
         var properties = style.Elements().Where(e => e.Name.LocalName == "Setter").Select(e => A(e, "Property")).ToList();
         Assert.DoesNotContain("Width", properties);
         Assert.DoesNotContain("MinWidth", properties);
         Assert.Equal("88", SharedSetter("SaSegmentedThemeItemStyle", "Width"));
+        Assert.DoesNotContain(page.Descendants(), e => A(e, "Style") == "{StaticResource SettingsThemeItemStyle}" && A(e, "Width") is not null);
+
+        // The drag captures on the indicator's parent: the guard reads that element's captures.
+        var host = page.Descendants().Single(e => (string?)e.Attribute(Primitives + "SaSlidingSelection.AllowDrag") == "True"
+            && e.Ancestors().Any(a => Name(a) == "ThemeControl"));
+        Assert.Equal("ThemeTrack", Name(host.Parent!));
+
+        var code = AppSourceTree.CodeWithoutComments("Views/SettingsPage.xaml.cs");
+        var size = Body(code, "private void SizeThemeItems()");
+        Assert.Contains("if (ThemeTrack.PointerCaptures is { Count: > 0 })", size, StringComparison.Ordinal);
+        Assert.Contains("foreach (var label in (TextBlock[])[ThemeSystemLabel, ThemeLightLabel, ThemeDarkLabel])", size, StringComparison.Ordinal);
+        Assert.Contains("var width = SettingsThemeItemLayout.Width(widest);", size, StringComparison.Ordinal);
+        Assert.Contains("foreach (var item in (RadioButton[])[ThemeSystemItem, ThemeLightItem, ThemeDarkItem])", size, StringComparison.Ordinal);
+        Assert.Contains("label.FontWeight = Microsoft.UI.Text.FontWeights.Medium;", Body(code, "private static double MediumWidth(TextBlock label)"), StringComparison.Ordinal);
+        Assert.Contains("ThemeTrack.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => SizeThemeItemsIfPending()), handledEventsToo: true);", code, StringComparison.Ordinal);
+        // Sized on load and on a scale change only: never from a size change, so a drag or a resize never moves them.
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(code, @"\bSizeThemeItems\(\);").Count);
+        Assert.Contains("DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, SizeThemeItems);", Body(code, "private void SizeThemeItemsIfPending()"), StringComparison.Ordinal);
+        Assert.DoesNotContain("SizeChanged += (_, _) => SizeThemeItems", code, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SVA-21 PR A: "Dados" and "Sobre" never stay in the old columns after a scale change with the page open. The page
+    /// is told the change after the triggers (it subscribes on load, they while the page is built) and re-places the
+    /// cards on a later dispatcher turn; a WidthStates move re-places them too.
+    /// </summary>
+    [Fact]
+    public void TheLinkCards_ArePlacedAgain_AfterAScaleChange_AndAfterTheStateMoves()
+    {
+        var code = AppSourceTree.CodeWithoutComments("Views/SettingsPage.xaml.cs");
+        Assert.Contains("public sealed partial class SettingsPage : Page, ISettingsNavigationTarget, ITextScaleListener", code, StringComparison.Ordinal);
+        Assert.Contains("WidthStates.CurrentStateChanged += (_, _) => PlaceLinkCards();", code, StringComparison.Ordinal);
+        Assert.Contains("void ITextScaleListener.OnTextScaleChanged(double scale) =>\n        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, OnTextScaleApplied);", code.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        var applied = Body(code, "private void OnTextScaleApplied()");
+        Assert.True(applied.IndexOf("SizeThemeItems();", StringComparison.Ordinal) is >= 0 and var sized
+            && applied.IndexOf("PlaceLinkCards();", StringComparison.Ordinal) > sized, "the cards are placed after the items are sized");
+        var constructor = code[code.IndexOf("InitializeComponent();", StringComparison.Ordinal)..code.IndexOf("Loaded += OnLoaded;", StringComparison.Ordinal)];
+        Assert.Contains("SystemTextScale.Shared.Subscribe(this);", constructor, StringComparison.Ordinal);
+        Assert.Contains("Unloaded += (_, _) => SystemTextScale.Shared.Unsubscribe(this);", constructor, StringComparison.Ordinal);
+        Assert.True(
+            constructor.IndexOf("Loaded += (_, _) =>", StringComparison.Ordinal) < constructor.IndexOf("SystemTextScale.Shared.Subscribe(this);", StringComparison.Ordinal),
+            "the page subscribes when it loads, after the triggers subscribed in InitializeComponent");
+    }
+
+    /// <summary>The cards' one column and the Narrow state are the same rule at every width and scale.</summary>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1.5, 0)]
+    [InlineData(2, 0)]
+    [InlineData(2.25, 0)]
+    [InlineData(double.NaN, 0)]
+    [InlineData(1, 3)]
+    [InlineData(2, 3)]
+    public void TheCardColumns_AndTheNarrowState_AgreeAtEveryWidth(double scale, int contributed)
+    {
+        for (var width = 300d; width <= 2000; width += 0.5)
+        {
+            var narrow = SaContentWidthTrigger.Matches(width, 0, 700, scalesWithText: true, scale);
+            Assert.Equal(narrow, ServerMonitor.App.Views.SettingsLinkCardLayout.Columns(contributed, width, 0, scale) == 1);
+        }
+    }
+
+    private static string Body(string code, string signature)
+    {
+        var start = code.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(start >= 0, signature + " is missing");
+        var open = code.IndexOf('{', start);
+        var depth = 0;
+        for (var i = open; i < code.Length; i++)
+        {
+            if (code[i] == '{') depth++;
+            else if (code[i] == '}' && --depth == 0) return code[open..(i + 1)];
+        }
+
+        throw new InvalidOperationException(signature + " has no body.");
     }
 
     [Fact]

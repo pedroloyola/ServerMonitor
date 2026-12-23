@@ -127,6 +127,29 @@ public sealed class TextScaleSourceTests
         Assert.Equal([2d, 1d], second.Told);
     }
 
+    /// <summary>
+    /// SVA-21 PR A: the Settings triggers subscribe while the page is built, the page itself when it loads; each is told
+    /// in that order and already reads the new scale, so the page's own re-placing comes after the state moved.
+    /// </summary>
+    [Fact]
+    public void Listeners_AreToldInSubscriptionOrder_WithTheNewScaleAlreadyShared()
+    {
+        var queue = new Queue();
+        var source = new TextScaleSource(1, queue.Post);
+        var seen = new List<(string Who, double Shared)>();
+        var trigger = new Listener();
+        var page = new Listener();
+        trigger.OnTold = () => seen.Add(("trigger", source.Scale));
+        page.OnTold = () => seen.Add(("page", source.Scale));
+        source.Subscribe(trigger);
+        source.Subscribe(page);
+
+        source.OnSystemChanged(2);
+        queue.Run();
+
+        Assert.Equal([("trigger", 2d), ("page", 2d)], seen);
+    }
+
     [Fact]
     public void SubscribingTwice_TellsOnce()
     {

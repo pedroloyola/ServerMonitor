@@ -23,8 +23,11 @@
         <Style x:Key="SettingsThemeItemStyle" TargetType="RadioButton" BasedOn="{StaticResource SaSegmentedThemeItemStyle}">
             <Setter Property="Height" Value="Auto" />
             <Setter Property="MinHeight" Value="28" />
-            <!-- The width stays the shared fixed 88: the track allows dragging, and an auto-width item would re-measure
-                 when the predicted label turns Medium, which cancels the drag (Ui111DragContractTests, Cortex C-1). -->
+            <!-- The width stays a fixed number, never Auto: the track allows dragging, and an auto-width item would
+                 re-measure when the predicted label turns Medium, which cancels the drag (Ui111DragContractTests, Cortex
+                 C-1). The shared 88 is the minimum; SettingsPage sets the same width on the three items from the widest
+                 label in Medium at the current text scale (SettingsThemeItemLayout), on load and when the scale changes,
+                 never during a drag. -->
         </Style>
         <Style x:Key="SettingsSelectorPillStyle" TargetType="ComboBox" BasedOn="{StaticResource SaSelectorPillStyle}">
             <Setter Property="Height" Value="Auto" />
@@ -179,7 +182,7 @@
                                 <!-- UI.12 PEER-01: the group name lives on a peer-bearing host around the indicator + items panel. -->
                                 <primitives:SaGroupHost x:Uid="SettingsThemeGroup">
                                 <!-- UI.11 H01: the ONE sliding selection indicator sits behind the items (SaSlidingSelection). -->
-                                <Grid>
+                                <Grid x:Name="ThemeTrack">
                                     <Border IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
                                             primitives:SaSlidingSelection.AllowDrag="True"
                                             primitives:SaSlidingSelection.DurationKey="SaMotionSegmentSelectDuration"
@@ -189,25 +192,25 @@
                                          the arrows move AND select (SaGroupNavigation). -->
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource SaSpace4}"
                                                 primitives:SaGroupNavigation.Mode="SelectionFollowsFocus">
-                                        <RadioButton x:Uid="ThemeSystemOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
+                                        <RadioButton x:Name="ThemeSystemItem" x:Uid="ThemeSystemOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
                                                      IsChecked="{Binding SelectedThemeIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=0}">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <primitives:SaIcon Data="{StaticResource SaIconComputerData}" Size="14" VerticalAlignment="Center" />
-                                                <TextBlock x:Uid="ThemeSystemOptionText" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ThemeSystemLabel" x:Uid="ThemeSystemOptionText" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </RadioButton>
-                                        <RadioButton x:Uid="ThemeLightOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
+                                        <RadioButton x:Name="ThemeLightItem" x:Uid="ThemeLightOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
                                                      IsChecked="{Binding SelectedThemeIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=1}">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <primitives:SaIcon Data="{StaticResource SaIconSun03Data}" Size="14" VerticalAlignment="Center" />
-                                                <TextBlock x:Uid="ThemeLightOptionText" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ThemeLightLabel" x:Uid="ThemeLightOptionText" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </RadioButton>
-                                        <RadioButton x:Uid="ThemeDarkOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
+                                        <RadioButton x:Name="ThemeDarkItem" x:Uid="ThemeDarkOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
                                                      IsChecked="{Binding SelectedThemeIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=2}">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <primitives:SaIcon Data="{StaticResource SaIconMoon02Data}" Size="14" VerticalAlignment="Center" />
-                                                <TextBlock x:Uid="ThemeDarkOptionText" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="ThemeDarkLabel" x:Uid="ThemeDarkOptionText" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </RadioButton>
                                     </StackPanel>
