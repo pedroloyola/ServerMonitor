@@ -29,7 +29,11 @@ public sealed class SmallScreensTextScaleTests
     {
         Assert.Null(button.Attribute("Height"));
         Assert.Null(button.Attribute("MinHeight"));
-        var key = Attr(button, "Style")!.Replace("{StaticResource ", "").TrimEnd('}');
+        AssertStyleGrowsFromItsTier(d, Attr(button, "Style")!.Replace("{StaticResource ", "").TrimEnd('}'), tier, minHeight);
+    }
+
+    private static void AssertStyleGrowsFromItsTier(XDocument d, string key, string tier, string minHeight)
+    {
         var style = d.Descendants().Single(e => e.Name.LocalName == "Style" && (string?)e.Attribute(AppSourceTree.Xaml + "Key") == key);
         Assert.Equal("{StaticResource " + tier + "}", Attr(style, "BasedOn"));
         string? Setter(string property) => style.Elements().Where(e => Attr(e, "Property") == property).Select(e => Attr(e, "Value")).SingleOrDefault();
@@ -130,6 +134,11 @@ public sealed class SmallScreensTextScaleTests
         var next = Named(onboarding, "NextButton");
         AssertGrowsFromItsTier(onboarding, next, "SaOnboardingPrimaryButtonStyle", "44");
         Assert.Equal("True", (string?)next.Attribute(PrimitivesNs + "SaButtonText.Wraps"));
+        // The last step swaps the button to its secondary look: the view's own growing variant, never the app's fixed one.
+        AssertStyleGrowsFromItsTier(onboarding, "OnboardingGrowingSecondaryButtonStyle", "SaOnboardingSecondaryButtonStyle", "44");
+        var code = AppSourceTree.CodeWithoutComments("Controls/OnboardingView.xaml.cs");
+        Assert.Contains("NextButton.Style = (Style)Resources[step == 3 ? \"OnboardingGrowingSecondaryButtonStyle\" : \"OnboardingGrowingPrimaryButtonStyle\"];", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("NextButton.Style = (Style)Application.Current.Resources", code, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -6,6 +6,11 @@
  <Setter Property="Height" Value="Auto"/>
  <Setter Property="MinHeight" Value="44"/>
  </Style>
+ <!-- The last step's variant: the code swaps the button to it (OnboardingView.xaml.cs), so it grows the same way. -->
+ <Style x:Key="OnboardingGrowingSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource SaOnboardingSecondaryButtonStyle}">
+ <Setter Property="Height" Value="Auto"/>
+ <Setter Property="MinHeight" Value="44"/>
+ </Style>
  </UserControl.Resources>
  <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" IsTabStop="False">
  <!-- Figma 112:247/461/619: 1040x780, p36,48,36,48, g24; top 40 clears native captions (DERIVED). Same native window, no sidebar or window resize. -->
