@@ -39,8 +39,12 @@ internal static class QaLayoutProbe
     // An items repeater parks the elements it recycles far outside the window: not on screen, not a finding.
     private const double ParkedAt = -5000;
 
-    /// <summary>One screen of a tour: how to get there and the element that holds it. The name is ours, never a text.</summary>
-    private sealed record ProbeScreen(string Name, Func<DependencyObject, bool> IsRoot, Func<Task>? Open = null);
+    /// <summary>
+    /// One screen of a tour: how to get there and the element that holds it. The name is ours, never a text. A screen that
+    /// turns into an icon rail (the sidebar) is captured empty below <see cref="ShellLayout.RailBreakpoint"/>, and only
+    /// there: at a wider window no text is still an error.
+    /// </summary>
+    private sealed record ProbeScreen(string Name, Func<DependencyObject, bool> IsRoot, Func<Task>? Open = null, bool IconRailWhenNarrow = false);
 
     public static bool IsRequested() => QaLayoutProbePolicy.IsRequested(Environment.GetCommandLineArgs(), isDebugBuild: true);
 
@@ -128,7 +132,7 @@ internal static class QaLayoutProbe
                 new("Settings", node => node is SettingsPage),
                 new("SettingsData", node => node is SettingsDataPage, Go(() => navigation.GoToSettings(SettingsSection.Data))),
                 new("Overview", node => node is DashboardPage, Go(navigation.GoToDashboard)),
-                new("Sidebar", node => node is SaSidebar),
+                new("Sidebar", node => node is SaSidebar, IconRailWhenNarrow: true),
                 new("Servers", node => node is ServersPage, Go(navigation.GoToServers)),
                 Detail("ServerDetail.healthy", "prod-web-01"),
                 Detail("ServerDetail.offline", "backup-nas"),
@@ -164,7 +168,7 @@ internal static class QaLayoutProbe
         window.AppWindow.Resize(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(heightDips * rasterization)));
         var root = await SettledAsync(content, screen);
         var texts = Measure(root);
-        if (texts.Count == 0) throw new InvalidOperationException("The screen shows no text.");
+        if (texts.Count == 0 && !(screen.IconRailWhenNarrow && dips < ShellLayout.RailBreakpoint)) throw new InvalidOperationException("The screen shows no text.");
         var (visibleLeft, visibleWidth) = VisibleArea(root);
         return new(name, dips, WidthState(root), texts, visibleLeft, visibleWidth, screen.Name);
     }

@@ -32,7 +32,7 @@ param(
     [string[]]$Languages = @('en-US', 'pt-PT', 'pt-BR'),
     [int]$LaunchTimeoutSeconds = 60,
     [int]$ParallelLaunches = 6,
-    [int]$BudgetSeconds = 150
+    [int]$BudgetSeconds = 165
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,7 +103,7 @@ try {
             $Exe = $using:Exe
             $watch = $using:watch
             ${function:Invoke-QaLaunch} = $using:launchFunction
-            $run = [ordered]@{ Scale = $scale; Language = $launch.Language; Tour = $launch.Tour; SeenScale = $null; Seconds = 0; Captures = @(); Findings = @(); Error = $null }
+            $run = [ordered]@{ Scale = $scale; Language = $launch.Language; Tour = $launch.Tour; SeenScale = $null; Seconds = 0; Captures = @(); Findings = @(); Error = $null; Retried = $null }
             $began = $watch.Elapsed.TotalSeconds
             try {
                 $left = [int][math]::Floor($using:BudgetSeconds - $began)
@@ -120,15 +120,26 @@ try {
                     default         { throw "NOT MEASURED: unknown tour $($launch.Tour)" }
                 }
                 $arguments += "--qa-ui-language=$($launch.Language)"
-                $app = Invoke-QaLaunch $launcher $Exe $arguments
-                $timeout = [math]::Min($using:LaunchTimeoutSeconds, $left)
-                if (-not $app.Process.WaitForExit($timeout * 1000)) {
-                    $current = Get-Process -Id $app.Pid -ErrorAction SilentlyContinue
-                    if ($current -and $current.StartTime -eq $app.StartTime) { Stop-Process -Id $app.Pid -Force }
-                    throw "NOT MEASURED: no exit within $timeout s"
+                # A launch that dies without a report (a crash of the host, not a finding) gets one more try inside the
+                # budget; the summary names it, so a retried launch is never mistaken for a clean one.
+                $file = $null
+                for ($attempt = 1; $attempt -le 2 -and -not $file; $attempt++) {
+                    if ($attempt -gt 1) {
+                        $left = [int][math]::Floor($using:BudgetSeconds - $watch.Elapsed.TotalSeconds)
+                        if ($left -lt 5) { throw "NOT MEASURED: $($run.Retried), no time left to try again" }
+                    }
+                    $app = Invoke-QaLaunch $launcher $Exe $arguments
+                    $timeout = [math]::Min($using:LaunchTimeoutSeconds, $left)
+                    if (-not $app.Process.WaitForExit($timeout * 1000)) {
+                        $current = Get-Process -Id $app.Pid -ErrorAction SilentlyContinue
+                        if ($current -and $current.StartTime -eq $app.StartTime) { Stop-Process -Id $app.Pid -Force }
+                        throw "NOT MEASURED: no exit within $timeout s"
+                    }
+                    $candidate = Join-Path $using:qaRoot "$($app.Pid)\layout-probe.json"
+                    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $file = $candidate }
+                    elseif ($attempt -eq 1) { $run.Retried = "exit $($app.Process.ExitCode) and no report" }
+                    else { throw "NOT MEASURED: exit $($app.Process.ExitCode) and no report, twice" }
                 }
-                $file = Join-Path $using:qaRoot "$($app.Pid)\layout-probe.json"
-                if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "NOT MEASURED: exit $($app.Process.ExitCode) and no report" }
                 $report = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
                 $run.SeenScale = [double]$report.SystemTextScale
                 $run.Findings = @($report.Findings)
@@ -196,6 +207,7 @@ $lines.Add("Wall clock: $([math]::Round($watch.Elapsed.TotalSeconds)) s for $($r
 $wrongScale = @($runs | Where-Object { $null -ne $_.SeenScale -and [math]::Abs($_.SeenScale - $_.Scale / 100) -ge 0.005 })
 $lines.Add("Launches that saw another text scale than the one set: $($wrongScale.Count).")
 foreach ($run in $failed) { $lines.Add("- $($run.Scale) % $($run.Language) $($run.Tour): $($run.Error)") }
+foreach ($run in @($runs | Where-Object { $_.Retried })) { $lines.Add("- $($run.Scale) % $($run.Language) $($run.Tour): tried again after $($run.Retried)") }
 $lines.Add('')
 $lines.Add('Counts above 100 % are only what the 100 % run of the same language, screen and width does not show; "also at 100 %" is the rest. Measured = languages x widths.')
 $lines.Add('')
