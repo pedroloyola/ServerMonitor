@@ -133,4 +133,77 @@ public sealed class QaLayoutProbeAnalysisTests
 
         Assert.Equal("narrow", finding.Width);
     }
+
+    // SVA-21 PR A: a theme item is a fixed-size parent; its one-line label at a large text scale can need more.
+    private static QaLayoutText InItem(double required, double clipX = 0, double clipWidth = 88) =>
+        Text("SettingsPage/RadioButton#ThemeSystemItem/StackPanel[0]/TextBlock#ThemeSystemLabel", x: 31, y: 7, width: 50, height: 14) with
+        {
+            RequiredWidth = required, ClipX = clipX, ClipY = 0, ClipWidth = clipWidth, ClipHeight = 28,
+            ClipPath = "SettingsPage/RadioButton#ThemeSystemItem",
+        };
+
+    [Fact]
+    public void ALabelThatSticksOutOfItsFixedSizeItem_IsClippedByParent()
+    {
+        var finding = Assert.Single(Analyze(InItem(required: 69)));
+
+        Assert.Equal("clipped-by-parent", finding.Kind);
+        Assert.Equal("SettingsPage/RadioButton#ThemeSystemItem/StackPanel[0]/TextBlock#ThemeSystemLabel", finding.Path);
+        Assert.Equal("right +12 of SettingsPage/RadioButton#ThemeSystemItem", finding.Detail);
+    }
+
+    [Theory]
+    [InlineData(57, false)] // ends at 88: fits
+    [InlineData(58, false)] // 1 DIP over: rounding, within the tolerance
+    [InlineData(58.5, true)]
+    public void ALabelInsideItsItem_IsNotAFinding_UpToTheTolerance(double required, bool clipped)
+    {
+        Assert.Equal(clipped, Analyze(InItem(required)).Any(f => f.Kind == "clipped-by-parent"));
+    }
+
+    [Fact]
+    public void TheLabelsOwnWidth_CountsWhenItIsWiderThanWhatItNeeds()
+    {
+        Assert.Equal("right +12", QaLayoutProbeAnalysis.OutsideParent(InItem(required: double.NaN) with { Width = 69 }));
+    }
+
+    [Fact]
+    public void EverySideIsReported()
+    {
+        var text = Text(x: -3, y: -4, width: 110, height: 30) with { ClipX = 0, ClipY = 0, ClipWidth = 100, ClipHeight = 20 };
+
+        Assert.Equal("left +3, top +4, right +7, bottom +6", QaLayoutProbeAnalysis.OutsideParent(text));
+    }
+
+    [Fact]
+    public void ATextWithNoClippingAncestor_IsNeverClippedByParent()
+    {
+        var free = Text(width: 500) with { RequiredWidth = 900 };
+
+        Assert.Null(QaLayoutProbeAnalysis.OutsideParent(free));
+        Assert.Empty(Analyze(free));
+        Assert.Null(QaLayoutProbeAnalysis.OutsideParent(InItem(required: 200) with { ClipWidth = double.NaN }));
+    }
+
+    [Fact]
+    public void TheReportSchema_NamesTheNewKind()
+    {
+        Assert.Equal("serveralyzer.qa.layout-probe/2", QaLayoutProbeReport.SchemaId);
+    }
+
+    /// <summary>The first hosted run of the parent check: a NaN field made the serializer throw, so no report at all.</summary>
+    [Fact]
+    public void AReportWithUnmeasuredFields_IsStillWritten_AndReadBack()
+    {
+        var text = Text() with { RequiredWidth = double.NaN };
+        var report = new QaLayoutProbeReport(QaLayoutProbeReport.SchemaId, "now", "en-US", 2, [new QaLayoutCapture("wide", 1280, "Wide", [text])], [], null);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(report, QaLayoutProbeReport.JsonOptions);
+        var back = System.Text.Json.JsonSerializer.Deserialize<QaLayoutProbeReport>(json, QaLayoutProbeReport.JsonOptions)!;
+
+        var read = Assert.Single(Assert.Single(back.Captures).Texts);
+        Assert.True(double.IsNaN(read.RequiredWidth));
+        Assert.True(double.IsNaN(read.ClipX));
+        Assert.Null(read.ClipPath);
+    }
 }

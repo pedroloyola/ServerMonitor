@@ -62,7 +62,9 @@ public sealed partial class XamlContractAndResourceGuardTests
             // UI.5 fix round 2 (Prism C1 M-8): the Narrow state spaces these rows.
             "ThemeRow", "CompactRow",
             // M15.4a: the host of contributed Settings sections (filled from code-behind, collapsed when empty).
-            "ContributedSections", "WidthStates", "Narrow"],
+            "ContributedSections", "WidthStates", "Narrow",
+            // SVA-21 PR A: the theme items are sized from their labels; the drag captures on ThemeTrack.
+            "ThemeTrack", "ThemeSystemItem", "ThemeLightItem", "ThemeDarkItem", "ThemeSystemLabel", "ThemeLightLabel", "ThemeDarkLabel"],
         // UI.5 Server Detail: WidthStates setters + code-behind focus (HistoryRow / WorkloadsRow / RefreshButton).
         ["Views/ServerDetailPage.xaml"] = ["PageViewport", "PageScroll", "PageRoot", "IdentityGrid", "IdentityActions", "ServerNameHeading", "RefreshButton",
             "CollectingColumns", "MetricsGrid", "MetricsColumn2", "MetricsColumn3", "MemoryCard", "DiskCard", "DeeperGrid", "DeeperColumn2",

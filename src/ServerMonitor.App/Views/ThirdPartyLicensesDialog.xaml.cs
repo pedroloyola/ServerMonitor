@@ -1,11 +1,9 @@
 using Microsoft.Extensions.Logging;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using ServerMonitor.App.Services;
-using Windows.UI.ViewManagement;
 
 namespace ServerMonitor.App.Views;
 
@@ -15,11 +13,10 @@ namespace ServerMonitor.App.Views;
 /// in Medium, the copyright and licence below it). A file with an unexpected shape is shown as its raw text, the others
 /// stay formatted; when any file is missing or unreadable, one short localized line says so above the rest.
 /// </summary>
-public sealed partial class ThirdPartyLicensesDialog : ContentDialog
+public sealed partial class ThirdPartyLicensesDialog : ContentDialog, ITextScaleListener
 {
     private readonly ThirdPartyNoticesReader _reader;
     private readonly ILogger _logger;
-    private readonly UISettings _uiSettings = new();
     private bool _isClosed;
 
     public ThirdPartyLicensesDialog(ThirdPartyNoticesReader reader, ILogger logger)
@@ -37,7 +34,8 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
             root.Changed += OnXamlRootChanged;
         }
 
-        _uiSettings.TextScaleFactorChanged += OnTextScaleFactorChanged;
+        // SVA-21: the shared text scale (one system subscription for the app), already on the UI thread.
+        SystemTextScale.Shared.Subscribe(this);
 
         ThirdPartyNoticesSet notices;
         try
@@ -69,7 +67,7 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
     private void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args)
     {
         _isClosed = true;
-        _uiSettings.TextScaleFactorChanged -= OnTextScaleFactorChanged;
+        SystemTextScale.Shared.Unsubscribe(this);
         if (XamlRoot is { } root)
         {
             root.Changed -= OnXamlRootChanged;
@@ -156,19 +154,18 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
     {
         if (XamlRoot is { } root)
         {
-            NoticesSurface.Height = ThirdPartyLicensesLayout.NoticesAreaHeight(root.Size.Height, _uiSettings.TextScaleFactor);
+            NoticesSurface.Height = ThirdPartyLicensesLayout.NoticesAreaHeight(root.Size.Height, SystemTextScale.Shared.Scale);
         }
     }
 
     private void OnXamlRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitNoticesArea();
 
-    // Raised off the UI thread.
-    private void OnTextScaleFactorChanged(UISettings sender, object args) =>
-        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+    // Told on the UI thread by the shared source.
+    void ITextScaleListener.OnTextScaleChanged(double scale)
+    {
+        if (!_isClosed)
         {
-            if (!_isClosed)
-            {
-                FitNoticesArea();
-            }
-        });
+            FitNoticesArea();
+        }
+    }
 }

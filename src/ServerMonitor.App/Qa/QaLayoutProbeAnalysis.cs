@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ServerMonitor.App.Qa;
 
@@ -10,6 +12,10 @@ namespace ServerMonitor.App.Qa;
 /// to show how many texts wrap only because of rounding (SVA-21 PR 0, the first hosted run).</param>
 /// <param name="NaturalLineHeight">Height of one line of the same font with no fixed LineHeight, measured live (so it
 /// carries the system text scale, which WinUI applies non-linearly).</param>
+/// <param name="RequiredWidth">The width the text needs on one line when it does not wrap (NaN for a wrapping text, whose
+/// width is the room it was given).</param>
+/// <param name="ClipX">Bounds of the nearest ancestor that clips the text or has a fixed size (Width, Height, MaxWidth,
+/// MaxHeight or a Clip), in the same coordinates; NaN when there is none below the page or its scroller.</param>
 public sealed record QaLayoutText(
     string Path,
     double X,
@@ -22,12 +28,18 @@ public sealed record QaLayoutText(
     double NaturalLineHeight,
     double LineHeight,
     int MaxLines,
-    bool IsTextTrimmed);
+    bool IsTextTrimmed,
+    double RequiredWidth = double.NaN,
+    double ClipX = double.NaN,
+    double ClipY = double.NaN,
+    double ClipWidth = double.NaN,
+    double ClipHeight = double.NaN,
+    string? ClipPath = null);
 
 /// <summary>One window width: the page's WidthStates state and every visible text.</summary>
 public sealed record QaLayoutCapture(string Width, double WindowWidthDips, string? WidthState, IReadOnlyList<QaLayoutText> Texts);
 
-/// <summary>One finding. Kinds: trimmed, clipped-vertically, cramped-line, overlap.</summary>
+/// <summary>One finding. Kinds: trimmed, clipped-vertically, clipped-by-parent, cramped-line, overlap.</summary>
 public sealed record QaLayoutFinding(string Width, string Kind, string Path, string Detail);
 
 /// <summary>The --qa-layout-probe report (layout-probe.json).</summary>
@@ -40,7 +52,15 @@ public sealed record QaLayoutProbeReport(
     IReadOnlyList<QaLayoutFinding> Findings,
     string? Error)
 {
-    public const string SchemaId = "serveralyzer.qa.layout-probe/1";
+    public const string SchemaId = "serveralyzer.qa.layout-probe/2";
+
+    /// <summary>How the report is written: indented, and a NaN (a text with no clipping ancestor, or one that wraps) is
+    /// written as "NaN" instead of failing the whole report.</summary>
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
 }
 
 /// <summary>
@@ -96,6 +116,11 @@ public static class QaLayoutProbeAnalysis
                     findings.Add(new(capture.Width, "clipped-vertically", text.Path, $"needs {F(text.RequiredHeight)}, has {F(text.Height)}"));
                 }
 
+                if (OutsideParent(text) is { } outside)
+                {
+                    findings.Add(new(capture.Width, "clipped-by-parent", text.Path, $"{outside} of {text.ClipPath}"));
+                }
+
                 if (text.LineHeight > 0 && text.LineHeight < text.NaturalLineHeight * CrampedRatio)
                 {
                     findings.Add(new(capture.Width, "cramped-line", text.Path, $"line {F(text.LineHeight)}, natural {F(text.NaturalLineHeight)}"));
@@ -115,6 +140,34 @@ public static class QaLayoutProbeAnalysis
         }
 
         return findings;
+    }
+
+    /// <summary>
+    /// SVA-21 PR A. A text whose box goes outside the nearest ancestor that clips it or has a fixed size (a button, a
+    /// selector item) by more than <see cref="Tolerance"/>: what sticks out is cut, even when the text has the height it
+    /// needs. The box is the text's own, widened to <see cref="QaLayoutText.RequiredWidth"/> for a text that does not
+    /// wrap. Null when it fits or there is no such ancestor; else which sides stick out and by how much.
+    /// </summary>
+    public static string? OutsideParent(QaLayoutText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!double.IsFinite(text.ClipX) || !double.IsFinite(text.ClipY) || !double.IsFinite(text.ClipWidth) || !double.IsFinite(text.ClipHeight))
+        {
+            return null;
+        }
+
+        var width = double.IsFinite(text.RequiredWidth) ? Math.Max(text.Width, text.RequiredWidth) : text.Width;
+        var sides = new List<string>();
+        Side(sides, "left", text.ClipX - text.X);
+        Side(sides, "top", text.ClipY - text.Y);
+        Side(sides, "right", text.X + width - (text.ClipX + text.ClipWidth));
+        Side(sides, "bottom", text.Y + text.Height - (text.ClipY + text.ClipHeight));
+        return sides.Count == 0 ? null : string.Join(", ", sides);
+    }
+
+    private static void Side(List<string> sides, string name, double overflow)
+    {
+        if (overflow > Tolerance) sides.Add($"{name} +{F(overflow)}");
     }
 
     /// <summary>Both rectangles share more than <see cref="Tolerance"/> DIPs on each axis.</summary>

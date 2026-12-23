@@ -1,3 +1,5 @@
+using ServerMonitor.App.Services;
+
 namespace ServerMonitor.App.Views;
 
 /// <summary>
@@ -47,10 +49,12 @@ internal static class SettingsLinkCardLayout
     /// FIX-OVERVIEW-FIT D-3: the columns in use. The wide count (three with a contributed card, two without) only when
     /// the widest card text fits its column on one line; otherwise one per row (the Narrow arrangement). Driven by the
     /// viewport and the texts, never by the cards' own width, so it cannot oscillate. The boundary fits.
+    /// SVA-21: the 700 breakpoint compares the viewport divided by the text scale (the page's WidthStates rule), so at
+    /// 200 % the cards go one per row below 1400; the text room stays in real pixels (the texts are measured scaled).
     /// </summary>
-    internal static int Columns(int contributed, double viewport, double widestText)
+    internal static int Columns(int contributed, double viewport, double widestText, double textScale = 1)
     {
-        if (viewport < NarrowViewport)
+        if (TextScaleSource.EffectiveWidth(viewport, textScale) < NarrowViewport)
         {
             return 1;
         }

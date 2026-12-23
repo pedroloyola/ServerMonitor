@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    SVA-21 PR 0 (spike, informational). Runs the Debug --qa-layout-probe harness at text scale 100/150/200 % in en-US,
-    pt-PT and pt-BR, and summarises what got trimmed, clipped, cramped or overlapped in Settings (Narrow and Wide).
+    SVA-21 PR 0 (spike, informational). Runs the Debug --qa-layout-probe harness at text scale 100/150/200/225 % in en-US,
+    pt-PT and pt-BR, and summarises what got trimmed, clipped (by its own height or by a fixed-size parent), cramped or overlapped in Settings (Narrow and Wide).
 
 .DESCRIPTION
     The system text scale is HKCU\Software\Microsoft\Accessibility\TextScaleFactor, a setting of the whole Windows
@@ -22,7 +22,7 @@ param(
     [string]$Exe,
     [switch]$OnDisposableRunner,
     [switch]$GuardOnly,
-    [int[]]$Scales = @(100, 150, 200),
+    [int[]]$Scales = @(100, 150, 200, 225),
     [string[]]$Languages = @('en-US', 'pt-PT', 'pt-BR'),
     [int]$LaunchTimeoutSeconds = 30
 )
@@ -112,12 +112,12 @@ $lines.Add("Wall clock: $([math]::Round($watch.Elapsed.TotalSeconds)) s for $($r
 $lines.Add('')
 $lines.Add('Rounding = texts that wrap only when measured at their exact layout-rounded width: not findings, counted to show the width allowance at work.')
 $lines.Add('')
-$lines.Add('| Scale | Language | Host honoured it | States (narrow / wide) | trimmed | clipped | cramped | overlap | rounding | Error |')
-$lines.Add('|---|---|---|---|---|---|---|---|---|---|')
+$lines.Add('| Scale | Language | Host honoured it | States (narrow / wide) | trimmed | clipped | by parent | cramped | overlap | rounding | Error |')
+$lines.Add('|---|---|---|---|---|---|---|---|---|---|---|')
 foreach ($run in $runs) {
     $honoured = if ($null -eq $run.SeenScale) { '?' } elseif ([math]::Abs($run.SeenScale - $run.Scale / 100) -lt 0.005) { "yes ($($run.SeenScale))" } else { "NO (saw $($run.SeenScale))" }
     $states = '-'
-    $counts = @{ 'trimmed' = 0; 'clipped-vertically' = 0; 'cramped-line' = 0; 'overlap' = 0 }
+    $counts = @{ 'trimmed' = 0; 'clipped-vertically' = 0; 'clipped-by-parent' = 0; 'cramped-line' = 0; 'overlap' = 0 }
     $rounding = 0
     if ($run.Report) {
         $states = (@($run.Report.Captures | ForEach-Object { if ($_.WidthState) { $_.WidthState } else { '?' } }) -join ' / ')
@@ -129,7 +129,7 @@ foreach ($run in $runs) {
             }
         }
     }
-    $lines.Add("| $($run.Scale) % | $($run.Language) | $honoured | $states | $($counts['trimmed']) | $($counts['clipped-vertically']) | $($counts['cramped-line']) | $($counts['overlap']) | $rounding | $($run.Error) |")
+    $lines.Add("| $($run.Scale) % | $($run.Language) | $honoured | $states | $($counts['trimmed']) | $($counts['clipped-vertically']) | $($counts['clipped-by-parent']) | $($counts['cramped-line']) | $($counts['overlap']) | $rounding | $($run.Error) |")
 }
 
 $lines.Add('')

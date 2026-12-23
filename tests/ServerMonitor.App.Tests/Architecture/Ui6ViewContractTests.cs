@@ -69,8 +69,14 @@ public sealed class Ui6ViewContractTests
         var triggers=doc.Descendants().Where(e=>e.Name.LocalName=="SaContentWidthTrigger").ToArray();
         Assert.NotEmpty(triggers);
         Assert.All(triggers,e=>Assert.Equal("{Binding ElementName=PageViewport}",A(e,"Source")));
-        foreach(var width in new[]{480d,560d,600d,620d,640d,700d,832d,900d,912d,1040d,1120d,1232d})
-            Assert.Single(triggers,e=>SaContentWidthTrigger.Matches(width,double.Parse(A(e,"MinWidth")!),A(e,"MaxWidth") is {} max?double.Parse(max):double.MaxValue));
+        // SVA-21: one active state per group at every width and text scale (Settings has a stacking group on the scaled
+        // width and a margin group on the real one).
+        var groups=triggers.GroupBy(e=>e.Ancestors().First(a=>a.Name.LocalName=="VisualStateGroup")).ToArray();
+        foreach(var group in groups)
+        foreach(var scale in new[]{1d,1.5d,2d,2.25d})
+        foreach(var width in new[]{480d,560d,600d,620d,640d,700d,832d,900d,912d,1040d,1120d,1232d,1400d,1575d,2800d})
+            Assert.Single(group,e=>SaContentWidthTrigger.Matches(width,double.Parse(A(e,"MinWidth")!),A(e,"MaxWidth") is {} max?double.Parse(max):double.MaxValue,
+                A(e,"ScalesWithText")=="True",scale));
         var heading=Assert.Single(doc.Descendants(),e=>A(e,"AutomationProperties.HeadingLevel")=="Level1");
         Assert.Equal("False",A(heading,"IsTabStop")); Assert.Equal("SaHeadingHost", heading.Name.LocalName);
         Assert.Equal("False", A(Assert.Single(heading.Elements()), "IsTextSelectionEnabled"));

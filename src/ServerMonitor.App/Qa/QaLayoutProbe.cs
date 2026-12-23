@@ -110,11 +110,16 @@ internal static class QaLayoutProbe
             {
                 if (text.ActualWidth <= 0 || text.ActualHeight <= 0 || !IsShown(text, page)) continue;
                 var origin = text.TransformToVisual(page).TransformPoint(new Point(0, 0));
+                var (clip, clipPath) = ClippingAncestor(text, page, path);
+                var clipOrigin = clip?.TransformToVisual(page).TransformPoint(new Point(0, 0));
                 result.Add(new(
                     path, origin.X, origin.Y, text.ActualWidth, text.ActualHeight,
                     RequiredHeight(host, text, QaLayoutProbeAnalysis.MeasureWidth(text.ActualWidth)),
                     RequiredHeight(host, text, text.ActualWidth), text.FontSize, NaturalLineHeight(host, text),
-                    text.LineHeight, text.MaxLines, text.IsTextTrimmed));
+                    text.LineHeight, text.MaxLines, text.IsTextTrimmed,
+                    text.TextWrapping == TextWrapping.NoWrap ? RequiredWidth(host, text) : double.NaN,
+                    clipOrigin?.X ?? double.NaN, clipOrigin?.Y ?? double.NaN,
+                    clip?.ActualWidth ?? double.NaN, clip?.ActualHeight ?? double.NaN, clipPath));
             }
 
             return result;
@@ -131,6 +136,52 @@ internal static class QaLayoutProbe
     {
         var clone = Clone(text, text.LineHeight);
         return MeasureIn(host, clone, width);
+    }
+
+    // The one-line width of a text that does not wrap, from a live clone with no width limit.
+    private static double RequiredWidth(Canvas host, TextBlock text)
+    {
+        var clone = Clone(text, text.LineHeight);
+        host.Children.Add(clone);
+        try
+        {
+            clone.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return clone.DesiredSize.Width;
+        }
+        finally
+        {
+            host.Children.Remove(clone);
+        }
+    }
+
+    // SVA-21 PR A: the nearest ancestor below the page that cuts what sticks out of it: one with a fixed size (Width,
+    // Height, MaxWidth or MaxHeight set) or a Clip. A scroller ends the search: what it holds scrolls, it is not cut.
+    // The path is the ancestor's prefix of the text's own path (element names only, no text).
+    private static (FrameworkElement? Element, string? Path) ClippingAncestor(TextBlock text, UIElement page, string textPath)
+    {
+        var depth = 0;
+        for (var current = VisualTreeHelper.GetParent(text); current is not null && !ReferenceEquals(current, page); current = VisualTreeHelper.GetParent(current))
+        {
+            depth++;
+            if (current is ScrollViewer or ScrollContentPresenter) return (null, null);
+            if (current is FrameworkElement element && (IsFixed(element) || element.Clip is not null))
+            {
+                return (element, AncestorPath(textPath, depth));
+            }
+        }
+
+        return (null, null);
+    }
+
+    private static bool IsFixed(FrameworkElement element) =>
+        double.IsFinite(element.Width) || double.IsFinite(element.Height)
+        || double.IsFinite(element.MaxWidth) || double.IsFinite(element.MaxHeight);
+
+    private static string AncestorPath(string textPath, int depth)
+    {
+        var end = textPath.Length;
+        for (var i = 0; i < depth && end > 0; i++) end = textPath.LastIndexOf('/', end - 1);
+        return end > 0 ? textPath[..end] : textPath;
     }
 
     private static double NaturalLineHeight(Canvas host, TextBlock text)
@@ -237,7 +288,7 @@ internal static class QaLayoutProbe
         Directory.CreateDirectory(directory);
         File.WriteAllText(
             Path.Combine(directory, QaLayoutProbePolicy.ReportFileName),
-            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(report, QaLayoutProbeReport.JsonOptions));
     }
 
     private static string Now() => DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);

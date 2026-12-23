@@ -87,9 +87,31 @@ public sealed partial class Ui10PolishGuardTests
         var failures = new List<string>();
         foreach (var file in AppSourceTree.Files(".xaml").Where(file => !AppSourceTree.IsUnderStyles(file)))
         {
-            foreach (var button in AppSourceTree.LoadXaml(file).Descendants(Ns + "Button"))
+            var document = AppSourceTree.LoadXaml(file);
+            // SVA-21: a page-local Button style based on a tiered one may only turn the tier's Height into its minimum
+            // (Height Auto + MinHeight = the tier), so the pill is exact at 100 % and grows with the text size; never a radius.
+            var local = document.Descendants(Ns + "Style")
+                .Where(e => (string?)e.Attribute("TargetType") == "Button" && e.Attribute(X + "Key") is not null)
+                .ToDictionary(e => (string)e.Attribute(X + "Key")!, e => e, StringComparer.Ordinal);
+            foreach (var (key, localStyle) in local)
+            {
+                var basedOn = StyleKey((string?)localStyle.Attribute("BasedOn"));
+                if (basedOn is null || !tiered.Contains(basedOn))
+                    continue;
+                var setters = localStyle.Elements(Ns + "Setter")
+                    .ToDictionary(e => (string)e.Attribute("Property")!, e => (string?)e.Attribute("Value"), StringComparer.Ordinal);
+                if (setters.ContainsKey("CornerRadius"))
+                    failures.Add($"{file}: local style {key} ({basedOn}) sets CornerRadius");
+                if (setters.TryGetValue("Height", out var height)
+                    && (height != "Auto" || !setters.TryGetValue("MinHeight", out var min) || min != Effective(styles, basedOn, "Height")))
+                    failures.Add($"{file}: local style {key} ({basedOn}) sets Height=\"{height}\" without MinHeight at the tier");
+            }
+
+            foreach (var button in document.Descendants(Ns + "Button"))
             {
                 var style = StyleKey((string?)button.Attribute("Style"));
+                if (style is not null && local.TryGetValue(style, out var own))
+                    style = StyleKey((string?)own.Attribute("BasedOn"));
                 if (style is null || !tiered.Contains(style))
                     continue;
                 foreach (var property in new[] { "Height", "CornerRadius" })

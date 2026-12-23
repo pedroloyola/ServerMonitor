@@ -1,6 +1,8 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using ServerMonitor.App.Controls.Primitives;
 using ServerMonitor.App.Services;
 using ServerMonitor.App.ViewModels;
@@ -11,12 +13,13 @@ namespace ServerMonitor.App.Views;
 /// "Definições", the General Settings sub-page (UI.5 §4; "Dados e servidores" is <see cref="SettingsDataPage"/>).
 /// A singleton: code-behind is view logic only (bringing the Background section into view).
 /// </summary>
-public sealed partial class SettingsPage : Page, ISettingsNavigationTarget
+public sealed partial class SettingsPage : Page, ISettingsNavigationTarget, ITextScaleListener
 {
     private readonly List<(RealizedShellLink Link, Button Card, SettingsLinkCardContent Content)> _linkCards = [];
     private ColumnDefinition? _cardColumn;
     private readonly ShellContributionHost _contributions;
     private readonly INavigationService _navigation;
+    private bool _themeItemsPending;
 
     public SettingsPage(
         SettingsViewModel viewModel,
@@ -41,6 +44,19 @@ public sealed partial class SettingsPage : Page, ISettingsNavigationTarget
         SizeChanged += (_, _) => PlaceLinkCards();
         DataDisclosureText.SizeChanged += (_, _) => PlaceLinkCards();
         AboutDisclosureText.SizeChanged += (_, _) => PlaceLinkCards();
+        // SVA-21: a text-scale change while the page is open crosses the scaled 700 through WidthStates (the trigger
+        // listens to the shared source), and resizes the card texts above; both re-place the cards. The page is also
+        // told the change itself (OnTextScaleChanged), so the cards are placed once more after the new scale is the
+        // shared one and the state has moved, whatever order the text resize and the trigger came in.
+        Loaded += (_, _) =>
+        {
+            SystemTextScale.Shared.Subscribe(this);
+            SizeThemeItems();
+        };
+        Unloaded += (_, _) => SystemTextScale.Shared.Unsubscribe(this);
+        // A drag that held the theme track when the scale changed: the items are sized once it lets go.
+        ThemeTrack.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => SizeThemeItemsIfPending()), handledEventsToo: true);
+        ThemeTrack.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => SizeThemeItemsIfPending()), handledEventsToo: true);
         Loaded += OnLoaded;
     }
 
@@ -93,7 +109,7 @@ public sealed partial class SettingsPage : Page, ISettingsNavigationTarget
     private void PlaceLinkCards()
     {
         var count = _linkCards.Count;
-        var columns = SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText());
+        var columns = SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText(), SystemTextScale.Shared.Scale);
         var stacked = columns == 1;
         var (aboutRow, aboutColumn) = SettingsLinkCardLayout.Place(SettingsLinkCardLayout.AboutSequence(count), columns);
         Grid.SetRow(AboutDisclosure, aboutRow);
@@ -115,6 +131,71 @@ public sealed partial class SettingsPage : Page, ISettingsNavigationTarget
             var (row, column) = SettingsLinkCardLayout.Place(SettingsLinkCardLayout.ContributedSequence(i), columns);
             Grid.SetRow(_linkCards[i].Card, row);
             Grid.SetColumn(_linkCards[i].Card, column);
+        }
+    }
+
+    /// <summary>
+    /// SVA-21 PR A: told by the shared source on the UI thread, after <see cref="TextScaleSource.Scale"/> holds the new
+    /// value. The work runs on the next dispatcher turn at Low priority: after every listener (the WidthStates triggers
+    /// included) was told, the state has moved and the texts were re-measured at the new scale.
+    /// </summary>
+    void ITextScaleListener.OnTextScaleChanged(double scale) =>
+        DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, OnTextScaleApplied);
+
+    private void OnTextScaleApplied()
+    {
+        SizeThemeItems();
+        PlaceLinkCards();
+    }
+
+    /// <summary>
+    /// SVA-21 PR A: the three theme items get one fixed width for the current text scale (SettingsThemeItemLayout): the
+    /// widest label measured in Medium. Run on load and on a scale change only, never from a size change, so a label
+    /// turning Medium under a drag never moves the items. While the track (the panel the drag captures on) holds the
+    /// pointer, it waits for the release.
+    /// </summary>
+    private void SizeThemeItems()
+    {
+        if (ThemeTrack.PointerCaptures is { Count: > 0 })
+        {
+            _themeItemsPending = true;
+            return;
+        }
+
+        _themeItemsPending = false;
+        var widest = 0d;
+        foreach (var label in (TextBlock[])[ThemeSystemLabel, ThemeLightLabel, ThemeDarkLabel])
+        {
+            widest = Math.Max(widest, MediumWidth(label));
+        }
+
+        var width = SettingsThemeItemLayout.Width(widest);
+        foreach (var item in (RadioButton[])[ThemeSystemItem, ThemeLightItem, ThemeDarkItem])
+        {
+            if (item.Width != width) item.Width = width;
+        }
+    }
+
+    private void SizeThemeItemsIfPending()
+    {
+        if (_themeItemsPending) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, SizeThemeItems);
+    }
+
+    /// <summary>The one-line width of a theme label in Medium (the checked weight), its own weight restored after.</summary>
+    private static double MediumWidth(TextBlock label)
+    {
+        var local = label.ReadLocalValue(TextBlock.FontWeightProperty);
+        label.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
+        try
+        {
+            label.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return label.DesiredSize.Width;
+        }
+        finally
+        {
+            if (local == DependencyProperty.UnsetValue) label.ClearValue(TextBlock.FontWeightProperty);
+            else label.SetValue(TextBlock.FontWeightProperty, local);
+            label.InvalidateMeasure();
         }
     }
 
