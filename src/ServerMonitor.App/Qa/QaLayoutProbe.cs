@@ -5,7 +5,9 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using ServerMonitor.App.Controls;
 using ServerMonitor.App.Services;
+using ServerMonitor.App.ViewModels;
 using ServerMonitor.App.Views;
 using Windows.Foundation;
 using Windows.Graphics;
@@ -14,8 +16,8 @@ using Windows.UI.ViewManagement;
 namespace ServerMonitor.App.Qa;
 
 /// <summary>
-/// QA-ONLY (SVA-21 PR 0, spike). The WinUI half of <c>--qa-layout-probe</c>: once the overview harness shows Settings,
-/// it resizes the window to a Narrow and a Wide width, measures every visible TextBlock of the page, writes
+/// QA-ONLY (SVA-21 PR 0, SVA-73). The WinUI half of <c>--qa-layout-probe</c>: it walks the screens of the harness the app
+/// was started with, resizes the window to a Narrow and a Wide width on each, measures every visible TextBlock, writes
 /// <see cref="QaLayoutProbePolicy.ReportFileName"/> into the launch's per-process QA folder and exits (0 with a report,
 /// 3 on a harness error). It reads the layout only: no setting, no file outside the QA folder, no network.
 /// The report carries element paths and sizes, never text content. Excluded from Release (see ServerMonitor.App.csproj).
@@ -24,38 +26,62 @@ internal static class QaLayoutProbe
 {
     public const int HarnessErrorExitCode = 3;
 
-    // Window widths in DIPs: Narrow puts the page's content under SettingsPage's 700 breakpoint, Wide well above it. The
-    // report records the VisualState each width actually reached, so a wrong guess shows instead of passing silently.
-    private static readonly (string Name, int Dips)[] Widths = [("narrow", 640), ("wide", 1280)];
-    private const int HeightDips = 900;
+    // Window widths in DIPs: Narrow puts a page's content under its first breakpoint, Wide well above it; Compact has its own
+    // two limits. The report records the VisualState each width reached, so a wrong guess shows instead of passing silently.
+    private static readonly (string Name, int Dips)[] StandardWidths = [("narrow", 640), ("wide", 1280)];
+    private static readonly (string Name, int Dips)[] CompactWidths = [("narrow", 320), ("wide", 432)];
+    private const int StandardHeightDips = 900;
+    private const int CompactHeightDips = 704;
+
+    // A screen is measured once two readings in a row agree, so late data or an entrance never leaves half a page measured.
+    private const int MaxSettleRounds = 20;
+
+    // An items repeater parks the elements it recycles far outside the window: not on screen, not a finding.
+    private const double ParkedAt = -5000;
+
+    /// <summary>One screen of a tour: how to get there and the element that holds it. The name is ours, never a text.</summary>
+    private sealed record ProbeScreen(string Name, Func<DependencyObject, bool> IsRoot, Func<Task>? Open = null);
 
     public static bool IsRequested() => QaLayoutProbePolicy.IsRequested(Environment.GetCommandLineArgs(), isDebugBuild: true);
 
-    public static async Task RunAndExitAsync(Window window)
+    public static async Task RunAndExitAsync(MainWindow window, INavigationService navigation, DashboardViewModel dashboard)
     {
-        var exitCode = HarnessErrorExitCode;
         var language = QaUiLanguageComposition.RequestedLanguage() ?? "default";
-        var scale = new UISettings().TextScaleFactor;
-        QaLayoutProbeReport report;
+        var captures = new List<QaLayoutCapture>();
+        var errors = new List<string>();
+        double scale = 0;
         try
         {
-            var captures = new List<QaLayoutCapture>();
-            foreach (var (name, dips) in Widths)
+            scale = new UISettings().TextScaleFactor;
+            var tour = QaLayoutProbePolicy.Tour(Environment.GetCommandLineArgs()) ?? throw new InvalidOperationException("No tour for this launch.");
+            var compact = tour == QaLayoutProbeTour.Compact;
+            foreach (var screen in Screens(tour, window, navigation, dashboard))
             {
-                captures.Add(await CaptureAsync(window, name, dips));
+                // One screen that fails is reported by name; the others are still measured.
+                try
+                {
+                    if (screen.Open is not null) await screen.Open();
+                    foreach (var (name, dips) in compact ? CompactWidths : StandardWidths)
+                    {
+                        captures.Add(await CaptureAsync(window, screen, name, dips, compact ? CompactHeightDips : StandardHeightDips));
+                    }
+                }
+                catch (Exception exception)
+                {
+                    errors.Add($"{screen.Name}: {exception}");
+                }
             }
-
-            report = new(QaLayoutProbeReport.SchemaId, Now(), language, scale, captures, QaLayoutProbeAnalysis.Analyze(captures), null);
-            exitCode = 0;
         }
         catch (Exception exception)
         {
-            report = new(QaLayoutProbeReport.SchemaId, Now(), language, scale, [], [], exception.ToString());
+            errors.Add(exception.ToString());
         }
 
+        var exitCode = errors.Count == 0 ? 0 : HarnessErrorExitCode;
         try
         {
-            Write(report);
+            Write(new(QaLayoutProbeReport.SchemaId, Now(), language, scale, captures, QaLayoutProbeAnalysis.Analyze(captures),
+                errors.Count == 0 ? null : string.Join("\n", errors)));
         }
         catch
         {
@@ -65,41 +91,135 @@ internal static class QaLayoutProbe
         Environment.Exit(exitCode);
     }
 
-    private static async Task<QaLayoutCapture> CaptureAsync(Window window, string name, int dips)
+    private static IReadOnlyList<ProbeScreen> Screens(QaLayoutProbeTour tour, MainWindow window, INavigationService navigation, DashboardViewModel dashboard)
     {
-        var root = window.Content as FrameworkElement ?? throw new InvalidOperationException("The window has no content.");
-        var rasterization = root.XamlRoot?.RasterizationScale ?? 1.0;
-        window.AppWindow.Resize(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(HeightDips * rasterization)));
-        var page = await SettledSettingsPageAsync(root);
-        var state = page.Content is FrameworkElement content
-            ? VisualStateManager.GetVisualStateGroups(content).FirstOrDefault(g => g.Name == "WidthStates")?.CurrentState?.Name
-            : null;
-        var texts = Measure(page);
-        var (visibleLeft, visibleWidth) = VisibleArea(page);
-        return new(name, dips, state, texts, visibleLeft, visibleWidth);
+        ProbeScreen Detail(string name, string server) => new(name, node => node is ServerDetailPage, async () =>
+        {
+            await UntilAsync(() => dashboard.VisibleServers.Any(card => card.Server.Name == server), "the synthetic servers");
+            navigation.GoToServerDetail(dashboard.VisibleServers.First(card => card.Server.Name == server).Server.Id, ServerDetailOrigin.Servers);
+        });
+        ProbeScreen History(string name, string scenario) => new(name, node => node is HistoryPage, () =>
+        {
+            var server = QaHistoryCatalog.Scenarios.First(s => s.Label == scenario).Server;
+            navigation.GoToHistory(server.Id, server.Name);
+            return Task.CompletedTask;
+        });
+        ProbeScreen Workloads(string name, string scenario) => new(name, node => node is WorkloadsPage, () =>
+        {
+            var server = QaWorkloadsCatalog.Scenarios.First(s => s.Label == scenario).Server;
+            navigation.GoToWorkloads(server.Id, server.Name);
+            return Task.CompletedTask;
+        });
+        ProbeScreen Onboarding(int step) => new($"FirstRun.{step}", node => node is OnboardingView, async () =>
+        {
+            await UntilAsync(() => window.Onboarding.IsVisible, "the onboarding");
+            while (window.Onboarding.Step < step) window.Onboarding.Next();
+        });
+        static Func<Task> Go(Action navigate) => () =>
+        {
+            navigate();
+            return Task.CompletedTask;
+        };
+
+        return tour switch
+        {
+            QaLayoutProbeTour.Overview =>
+            [
+                new("Settings", node => node is SettingsPage),
+                new("SettingsData", node => node is SettingsDataPage, Go(() => navigation.GoToSettings(SettingsSection.Data))),
+                new("Overview", node => node is DashboardPage, Go(navigation.GoToDashboard)),
+                new("Sidebar", node => node is SaSidebar),
+                new("Servers", node => node is ServersPage, Go(navigation.GoToServers)),
+                Detail("ServerDetail.healthy", "prod-web-01"),
+                Detail("ServerDetail.offline", "backup-nas"),
+                Detail("ServerDetail.hostkey", "hostkey-changed-01"),
+            ],
+            QaLayoutProbeTour.FirstRun => [Onboarding(1), Onboarding(2), Onboarding(3)],
+            QaLayoutProbeTour.Editor => [new(EditorScreen(), node => node is ServerEditorPage)],
+            QaLayoutProbeTour.History => [History("History.data", "Figma"), History("History.unavailable", "DB unavailable")],
+            QaLayoutProbeTour.Workloads => [Workloads("Workloads.problems", "Figma (problems)"), Workloads("Workloads.refused", "Docker: permission denied")],
+            _ => [new("Compact", node => node is FrameworkElement { Name: "CompactRoot" })],
+        };
     }
 
-    // Two settle rounds after the page is loaded: the resize, then the VisualState setters it triggers.
-    private static async Task<SettingsPage> SettledSettingsPageAsync(FrameworkElement root)
+    // "editor-edit:1" is reported as "Editor.edit".
+    private static string EditorScreen() =>
+        "Editor." + QaShellStartup.Value(Environment.GetCommandLineArgs(), QaShellStartup.StartFlag)!["editor-".Length..].Split(':')[0];
+
+    private static async Task UntilAsync(Func<bool> condition, string what)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {
+            if (condition()) return;
             await Task.Delay(100);
-            root.UpdateLayout();
-            if (Find<SettingsPage>(root) is { IsLoaded: true } page)
-            {
-                await Task.Delay(300);
-                root.UpdateLayout();
-                await Task.Delay(300);
-                root.UpdateLayout();
-                return page;
-            }
         }
 
-        throw new TimeoutException("Settings did not load within 10 s.");
+        throw new TimeoutException($"Waited 10 s for {what}.");
     }
 
-    private static List<QaLayoutText> Measure(SettingsPage page)
+    private static async Task<QaLayoutCapture> CaptureAsync(Window window, ProbeScreen screen, string name, int dips, int heightDips)
+    {
+        var content = window.Content as FrameworkElement ?? throw new InvalidOperationException("The window has no content.");
+        var rasterization = content.XamlRoot?.RasterizationScale ?? 1.0;
+        window.AppWindow.Resize(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(heightDips * rasterization)));
+        var root = await SettledAsync(content, screen);
+        var texts = Measure(root);
+        if (texts.Count == 0) throw new InvalidOperationException("The screen shows no text.");
+        var (visibleLeft, visibleWidth) = VisibleArea(root);
+        return new(name, dips, WidthState(root), texts, visibleLeft, visibleWidth, screen.Name);
+    }
+
+    private static string? WidthState(FrameworkElement root)
+    {
+        var content = root is UserControl { Content: FrameworkElement child } ? child : root;
+        return VisualStateManager.GetVisualStateGroups(content).FirstOrDefault(g => g.Name == "WidthStates")?.CurrentState?.Name;
+    }
+
+    // Two settle rounds after the screen is loaded (the resize, then the VisualState setters it triggers), then until the
+    // texts stop moving. A screen that never stops is an error, not a guess.
+    private static async Task<FrameworkElement> SettledAsync(FrameworkElement content, ProbeScreen screen)
+    {
+        FrameworkElement? root = null;
+        await UntilAsync(
+            () =>
+            {
+                content.UpdateLayout();
+                root = Find(content, screen.IsRoot) as FrameworkElement;
+                return root is { IsLoaded: true, ActualWidth: > 0 } && IsShown(root, content);
+            },
+            "the screen");
+        await Task.Delay(300);
+        content.UpdateLayout();
+        await Task.Delay(300);
+        content.UpdateLayout();
+        var last = Signature(root!);
+        for (var round = 0; round < MaxSettleRounds; round++)
+        {
+            await Task.Delay(150);
+            content.UpdateLayout();
+            var current = Signature(root!);
+            if (current == last) return root!;
+            last = current;
+        }
+
+        throw new TimeoutException("The screen did not settle.");
+    }
+
+    private static (int Count, double Sum) Signature(FrameworkElement root)
+    {
+        var (count, sum) = (0, 0.0);
+        foreach (var (text, _) in Texts(root, string.Empty))
+        {
+            if (text.ActualHeight <= 0 || !IsShown(text, root)) continue;
+            var origin = text.TransformToVisual(root).TransformPoint(new Point(0, 0));
+            count++;
+            sum += Math.Round(origin.X) + Math.Round(origin.Y) + Math.Round(text.ActualHeight);
+        }
+
+        return (count, sum);
+    }
+
+    private static List<QaLayoutText> Measure(FrameworkElement page)
     {
         var host = new Canvas { Opacity = 0, IsHitTestVisible = false };
         var popup = new Popup { XamlRoot = page.XamlRoot, Child = host, IsHitTestVisible = false, HorizontalOffset = -100000 };
@@ -107,10 +227,11 @@ internal static class QaLayoutProbe
         try
         {
             var result = new List<QaLayoutText>();
-            foreach (var (text, path) in Texts(page, "SettingsPage"))
+            foreach (var (text, path) in Texts(page, page.GetType().Name))
             {
                 if (text.ActualWidth <= 0 || text.ActualHeight <= 0 || !IsShown(text, page)) continue;
                 var origin = text.TransformToVisual(page).TransformPoint(new Point(0, 0));
+                if (origin.X < ParkedAt || origin.Y < ParkedAt) continue;
                 var (clip, clipPath) = ClippingAncestor(text, page, path);
                 var clipOrigin = clip?.TransformToVisual(page).TransformPoint(new Point(0, 0));
                 result.Add(new(
@@ -120,7 +241,8 @@ internal static class QaLayoutProbe
                     text.LineHeight, text.MaxLines, text.IsTextTrimmed,
                     text.TextWrapping == TextWrapping.NoWrap ? RequiredWidth(host, text) : double.NaN,
                     clipOrigin?.X ?? double.NaN, clipOrigin?.Y ?? double.NaN,
-                    clip?.ActualWidth ?? double.NaN, clip?.ActualHeight ?? double.NaN, clipPath));
+                    clip?.ActualWidth ?? double.NaN, clip?.ActualHeight ?? double.NaN, clipPath,
+                    Area(text, page, path)));
             }
 
             return result;
@@ -134,15 +256,40 @@ internal static class QaLayoutProbe
 
     // SVA-21 PR B: the part of the page the person sees across, in the texts' coordinates: the viewport of the page's
     // scroller (horizontal scrolling is off, so nothing past it can be reached), else the page itself.
-    private static (double Left, double Width) VisibleArea(SettingsPage page)
+    private static (double Left, double Width) VisibleArea(FrameworkElement page)
     {
-        if (page.Content is ScrollViewer { ViewportWidth: > 0 } scroller)
+        if (page is UserControl { Content: ScrollViewer { ViewportWidth: > 0 } scroller })
         {
             var origin = scroller.TransformToVisual(page).TransformPoint(new Point(0, 0));
             return (origin.X, scroller.ViewportWidth);
         }
 
         return (0, page.ActualWidth);
+    }
+
+    // SVA-73: the page's bounds cut by the viewport of every scroller between the text and the page. An axis a scroller moves
+    // is marked, since a text outside the area there can still be scrolled to.
+    private static QaLayoutArea Area(TextBlock text, FrameworkElement page, string textPath)
+    {
+        var (left, top, right, bottom) = (0.0, 0.0, page.ActualWidth, page.ActualHeight);
+        var (across, down) = (false, false);
+        string? nearest = null;
+        var depth = 0;
+        for (var current = VisualTreeHelper.GetParent(text); current is not null && !ReferenceEquals(current, page); current = VisualTreeHelper.GetParent(current))
+        {
+            depth++;
+            if (current is not ScrollViewer { ViewportWidth: > 0 } scroller) continue;
+            nearest ??= AncestorPath(textPath, depth);
+            var origin = scroller.TransformToVisual(page).TransformPoint(new Point(0, 0));
+            left = Math.Max(left, origin.X);
+            top = Math.Max(top, origin.Y);
+            right = Math.Min(right, origin.X + scroller.ViewportWidth);
+            bottom = Math.Min(bottom, origin.Y + scroller.ViewportHeight);
+            across |= scroller.HorizontalScrollMode != ScrollMode.Disabled && scroller.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled;
+            down |= scroller.VerticalScrollMode != ScrollMode.Disabled && scroller.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled;
+        }
+
+        return new(left, top, right - left, bottom - top, across, down, nearest);
     }
 
     // A live clone (inside the popup, so the system text scale applies to it) without MaxHeight or a parent's limit.
@@ -278,14 +425,13 @@ internal static class QaLayoutProbe
             : $"{node.GetType().Name}#{id}";
     }
 
-    private static T? Find<T>(DependencyObject node)
-        where T : DependencyObject
+    private static DependencyObject? Find(DependencyObject node, Func<DependencyObject, bool> matches)
     {
-        if (node is T match) return match;
+        if (matches(node)) return node;
         var count = VisualTreeHelper.GetChildrenCount(node);
         for (var i = 0; i < count; i++)
         {
-            if (Find<T>(VisualTreeHelper.GetChild(node, i)) is { } found) return found;
+            if (Find(VisualTreeHelper.GetChild(node, i), matches) is { } found) return found;
         }
 
         return null;

@@ -7,8 +7,8 @@ using ServerMonitor.App.Tests.Architecture;
 namespace ServerMonitor.App.Tests.Services;
 
 /// <summary>
-/// SVA-21 PR 0. The Debug-only --qa-layout-probe modifier: exact, no value, at most once, only with --qa-overview and
-/// --qa-start=settings; refused alone and refused malformed; never on in Release.
+/// SVA-21 PR 0, SVA-73. The Debug-only --qa-layout-probe modifier: exact, no value, at most once, only on a launch the probe
+/// has screens for; refused alone and refused malformed; never on in Release.
 /// </summary>
 public sealed class QaLayoutProbePolicyTests
 {
@@ -43,12 +43,46 @@ public sealed class QaLayoutProbePolicyTests
         new[] { Exe, "--qa-overview", "--qa-start", "settings", "--qa-layout-probe" },
         new[] { Exe, "--qa-overview", "--qa-start=settings", "--qa-start=settings", "--qa-layout-probe" },
         new[] { Exe, "--qa-overview", "--qa-start=settings-data", "--qa-layout-probe" },
-        new[] { Exe, "--qa-start=settings", "--qa-layout-probe" }
+        new[] { Exe, "--qa-start=settings", "--qa-layout-probe" },
+        // SVA-73: a harness the probe knows, without the start it needs or with one it cannot have.
+        new[] { Exe, "--qa-overview", "--qa-overview-scenario=detail", "--qa-layout-probe" },
+        new[] { Exe, "--qa-overview", "--qa-overview-scenario", "first-run", "--qa-layout-probe" },
+        new[] { Exe, "--qa-editor", "--qa-layout-probe" },
+        new[] { Exe, "--qa-editor", "--qa-start=settings", "--qa-layout-probe" },
+        new[] { Exe, "--qa-history", "--qa-start=history", "--qa-layout-probe" },
+        new[] { Exe, "--qa-compact", "--qa-start=settings", "--qa-layout-probe" },
+        new[] { Exe, "--qa-history", "--qa-workloads", "--qa-layout-probe" }
+    };
+
+    public static TheoryData<string, string[]> Tours => new()
+    {
+        { "Overview", ["--qa-overview", "--qa-backup=ok", "--qa-overview-scenario=detail", "--qa-start=settings"] },
+        { "FirstRun", ["--qa-overview", "--qa-backup=ok", "--qa-overview-scenario=first-run"] },
+        { "Editor", ["--qa-editor", "--qa-backup=ok", "--qa-start=editor-add"] },
+        { "Editor", ["--qa-editor", "--qa-backup=ok", "--qa-editor-seed=direct", "--qa-start=editor-edit:1"] },
+        { "History", ["--qa-history"] },
+        { "Workloads", ["--qa-workloads"] },
+        { "Compact", ["--qa-compact"] }
     };
 
     [Theory]
+    [MemberData(nameof(Tours))]
+    public void EachHarness_HasItsTour_InDebugOnly(string tour, string[] args)
+    {
+        string[] launch = [Exe, .. args, "--qa-layout-probe", "--qa-reduced-motion", "--qa-ui-language=pt-PT"];
+
+        Assert.Null(QaLayoutProbePolicy.Refusal(launch));
+        Assert.Equal(tour, QaLayoutProbePolicy.Tour(launch)?.ToString());
+        Assert.True(QaLayoutProbePolicy.IsRequested(launch, isDebugBuild: true));
+        Assert.False(QaLayoutProbePolicy.IsRequested(launch, isDebugBuild: false));
+#if DEBUG
+        Assert.Null(QaStartupIsolation.LaunchRefusal(launch));
+#endif
+    }
+
+    [Theory]
     [MemberData(nameof(Refused))]
-    public void Malformed_OrOffSettings_IsRefused_AndNeverOn(string[] args)
+    public void Malformed_OrOffItsLaunches_IsRefused_AndNeverOn(string[] args)
     {
         Assert.NotNull(QaLayoutProbePolicy.Refusal(args));
         Assert.False(QaLayoutProbePolicy.IsRequested(args, isDebugBuild: true));
@@ -64,7 +98,7 @@ public sealed class QaLayoutProbePolicyTests
 
 #if DEBUG
     [Fact]
-    public void Isolation_TheFlagIsAModifier_AllowedOnlyOnTheOverviewSettingsLaunch()
+    public void Isolation_TheFlagIsAModifier_NeverAHarness()
     {
         Assert.Contains(QaLayoutProbePolicy.LaunchFlag, QaStartupIsolation.ModifierFlags);
         Assert.DoesNotContain(QaLayoutProbePolicy.LaunchFlag, QaStartupIsolation.HarnessFlags);
@@ -80,17 +114,20 @@ public sealed class QaLayoutProbePolicyTests
         Assert.NotNull(QaStartupIsolation.LaunchRefusal([.. args, "--qa-backup=ok"]));
     }
 
-    /// <summary>The probe runs only from the Debug start hook, right after the shell start that opened Settings.</summary>
+    /// <summary>The probe runs only from its own Debug hook, at the end of the shell's startup.</summary>
     [Fact]
-    public void TheProbe_StartsOnlyInsideTheDebugShellStartHook()
+    public void TheProbe_StartsOnlyInsideADebugHook_AfterTheStartup()
     {
         var source = File.ReadAllText(AppSourceTree.Full("MainWindow.xaml.cs"));
         var start = source.IndexOf("Qa.QaShellStartup.ApplyStartAsync(", StringComparison.Ordinal);
-        var debug = source.LastIndexOf("#if DEBUG", start, StringComparison.Ordinal);
-        var probe = source.IndexOf("Qa.QaLayoutProbe.RunAndExitAsync(this)", StringComparison.Ordinal);
-        var end = source.IndexOf("#endif", start, StringComparison.Ordinal);
+        var onboarding = source.IndexOf("Onboarding.OnMainWindowShownAsync(normalStart)", StringComparison.Ordinal);
+        var probe = source.IndexOf("Qa.QaLayoutProbe.RunAndExitAsync(this, ", StringComparison.Ordinal);
+        Assert.True(start > 0 && onboarding > start && probe > onboarding, "the probe must run after the harness's start and the onboarding");
 
-        Assert.True(debug >= 0 && start > debug && probe > start && probe < end, "the probe must run after ApplyStartAsync, inside its #if DEBUG block");
+        var debug = source.LastIndexOf("#if DEBUG", probe, StringComparison.Ordinal);
+        var end = source.LastIndexOf("#endif", probe, StringComparison.Ordinal);
+        var request = source.IndexOf("if (Qa.QaLayoutProbe.IsRequested())", StringComparison.Ordinal);
+        Assert.True(debug > end && request > debug && probe > request, "the probe must sit in its own #if DEBUG, behind its request check");
         // Exactly its request check and its start: no other path into the probe.
         Assert.Equal(2, source.Split("Qa.QaLayoutProbe.").Length - 1);
     }

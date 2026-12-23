@@ -234,10 +234,64 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Empty(Analyze(wide)); // a capture without the page edge (the default)
     }
 
+    // SVA-73: a page 600 x 400 with a scroller at y 100 that moves its content down.
+    private static readonly QaLayoutArea Page = new(0, 0, 600, 400, ScrollsAcross: false, ScrollsDown: false, ScrollerPath: null);
+    private static readonly QaLayoutArea Scroller = new(0, 100, 600, 300, ScrollsAcross: false, ScrollsDown: true, ScrollerPath: "P/ScrollViewer#S");
+
+    private static string[] KindsIn(QaLayoutArea area, QaLayoutText text) => [.. Analyze(text with { Area = area }).Select(f => f.Kind)];
+
+    [Theory]
+    [InlineData(380, false)]
+    [InlineData(381, false)] // within the tolerance
+    [InlineData(390, true)]
+    [InlineData(-10, true)]
+    public void ATextOutsideTheVisibleHeight_IsPastTheBottom_WhenNothingScrollsToIt(double y, bool past)
+    {
+        Assert.Equal(past ? ["past-bottom"] : [], KindsIn(Page, Text(y: y)));
+        Assert.Empty(KindsIn(Scroller, Text(y: y)));
+    }
+
+    [Fact]
+    public void AScrollerSqueezedUnderOneLine_HidesItsText()
+    {
+        Assert.Empty(KindsIn(Scroller with { Height = 19 }, Text(y: 900)));
+        Assert.Equal(["past-bottom"], KindsIn(Scroller with { Height = 8 }, Text(y: 900)));
+        Assert.Equal("scroller shows 0, one line needs 19", QaLayoutProbeAnalysis.PastBottom(Text() with { Area = Scroller with { Height = -30 } }));
+    }
+
+    [Fact]
+    public void ATextPastTheSide_IsJudgedByItsOwnArea_UnlessAScrollerMovesItAcross()
+    {
+        var text = Text(x: 580, y: 120, width: 100);
+
+        Assert.Equal(["past-page"], KindsIn(Scroller, text));
+        Assert.Empty(KindsIn(Scroller with { ScrollsAcross = true }, text));
+    }
+
+    [Fact]
+    public void TextsInDifferentScrollers_OverlapOnlyWhereBothShow()
+    {
+        var header = Text("header", y: 60, height: 30) with { Area = Page };
+        var scrolledUnder = Text("row", y: 70) with { Area = Scroller };
+        var shown = Text("tall", y: 90, height: 30) with { Area = Page };
+
+        Assert.Empty(Analyze(header, scrolledUnder));
+        Assert.Single(Analyze(shown, Text("row", y: 105) with { Area = Scroller }), f => f.Kind == "overlap");
+        // In the same scroller two boxes are compared whole, on screen or not.
+        Assert.Single(Analyze(Text("a", y: 900) with { Area = Scroller }, Text("b", y: 905) with { Area = Scroller }), f => f.Kind == "overlap");
+    }
+
+    [Fact]
+    public void AFinding_NamesItsScreen()
+    {
+        var finding = Assert.Single(QaLayoutProbeAnalysis.Analyze([new QaLayoutCapture("wide", 1280, null, [Text(trimmed: true)], Screen: "Servers")]));
+        Assert.Equal("Servers", finding.Screen);
+    }
+
     [Fact]
     public void TheReportSchema_NamesTheNewKind()
     {
-        Assert.Equal("serveralyzer.qa.layout-probe/3", QaLayoutProbeReport.SchemaId);
+        Assert.Equal("serveralyzer.qa.layout-probe/4", QaLayoutProbeReport.SchemaId);
     }
 
     /// <summary>The first hosted run of the parent check: a NaN field made the serializer throw, so no report at all.</summary>

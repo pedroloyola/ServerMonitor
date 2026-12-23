@@ -68,9 +68,9 @@ jobs:
           SERVERMONITOR_RUN_REAL_CREDMAN_TESTS: '1'
         run: dotnet test ServerMonitor.slnx -c Debug --no-build --disable-build-servers
 
-      # SVA-21 PR 0 (spike, informational): Settings measured at text scale 100/150/200/225 % in three languages, on the
-      # Debug build above. It changes the session text scale, which is why it runs only here, on a disposable
-      # GitHub-hosted runner (the script refuses anywhere else). Never fails the job; bounded to 3 minutes.
+      # SVA-21 / SVA-73 (informational): every screen the probe knows at text scale 100/150/200/225 % in three languages,
+      # on the Debug build above, several launches at a time. It changes the session text scale, which is why it runs only
+      # here, on a disposable GitHub-hosted runner (the script refuses anywhere else). Never fails the job; bounded to 3 minutes.
       - name: Layout probe (informational)
         if: ${{ success() }}
         continue-on-error: true

@@ -105,15 +105,40 @@ public sealed partial class LayoutProbeScriptTests
 
         var launcher = Path.Combine(Root, "tools", "qa", "Start-QaApp.ps1").Replace("'", "''", StringComparison.Ordinal);
         var exe = Path.Combine(Path.GetTempPath(), "no-such-dir", "ServerMonitor.App.exe").Replace("'", "''", StringComparison.Ordinal);
+        // The tours as the script lists them, so a launch added there is checked here too.
+        var tours = Tour().Matches(source).Select(match => match.Groups["arguments"].Value).ToList();
+        Assert.Equal(8, tours.Count);
         var command = "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; "
             + "function Invoke-QaLaunch([string]$l, [string]$e, [string[]]$a) { Set-StrictMode -Off; & $l -Exe $e -Arguments $a -ValidateOnly }; "
-            + "try { Invoke-QaLaunch '" + launcher + "' '" + exe + "' @('--qa-overview', '--qa-backup=ok', '--qa-start=settings', '--qa-layout-probe', '--qa-ui-language=pt-PT') } "
-            + "catch { 'REFUSED: ' + $_.Exception.Message }";
+            + "foreach ($tour in " + string.Join(", ", tours.Select(tour => $"@{{ A = @({tour}) }}")) + ") { "
+            + "try { Invoke-QaLaunch '" + launcher + "' '" + exe + "' ($tour.A + @('--qa-layout-probe', '--qa-reduced-motion', '--qa-ui-language=pt-PT')) } "
+            + "catch { 'REFUSED: ' + $_.Exception.Message } }";
 
         var output = RunPwsh(command, new Dictionary<string, string?>());
 
+        // Every tour gets past the argument rules: what is left to refuse is the made-up executable.
         Assert.DoesNotContain("cannot be found on this object", output, StringComparison.Ordinal);
-        Assert.DoesNotContain("--qa-layout-probe", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("--qa-", output, StringComparison.Ordinal);
+        Assert.Equal(tours.Count, output.Split("REFUSED: ").Length - 1);
+    }
+
+    /// <summary>
+    /// SVA-73. The scale is the session's, so scales stay one after the other and only the launches inside one run side by
+    /// side; what the budget leaves out is named; and the budget ends before the CI step does, so the summary is written.
+    /// </summary>
+    [Fact]
+    public void TheScalesRunInTurn_AndALaunchLeftOutIsReported()
+    {
+        var source = File.ReadAllText(Script);
+
+        Assert.Single(Regex.Matches(source, "-Parallel \\{"));
+        var scales = source.IndexOf("foreach ($scale in $Scales) {", StringComparison.Ordinal);
+        var write = source.IndexOf("Set-ItemProperty -Path $key -Name $name -Value $scale", StringComparison.Ordinal);
+        var parallel = source.IndexOf("-Parallel {", StringComparison.Ordinal);
+        Assert.True(scales > 0 && write > scales && parallel > write, "the scale must be set before, and outside, the parallel launches");
+        Assert.Contains("NOT MEASURED: the time budget ran out", source, StringComparison.Ordinal);
+        var budget = int.Parse(Regex.Match(source, @"\[int\]\$BudgetSeconds = (\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(budget, 60, 165);
     }
 
     /// <summary>The probe never gates a merge: informational, time-boxed, and only on the hosted windows-latest job.</summary>
@@ -182,6 +207,9 @@ public sealed partial class LayoutProbeScriptTests
 
         return output + errorTask.Result;
     }
+
+    [GeneratedRegex(@"^    '[a-z-]+'\s*= @\((?<arguments>'--qa-[^)]+)\)", RegexOptions.Multiline)]
+    private static partial Regex Tour();
 
     [GeneratedRegex(@"Set-ItemProperty|New-ItemProperty|New-Item\s|Remove-ItemProperty|SendMessageTimeout\(")]
     private static partial Regex RegistryWrite();

@@ -228,12 +228,6 @@ public sealed partial class MainWindow : Window
         {
             Onboarding.SuppressForActivation();
             await Qa.QaShellStartup.ApplyStartAsync(Environment.GetCommandLineArgs(), _navigationService, _dashboardViewModel);
-            // SVA-21 PR 0: measures Settings at two widths, writes its report and exits the process (never awaited here,
-            // so the rest of the startup runs as in any harness launch).
-            if (Qa.QaLayoutProbe.IsRequested())
-            {
-                _ = Qa.QaLayoutProbe.RunAndExitAsync(this);
-            }
         }
 #endif
         var normalStart = OnboardingStartup.IsNormalStart(_navigationService.CurrentDestination, Program.LaunchMode);
@@ -257,6 +251,15 @@ public sealed partial class MainWindow : Window
         {
             BeginCompactEntryFocus(CompactEntryFocus.StateFor(enteredByKeyboard: false));
         }
+
+#if DEBUG
+        // SVA-21 PR 0, SVA-73: measures the harness's screens at two widths, writes its report and exits the process. Last,
+        // so every harness (with or without --qa-start) has finished its own startup first.
+        if (Qa.QaLayoutProbe.IsRequested())
+        {
+            _ = Qa.QaLayoutProbe.RunAndExitAsync(this, _navigationService, _dashboardViewModel);
+        }
+#endif
     }
 
     // UI.11 R-2: set first in OnWindowClosed; the deferred page-entrance setup never subscribes a closed window.
