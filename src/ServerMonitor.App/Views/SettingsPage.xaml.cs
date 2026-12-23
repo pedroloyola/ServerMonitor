@@ -41,6 +41,8 @@ public sealed partial class SettingsPage : Page, ISettingsNavigationTarget
         SizeChanged += (_, _) => PlaceLinkCards();
         DataDisclosureText.SizeChanged += (_, _) => PlaceLinkCards();
         AboutDisclosureText.SizeChanged += (_, _) => PlaceLinkCards();
+        // SVA-21: a text-scale change while the page is open crosses the scaled 700 through WidthStates (the trigger
+        // listens to the shared source), and resizes the card texts above; both re-place the cards.
         Loaded += OnLoaded;
     }
 
@@ -93,7 +95,7 @@ public sealed partial class SettingsPage : Page, ISettingsNavigationTarget
     private void PlaceLinkCards()
     {
         var count = _linkCards.Count;
-        var columns = SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText());
+        var columns = SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText(), SystemTextScale.Shared.Scale);
         var stacked = columns == 1;
         var (aboutRow, aboutColumn) = SettingsLinkCardLayout.Place(SettingsLinkCardLayout.AboutSequence(count), columns);
         Grid.SetRow(AboutDisclosure, aboutRow);

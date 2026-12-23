@@ -522,7 +522,7 @@ public sealed class ShellLinksAndUnlistedPagesTests
         Assert.Contains("WidthStates.CurrentStateChanged += (_, _) => PlaceLinkCards();", settings, StringComparison.Ordinal);
         Assert.Contains("Loaded += (_, _) => PlaceLinkCards();", settings, StringComparison.Ordinal);
         // FIX-OVERVIEW-FIT D-3: the columns come from the viewport and the widest card text, first of all.
-        AssertBefore(place, "var columns = SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText());", "SettingsLinkCardLayout.Place(");
+        AssertBefore(place, "var columns = SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText(), SystemTextScale.Shared.Scale);", "SettingsLinkCardLayout.Place(");
         // "Sobre" is placed with or without cards (the XAML's Narrow state no longer does it), then the gaps, then the cards' own work.
         AssertBefore(place, "SettingsLinkCardLayout.Place(SettingsLinkCardLayout.AboutSequence(count), columns);", "Grid.SetColumn(AboutDisclosure, aboutColumn);");
         AssertBefore(place, "Grid.SetColumn(AboutDisclosure, aboutColumn);", "if (count == 0) return;");

@@ -299,7 +299,7 @@ public sealed class FixOverviewFitContractTests
         // LOW-1: the page's own resize, matched on its own (a bare "SizeChanged" is also the end of the text hooks above).
         // The columns are computed from the page's ActualWidth, so this is the direct trigger.
         Assert.Matches(@"(?<![\w.])SizeChanged \+= \(_, _\) => PlaceLinkCards\(\);", code);
-        Assert.Contains("SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText())", code, StringComparison.Ordinal);
+        Assert.Contains("SettingsLinkCardLayout.Columns(count, ActualWidth, WidestCardText(), SystemTextScale.Shared.Scale)", code, StringComparison.Ordinal);
 
         // A label or hint change re-places the cards.
         var apply = code[code.IndexOf("private void ApplyLinkCardText()", StringComparison.Ordinal)..];

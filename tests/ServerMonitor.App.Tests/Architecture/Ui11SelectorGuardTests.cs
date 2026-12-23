@@ -62,8 +62,16 @@ public sealed class Ui11SelectorGuardTests
         foreach (var file in AppSourceTree.Files(".xaml").Where(f => !AppSourceTree.IsUnderStyles(f)))
         {
             var document = AppSourceTree.LoadXaml(file);
+            // SVA-21: a page-local style based on a segmented item style (Settings' theme items) is that style.
+            var local = document.Descendants(Presentation + "Style")
+                .Where(style => style.Attribute(AppSourceTree.Xaml + "Key") is not null)
+                .ToDictionary(style => (string)style.Attribute(AppSourceTree.Xaml + "Key")!, style => (string?)style.Attribute("BasedOn") ?? "", StringComparer.Ordinal);
+            bool IsSegmented(string? reference) =>
+                SegmentedItemStyles.Any(key => (reference ?? "").Contains("{StaticResource " + key + "}", StringComparison.Ordinal))
+                || (reference is { } r && r.StartsWith("{StaticResource ", StringComparison.Ordinal)
+                    && local.TryGetValue(r["{StaticResource ".Length..^1].Trim(), out var basedOn) && IsSegmented(basedOn));
             var items = document.Descendants(Presentation + "RadioButton")
-                .Where(item => SegmentedItemStyles.Any(key => ((string?)item.Attribute("Style") ?? "").Contains("{StaticResource " + key + "}", StringComparison.Ordinal)))
+                .Where(item => IsSegmented((string?)item.Attribute("Style")))
                 .ToList();
             foreach (var panel in items.Select(item => item.Parent!).Distinct())
             {

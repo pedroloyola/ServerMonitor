@@ -8,9 +8,36 @@
 >
     <!-- UI.5 "Definições", Figma 112:7909 (D) / 112:8003 (L): header, three sections (title 17 + glass card of setting
          rows: label 14 Medium + description 12 | control at the right), two disclosures, local-preferences footer.
-         Below 700 the control of each row moves under its text (SPEC §5). -->
+         Below 700 the control of each row moves under its text (SPEC §5). SVA-21: that 700 is compared with the content
+         width divided by the Windows text scale (WidthStates, ScalesWithText), so at 200 % the rows stack below 1400;
+         the page margins keep following the real width (MarginStates). -->
     <Page.Resources>
         <converters:IndexToBooleanConverter x:Key="IndexToBooleanConverter" />
+        <!-- SVA-21: on this page the fixed sizes of the shared styles are minimums (Height/Width Auto + Min*), so a
+             control grows with a larger Windows text size instead of cutting its text. At 100 % each one keeps its
+             design size: the text fits inside the minimum. -->
+        <Style x:Key="SettingsThemeTrackStyle" TargetType="Border" BasedOn="{StaticResource SaSegmentedThemeTrackStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+        <Style x:Key="SettingsThemeItemStyle" TargetType="RadioButton" BasedOn="{StaticResource SaSegmentedThemeItemStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Width" Value="Auto" />
+            <Setter Property="MinWidth" Value="88" />
+        </Style>
+        <Style x:Key="SettingsSelectorPillStyle" TargetType="ComboBox" BasedOn="{StaticResource SaSelectorPillStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+        <Style x:Key="SettingsPillButtonStyle" TargetType="Button" BasedOn="{StaticResource SaPillButtonXSmallStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="34" />
+        </Style>
+        <Style x:Key="SettingsDisclosureButtonStyle" TargetType="Button" BasedOn="{StaticResource SaDisclosureButtonStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="56" />
+        </Style>
         <!-- M15.4a r4 (Figma 303:486 / 303:498): a composition-supplied link card, drawn like the built-in disclosures
              (icon 18, label, arrow) with its hint visible after the label (12 Medium, secondary). A template, so the icon
              style follows theme and high-contrast changes. -->
@@ -35,16 +62,16 @@
             <VisualStateGroup x:Name="WidthStates">
                 <VisualState x:Name="Wide">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="700" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="700" ScalesWithText="True" />
                     </VisualState.StateTriggers>
                 </VisualState>
-                <!-- < 700: compact padding; each control under its text; the disclosures stacked; autosave under the title. -->
+                <!-- < 700 (content width / text scale): each control under its text; the disclosures stacked; autosave under
+                     the subtitle. -->
                 <VisualState x:Name="Narrow">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="0" MaxWidth="700" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="0" MaxWidth="700" ScalesWithText="True" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
-                        <Setter Target="PageRoot.Padding" Value="{StaticResource SaScrollPagePaddingCompact}" />
                         <Setter Target="AutosaveText.(Grid.Row)" Value="1" />
                         <Setter Target="AutosaveText.(Grid.Column)" Value="0" />
                         <Setter Target="AutosaveText.HorizontalAlignment" Value="Left" />
@@ -76,6 +103,22 @@
                         <Setter Target="DisclosureGrid.RowSpacing" Value="{StaticResource SaSpace12}" />
                         <!-- M15.4a r4: "Sobre" is placed from code (SettingsLinkCardLayout: (1,0) here, (0,1) wide without a
                              contributed card, as before), so a contributed card can sit between the two. -->
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+            <!-- SVA-21: the page margins follow the real content width, not the text scale: wide margins from 700 up. -->
+            <VisualStateGroup x:Name="MarginStates">
+                <VisualState x:Name="WideMargins">
+                    <VisualState.StateTriggers>
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="700" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="CompactMargins">
+                    <VisualState.StateTriggers>
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="0" MaxWidth="700" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageRoot.Padding" Value="{StaticResource SaScrollPagePaddingCompact}" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -132,7 +175,7 @@
                                 <TextBlock x:Uid="SettingsAppearanceDescription" Style="{StaticResource SaCaptionTextStyle}"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <Border x:Name="ThemeControl" Grid.Column="1" Style="{StaticResource SaSegmentedThemeTrackStyle}" VerticalAlignment="Center">
+                            <Border x:Name="ThemeControl" Grid.Column="1" Style="{StaticResource SettingsThemeTrackStyle}" VerticalAlignment="Center">
                                 <!-- UI.12 PEER-01: the group name lives on a peer-bearing host around the indicator + items panel. -->
                                 <primitives:SaGroupHost x:Uid="SettingsThemeGroup">
                                 <!-- UI.11 H01: the ONE sliding selection indicator sits behind the items (SaSlidingSelection). -->
@@ -146,21 +189,21 @@
                                          the arrows move AND select (SaGroupNavigation). -->
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource SaSpace4}"
                                                 primitives:SaGroupNavigation.Mode="SelectionFollowsFocus">
-                                        <RadioButton x:Uid="ThemeSystemOption" GroupName="SettingsTheme" Style="{StaticResource SaSegmentedThemeItemStyle}"
+                                        <RadioButton x:Uid="ThemeSystemOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
                                                      IsChecked="{Binding SelectedThemeIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=0}">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <primitives:SaIcon Data="{StaticResource SaIconComputerData}" Size="14" VerticalAlignment="Center" />
                                                 <TextBlock x:Uid="ThemeSystemOptionText" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </RadioButton>
-                                        <RadioButton x:Uid="ThemeLightOption" GroupName="SettingsTheme" Style="{StaticResource SaSegmentedThemeItemStyle}"
+                                        <RadioButton x:Uid="ThemeLightOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
                                                      IsChecked="{Binding SelectedThemeIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=1}">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <primitives:SaIcon Data="{StaticResource SaIconSun03Data}" Size="14" VerticalAlignment="Center" />
                                                 <TextBlock x:Uid="ThemeLightOptionText" VerticalAlignment="Center" />
                                             </StackPanel>
                                         </RadioButton>
-                                        <RadioButton x:Uid="ThemeDarkOption" GroupName="SettingsTheme" Style="{StaticResource SaSegmentedThemeItemStyle}"
+                                        <RadioButton x:Uid="ThemeDarkOption" GroupName="SettingsTheme" Style="{StaticResource SettingsThemeItemStyle}"
                                                      IsChecked="{Binding SelectedThemeIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=2}">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                 <primitives:SaIcon Data="{StaticResource SaIconMoon02Data}" Size="14" VerticalAlignment="Center" />
@@ -188,8 +231,8 @@
                                 <TextBlock x:Uid="SettingsLanguageDescription" Style="{StaticResource SaCaptionTextStyle}"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <ComboBox x:Name="LanguageControl" x:Uid="SettingsLanguagePicker" Grid.Column="1" Width="250" VerticalAlignment="Center"
-                                      Style="{StaticResource SaSelectorPillStyle}"
+                            <ComboBox x:Name="LanguageControl" x:Uid="SettingsLanguagePicker" Grid.Column="1" MinWidth="250" VerticalAlignment="Center"
+                                      Style="{StaticResource SettingsSelectorPillStyle}"
                                       SelectedIndex="{Binding SelectedLanguageIndex, Mode=TwoWay}">
                                 <ComboBoxItem x:Uid="LanguageSystemOption" />
                                 <ComboBoxItem x:Uid="LanguageBrazilianPortugueseOption" />
@@ -298,8 +341,8 @@
                             </StackPanel>
                             <!-- "Entrar" 112:7973: compact pill 152×34. UI.10 F15: ArrowShrink01 (enter compact), not the chevron that
                                  means "navigate in" - Expandir uses the opposite ArrowExpand01. -->
-                            <Button x:Name="CompactControl" x:Uid="SettingsEnterCompactButton" Grid.Column="1" Width="152" VerticalAlignment="Center"
-                                    Style="{StaticResource SaPillButtonXSmallStyle}"
+                            <Button x:Name="CompactControl" x:Uid="SettingsEnterCompactButton" Grid.Column="1" MinWidth="152" VerticalAlignment="Center"
+                                    Style="{StaticResource SettingsPillButtonStyle}"
                                     Command="{x:Bind WindowMode.EnterCompactCommand}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock x:Uid="SettingsEnterCompactButtonText" VerticalAlignment="Center" />
@@ -347,7 +390,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Button x:Uid="SettingsOpenDataButton" Style="{StaticResource SaDisclosureButtonStyle}" Command="{Binding OpenDataCommand}">
+                <Button x:Uid="SettingsOpenDataButton" Style="{StaticResource SettingsDisclosureButtonStyle}" Command="{Binding OpenDataCommand}">
                     <Grid ColumnSpacing="{StaticResource SaSpace12}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -359,7 +402,7 @@
                         <primitives:SaIcon Grid.Column="2" Data="{StaticResource SaIconArrowRight01Data}" Size="17" VerticalAlignment="Center" Style="{ThemeResource SaIconSecondaryStyle}" />
                     </Grid>
                 </Button>
-                <Button x:Name="AboutDisclosure" x:Uid="SettingsOpenAboutButton" Grid.Column="1" Style="{StaticResource SaDisclosureButtonStyle}" Command="{Binding OpenAboutCommand}">
+                <Button x:Name="AboutDisclosure" x:Uid="SettingsOpenAboutButton" Grid.Column="1" Style="{StaticResource SettingsDisclosureButtonStyle}" Command="{Binding OpenAboutCommand}">
                     <Grid ColumnSpacing="{StaticResource SaSpace12}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
