@@ -76,17 +76,9 @@ function Invoke-QaLaunch([string]$launcherPath, [string]$exePath, [string[]]$lau
     Set-StrictMode -Off
     & $launcherPath -Exe $exePath -Arguments $launchArguments
 }
-# One launch per harness (and per editor start): the app walks that harness's screens by itself.
-$tours = [ordered]@{
-    'overview'      = @('--qa-overview', '--qa-backup=ok', '--qa-overview-scenario=detail', '--qa-start=settings')
-    'first-run'     = @('--qa-overview', '--qa-backup=ok', '--qa-overview-scenario=first-run')
-    'editor-add'    = @('--qa-editor', '--qa-backup=ok', '--qa-start=editor-add')
-    'editor-import' = @('--qa-editor', '--qa-backup=ok', '--qa-start=editor-import')
-    'editor-edit'   = @('--qa-editor', '--qa-backup=ok', '--qa-editor-seed=direct', '--qa-start=editor-edit:1')
-    'history'       = @('--qa-history')
-    'workloads'     = @('--qa-workloads')
-    'compact'       = @('--qa-compact')
-}
+# One launch per harness (and per editor start): the app walks that harness's screens by itself. Each launch line below
+# spells its whole combination, so QaLaunchRefusalTests checks every one of them; only the language is added after it.
+$tours = @('overview', 'first-run', 'editor-add', 'editor-import', 'editor-edit', 'history', 'workloads', 'compact')
 function Confirm-QaLaunch([string]$launcherPath, [string]$exePath) {
     Set-StrictMode -Off
     & $launcherPath -Exe $exePath -Arguments '--qa-history' -ValidateOnly
@@ -102,7 +94,7 @@ try {
     foreach ($scale in $Scales) {
         Set-ItemProperty -Path $key -Name $name -Value $scale -Type DWord
         Send-SettingChange
-        $launches = foreach ($language in $Languages) { foreach ($tour in $tours.Keys) { [pscustomobject]@{ Language = $language; Tour = $tour; Arguments = $tours[$tour] } } }
+        $launches = foreach ($language in $Languages) { foreach ($tour in $tours) { [pscustomobject]@{ Language = $language; Tour = $tour } } }
         # The scale changes only after every launch of this one has ended.
         $results = $launches | ForEach-Object -ThrottleLimit $ParallelLaunches -Parallel {
             $launch = $_
@@ -116,7 +108,18 @@ try {
             try {
                 $left = [int][math]::Floor($using:BudgetSeconds - $began)
                 if ($left -lt 5) { throw 'NOT MEASURED: the time budget ran out' }
-                $arguments = @($launch.Arguments) + @('--qa-layout-probe', '--qa-reduced-motion', "--qa-ui-language=$($launch.Language)")
+                switch ($launch.Tour) {
+                    'overview'      { $arguments = @('--qa-overview', '--qa-backup=ok', '--qa-overview-scenario=detail', '--qa-start=settings', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'first-run'     { $arguments = @('--qa-overview', '--qa-backup=ok', '--qa-overview-scenario=first-run', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'editor-add'    { $arguments = @('--qa-editor', '--qa-backup=ok', '--qa-start=editor-add', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'editor-import' { $arguments = @('--qa-editor', '--qa-backup=ok', '--qa-start=editor-import', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'editor-edit'   { $arguments = @('--qa-editor', '--qa-backup=ok', '--qa-editor-seed=direct', '--qa-start=editor-edit:1', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'history'       { $arguments = @('--qa-history', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'workloads'     { $arguments = @('--qa-workloads', '--qa-layout-probe', '--qa-reduced-motion') }
+                    'compact'       { $arguments = @('--qa-compact', '--qa-layout-probe', '--qa-reduced-motion') }
+                    default         { throw "NOT MEASURED: unknown tour $($launch.Tour)" }
+                }
+                $arguments += "--qa-ui-language=$($launch.Language)"
                 $app = Invoke-QaLaunch $launcher $Exe $arguments
                 $timeout = [math]::Min($using:LaunchTimeoutSeconds, $left)
                 if (-not $app.Process.WaitForExit($timeout * 1000)) {

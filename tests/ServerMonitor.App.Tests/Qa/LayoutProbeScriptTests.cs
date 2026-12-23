@@ -108,10 +108,12 @@ public sealed partial class LayoutProbeScriptTests
         // The tours as the script lists them, so a launch added there is checked here too.
         var tours = Tour().Matches(source).Select(match => match.Groups["arguments"].Value).ToList();
         Assert.Equal(8, tours.Count);
+        Assert.All(tours, tour => Assert.Contains("'--qa-layout-probe', '--qa-reduced-motion'", tour, StringComparison.Ordinal));
+        Assert.Contains("$arguments += \"--qa-ui-language=$($launch.Language)\"", source, StringComparison.Ordinal);
         var command = "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; "
             + "function Invoke-QaLaunch([string]$l, [string]$e, [string[]]$a) { Set-StrictMode -Off; & $l -Exe $e -Arguments $a -ValidateOnly }; "
             + "foreach ($tour in " + string.Join(", ", tours.Select(tour => $"@{{ A = @({tour}) }}")) + ") { "
-            + "try { Invoke-QaLaunch '" + launcher + "' '" + exe + "' ($tour.A + @('--qa-layout-probe', '--qa-reduced-motion', '--qa-ui-language=pt-PT')) } "
+            + "try { Invoke-QaLaunch '" + launcher + "' '" + exe + "' ($tour.A + @('--qa-ui-language=pt-PT')) } "
             + "catch { 'REFUSED: ' + $_.Exception.Message } }";
 
         var output = RunPwsh(command, new Dictionary<string, string?>());
@@ -208,7 +210,7 @@ public sealed partial class LayoutProbeScriptTests
         return output + errorTask.Result;
     }
 
-    [GeneratedRegex(@"^    '[a-z-]+'\s*= @\((?<arguments>'--qa-[^)]+)\)", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s+'[a-z-]+'\s*\{ \$arguments = @\((?<arguments>'--qa-[^)]+)\) \}", RegexOptions.Multiline)]
     private static partial Regex Tour();
 
     [GeneratedRegex(@"Set-ItemProperty|New-ItemProperty|New-Item\s|Remove-ItemProperty|SendMessageTimeout\(")]
