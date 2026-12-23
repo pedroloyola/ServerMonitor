@@ -281,6 +281,108 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Single(Analyze(Text("a", y: 900) with { Area = Scroller }, Text("b", y: 905) with { Area = Scroller }), f => f.Kind == "overlap");
     }
 
+    // SVA-73, History.data at 100 %: the "0" of a chart's Y axis is centred on the base line, so it sits half a line under
+    // the axis Canvas, which draws it whole.
+    private static readonly QaLayoutAncestor AxisCanvas = new(IsScroller: false, IsCanvas: true, HasClip: false, HasFixedSize: true);
+    private static readonly QaLayoutAncestor FixedItem = new(IsScroller: false, IsCanvas: false, HasClip: false, HasFixedSize: true);
+    private static readonly QaLayoutAncestor Free = new(IsScroller: false, IsCanvas: false, HasClip: false, HasFixedSize: false);
+    private static readonly QaLayoutAncestor ScrollerAncestor = new(IsScroller: true, IsCanvas: false, HasClip: false, HasFixedSize: false);
+
+    [Fact]
+    public void ACanvasWithNoClip_DoesNotCutItsLabels()
+    {
+        Assert.Equal(-1, QaLayoutProbeAnalysis.CuttingAncestor([AxisCanvas, Free]));
+    }
+
+    [Fact]
+    public void ALabelInACanvas_IsStillJudgedByTheNextAncestorThatCuts_OrByTheCanvasClip()
+    {
+        // The same label cut by the fixed card around the chart, or by a Canvas that does clip, is still a finding.
+        Assert.Equal(2, QaLayoutProbeAnalysis.CuttingAncestor([AxisCanvas, Free, FixedItem]));
+        Assert.Equal(0, QaLayoutProbeAnalysis.CuttingAncestor([AxisCanvas with { HasClip = true }, FixedItem]));
+        Assert.Equal(1, QaLayoutProbeAnalysis.CuttingAncestor([Free, FixedItem with { HasClip = true, HasFixedSize = false }]));
+    }
+
+    [Fact]
+    public void AnythingElse_IsCutAsBefore()
+    {
+        Assert.Equal(0, QaLayoutProbeAnalysis.CuttingAncestor([FixedItem, AxisCanvas]));
+        Assert.Equal(-1, QaLayoutProbeAnalysis.CuttingAncestor([Free, ScrollerAncestor, FixedItem])); // a scroller ends it
+        Assert.Equal(-1, QaLayoutProbeAnalysis.CuttingAncestor([AxisCanvas, ScrollerAncestor, FixedItem]));
+        Assert.Equal(-1, QaLayoutProbeAnalysis.CuttingAncestor([]));
+    }
+
+    // SVA-73, Workloads.problems narrow at 100 %: the services list has its own scrolling off there, so it grows and moves with
+    // the page, which scrolls; the list starts under the page's fold.
+    private static readonly QaLayoutScroller PageScroll = new(Top: 60, ViewportHeight: 840, ScrollsDown: true);
+    private static readonly QaLayoutScroller ListBelowTheFold = new(Top: 1100, ViewportHeight: 600, ScrollsDown: false);
+
+    [Fact]
+    public void AListWithItsScrollingOff_BelowTheFoldOfAPageThatScrolls_IsNotHidden()
+    {
+        // The page's viewport (840), at most the list's own height (600): where the list sits does not count.
+        var shows = QaLayoutProbeAnalysis.ScrollerShows([ListBelowTheFold, PageScroll], pageHeight: 900);
+        Assert.Equal(600, shows);
+
+        // What the probe saw before: the area cut by both viewports is empty.
+        var area = Scroller with { Y = 1100, Height = -200, ScrollerShows = shows };
+        Assert.Empty(KindsIn(area, Text(y: 1100)));
+        Assert.Equal(["past-bottom"], KindsIn(area with { ScrollerShows = double.NaN }, Text(y: 1100)));
+    }
+
+    [Fact]
+    public void AScrollerReallySqueezed_StillHidesItsText()
+    {
+        // The list scrolls by itself and the rows around it left it 8 DIPs.
+        var squeezed = QaLayoutProbeAnalysis.ScrollerShows([new(Top: 400, ViewportHeight: 8, ScrollsDown: true), PageScroll], 900);
+        Assert.Equal(8, squeezed);
+        Assert.Equal(["past-bottom"], KindsIn(Scroller with { ScrollerShows = squeezed }, Text(y: 400)));
+
+        // A list with its scrolling off, squeezed to 8 inside the page: its height still counts, only its place does not.
+        var squeezedOff = QaLayoutProbeAnalysis.ScrollerShows([ListBelowTheFold with { ViewportHeight = 8 }, PageScroll], 900);
+        Assert.Equal(8, squeezedOff);
+        Assert.Equal(["past-bottom"], KindsIn(Scroller with { ScrollerShows = squeezedOff }, Text(y: 1100)));
+
+        // A scrolling list pushed past the bottom of a page that does not scroll shows nothing.
+        var pushedOut = QaLayoutProbeAnalysis.ScrollerShows([new(Top: 890, ViewportHeight: 300, ScrollsDown: true)], 900);
+        Assert.Equal(10, pushedOut);
+        Assert.Equal(["past-bottom"], KindsIn(Scroller with { ScrollerShows = pushedOut }, Text(y: 900)));
+    }
+
+    [Fact]
+    public void AnOuterScrollerThatDoesNotScroll_StillCutsTheViewport()
+    {
+        var cut = QaLayoutProbeAnalysis.ScrollerShows(
+            [new(Top: 100, ViewportHeight: 300, ScrollsDown: true), new(Top: 0, ViewportHeight: 110, ScrollsDown: false)], 900);
+        Assert.Equal(10, cut);
+        Assert.True(double.IsNaN(QaLayoutProbeAnalysis.ScrollerShows([ListBelowTheFold], 900)));
+        Assert.True(double.IsNaN(QaLayoutProbeAnalysis.ScrollerShows([], 900)));
+    }
+
+    // SVA-73, Editor.import at 100 %: the import dialog is drawn over the editor form, which is inert behind it.
+    [Fact]
+    public void ATextBehindAModalLayer_DoesNotOverlapTheLayer()
+    {
+        var formLabel = Text("ServerEditorPage/SaInertHost#PageHost/TextBlock#AuthTitle", y: 100) with { BehindModal = true };
+        var dialogTitle = Text("ServerEditorPage/Border#DialogLayer/TextBlock[0]", y: 105);
+
+        Assert.Empty(Analyze(formLabel, dialogTitle));
+    }
+
+    [Fact]
+    public void TextsOnTheSameSideOfAModalLayer_StillOverlap()
+    {
+        var dialogTitle = Text("ServerEditorPage/Border#DialogLayer/TextBlock[0]", y: 105);
+        var dialogBody = Text("ServerEditorPage/Border#DialogLayer/TextBlock[1]", y: 110);
+        var formLabel = Text("ServerEditorPage/SaInertHost#PageHost/TextBlock#AuthTitle", y: 100) with { BehindModal = true };
+        var formHelper = Text("ServerEditorPage/SaInertHost#PageHost/TextBlock#AuthHelper", y: 108) with { BehindModal = true };
+
+        Assert.Single(Analyze(dialogTitle, dialogBody), f => f.Kind == "overlap");
+        Assert.Single(Analyze(formLabel, formHelper), f => f.Kind == "overlap");
+        // Behind the layer a text is still judged on its own.
+        Assert.Equal(["trimmed"], Analyze(formLabel with { IsTextTrimmed = true }).Select(f => f.Kind));
+    }
+
     [Fact]
     public void AFinding_NamesItsScreen()
     {

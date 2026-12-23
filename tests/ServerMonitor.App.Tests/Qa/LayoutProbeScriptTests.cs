@@ -143,6 +143,19 @@ public sealed partial class LayoutProbeScriptTests
         Assert.InRange(budget, 60, 165);
     }
 
+    /// <summary>SVA-73. The budget's clock starts before the type compilations, so it covers the whole step, not only the launches.</summary>
+    [Fact]
+    public void TheBudgetClock_StartsAfterTheGuard_AndBeforeAnyWork()
+    {
+        var source = File.ReadAllText(Script);
+        var guardOnly = source.IndexOf("if ($GuardOnly) { 'ALLOWED'; return }", StringComparison.Ordinal);
+        var watch = source.IndexOf("$watch = [Diagnostics.Stopwatch]::StartNew()", StringComparison.Ordinal);
+        var firstType = source.IndexOf("Add-Type", StringComparison.Ordinal);
+
+        Assert.Single(Regex.Matches(source, @"Stopwatch\]::StartNew\(\)"));
+        Assert.True(watch > guardOnly && watch < firstType, "the clock must start after the guard and before the first Add-Type");
+    }
+
     /// <summary>
     /// SVA-73. The runner's display is set only after the guard, by a dynamic change (flags 0, nothing saved), and put
     /// back in finally; the summary says which display it measured on.
@@ -231,7 +244,11 @@ public sealed partial class LayoutProbeScriptTests
         Assert.True(step.Success, "the 'Layout probe (informational)' step was not found");
         var body = step.Value;
         Assert.Contains("continue-on-error: true", body, StringComparison.Ordinal);
-        Assert.Matches(@"timeout-minutes:\s*[1-3]\s", body);
+        var minutes = int.Parse(Regex.Match(body, @"timeout-minutes:\s*(\d+)\s").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(minutes, 1, 4);
+        // SVA-73: the script's own budget ends at least a minute before the step is killed, so its summary is always written.
+        var budget = int.Parse(Regex.Match(File.ReadAllText(Script), @"\[int\]\$BudgetSeconds = (\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(budget + 60 <= minutes * 60, $"budget {budget} s leaves under a minute before the {minutes}-minute step limit");
         Assert.Contains("-OnDisposableRunner", body, StringComparison.Ordinal);
 
         var job = workflow[..step.Index];

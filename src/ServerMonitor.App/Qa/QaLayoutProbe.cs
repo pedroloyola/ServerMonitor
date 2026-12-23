@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using ServerMonitor.App.Controls;
+using ServerMonitor.App.Controls.Primitives;
 using ServerMonitor.App.Services;
 using ServerMonitor.App.ViewModels;
 using ServerMonitor.App.Views;
@@ -42,6 +43,9 @@ internal static class QaLayoutProbe
     // SVA-73: the screen and width being measured, for the crash record. Written on the UI thread; a crash on another thread
     // reads its last value.
     private static string? s_stage;
+
+    // SVA-73: the DIPs the content adds to the client area (the caption band), learned on the first capture. UI thread only.
+    private static double s_captionBand;
 
     // An items repeater parks the elements it recycles far outside the window: not on screen, not a finding.
     private const double ParkedAt = -5000;
@@ -209,17 +213,20 @@ internal static class QaLayoutProbe
         var content = window.Content as FrameworkElement ?? throw new InvalidOperationException("The window has no content.");
         var rasterization = content.XamlRoot?.RasterizationScale ?? 1.0;
         // SVA-73: the client area, so the content gets the width asked for (Resize set the outer size, borders included).
-        window.AppWindow.ResizeClient(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(heightDips * rasterization)));
+        // The main window extends its content into the title bar (MainWindow.ConfigureWindow), so the content is the
+        // AppWindow client area plus the caption band: size by the content, so every width and scale gets the same content
+        // height. SVA-73: the band is learned on the first capture and asked for directly after that, so a capture settles
+        // once instead of twice; a capture that still misses the height corrects it again.
+        window.AppWindow.ResizeClient(new SizeInt32(
+            (int)Math.Round(dips * rasterization), (int)Math.Round((heightDips - s_captionBand) * rasterization)));
         var root = await SettledAsync(content, screen);
         var (clientWidth, clientHeight) = (content.ActualWidth, content.ActualHeight);
-        // The main window extends its content into the title bar (MainWindow.ConfigureWindow), so the content is the
-        // AppWindow client area plus the caption band: size by the content, once, so every width and scale gets the same
-        // content height.
         var extraHeight = clientHeight - heightDips;
         if (double.IsFinite(extraHeight) && Math.Abs(extraHeight) > QaLayoutProbeAnalysis.Tolerance)
         {
+            s_captionBand += extraHeight;
             window.AppWindow.ResizeClient(new SizeInt32(
-                (int)Math.Round(dips * rasterization), (int)Math.Round((heightDips - extraHeight) * rasterization)));
+                (int)Math.Round(dips * rasterization), (int)Math.Round((heightDips - s_captionBand) * rasterization)));
             root = await SettledAsync(content, screen);
             (clientWidth, clientHeight) = (content.ActualWidth, content.ActualHeight);
         }
@@ -317,7 +324,7 @@ internal static class QaLayoutProbe
                     text.TextWrapping == TextWrapping.NoWrap ? RequiredWidth(host, text) : double.NaN,
                     clipOrigin?.X ?? double.NaN, clipOrigin?.Y ?? double.NaN,
                     clip?.ActualWidth ?? double.NaN, clip?.ActualHeight ?? double.NaN, clipPath,
-                    Area(text, page, path)));
+                    Area(text, page, path), BehindModal(text, page)));
             }
 
             return result;
@@ -349,6 +356,7 @@ internal static class QaLayoutProbe
         var (left, top, right, bottom) = (0.0, 0.0, page.ActualWidth, page.ActualHeight);
         var (across, down) = (false, false);
         string? nearest = null;
+        var scrollers = new List<QaLayoutScroller>();
         var depth = 0;
         for (var current = VisualTreeHelper.GetParent(text); current is not null && !ReferenceEquals(current, page); current = VisualTreeHelper.GetParent(current))
         {
@@ -361,10 +369,23 @@ internal static class QaLayoutProbe
             right = Math.Min(right, origin.X + scroller.ViewportWidth);
             bottom = Math.Min(bottom, origin.Y + scroller.ViewportHeight);
             across |= scroller.HorizontalScrollMode != ScrollMode.Disabled && scroller.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled;
-            down |= scroller.VerticalScrollMode != ScrollMode.Disabled && scroller.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled;
+            var scrollsDown = scroller.VerticalScrollMode != ScrollMode.Disabled && scroller.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled;
+            down |= scrollsDown;
+            scrollers.Add(new(origin.Y, scroller.ViewportHeight, scrollsDown));
         }
 
-        return new(left, top, right - left, bottom - top, across, down, nearest);
+        return new(left, top, right - left, bottom - top, across, down, nearest, QaLayoutProbeAnalysis.ScrollerShows(scrollers, page.ActualHeight));
+    }
+
+    // SVA-73: the page behind an open modal layer (the editor's import dialog) is an inert SaInertHost.
+    private static bool BehindModal(TextBlock text, UIElement page)
+    {
+        for (var current = VisualTreeHelper.GetParent(text); current is not null && !ReferenceEquals(current, page); current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is SaInertHost { IsInert: true }) return true;
+        }
+
+        return false;
     }
 
     // A live clone (inside the popup, so the system text scale applies to it) without MaxHeight or a parent's limit.
@@ -392,21 +413,23 @@ internal static class QaLayoutProbe
 
     // SVA-21 PR A: the nearest ancestor below the page that cuts what sticks out of it: one with a fixed size (Width,
     // Height, MaxWidth or MaxHeight set) or a Clip. A scroller ends the search: what it holds scrolls, it is not cut.
+    // SVA-73: a Canvas with no Clip is passed over (QaLayoutProbeAnalysis.CuttingAncestor).
     // The path is the ancestor's prefix of the text's own path (element names only, no text).
     private static (FrameworkElement? Element, string? Path) ClippingAncestor(TextBlock text, UIElement page, string textPath)
     {
-        var depth = 0;
+        var ancestors = new List<(DependencyObject Node, QaLayoutAncestor Shape)>();
         for (var current = VisualTreeHelper.GetParent(text); current is not null && !ReferenceEquals(current, page); current = VisualTreeHelper.GetParent(current))
         {
-            depth++;
-            if (current is ScrollViewer or ScrollContentPresenter) return (null, null);
-            if (current is FrameworkElement element && (IsFixed(element) || element.Clip is not null))
-            {
-                return (element, AncestorPath(textPath, depth));
-            }
+            var element = current as FrameworkElement;
+            ancestors.Add((current, new(
+                current is ScrollViewer or ScrollContentPresenter, current is Canvas,
+                element?.Clip is not null, element is not null && IsFixed(element))));
         }
 
-        return (null, null);
+        var index = QaLayoutProbeAnalysis.CuttingAncestor([.. ancestors.Select(a => a.Shape)]);
+        return index < 0 || ancestors[index].Node is not FrameworkElement cut
+            ? (null, null)
+            : (cut, AncestorPath(textPath, index + 1));
     }
 
     private static bool IsFixed(FrameworkElement element) =>
