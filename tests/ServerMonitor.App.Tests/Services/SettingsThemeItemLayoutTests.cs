@@ -1,6 +1,6 @@
 using ServerMonitor.App.Views;
 
-namespace ServerMonitor.App.Tests.Views;
+namespace ServerMonitor.App.Tests.Services;
 
 /// <summary>
 /// SVA-21 PR A. The theme items' one fixed width: never under the design's 88, else the icon, the gap, the widest Medium
