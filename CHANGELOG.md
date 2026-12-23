@@ -40,6 +40,14 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   selecionável, não ligações. Em janelas estreitas ou com texto grande, os botões passam para baixo do título e
   nunca ficam cortados.
 
+### Métricas
+
+- **O disco dos Macs passa a mostrar o espaço real.** Em APFS, o `df` dá para `/` o uso só do volume de sistema,
+  que é pequeno, e o tamanho e o espaço livre do contentor inteiro. A app usava o primeiro e mostrava, por exemplo,
+  7% num Mac com o disco 60,2% cheio. Passa a calcular o uso como tamanho menos espaço livre, com o mesmo comando.
+  A percentagem de disco dos Macs sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e
+  podem aparecer avisos de disco que antes faltavam. Linux não muda.
+
 ## [1.1.25] — 2026-12-22
 
 ### Ecrã de boas-vindas

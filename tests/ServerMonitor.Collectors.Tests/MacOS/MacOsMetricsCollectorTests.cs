@@ -29,7 +29,7 @@ public sealed class MacOsMetricsCollectorTests
         PhysicalMemory = "17179869184\n",
         RootFileSystem =
             "Filesystem   1024-blocks       Used  Available Capacity  Mounted on\n" +
-            "/dev/disk1s1   488245288  100000000  388245288      52%  /\n",
+            "/dev/disk3s1s1  488245288  100000000  188245288      35%  /\n",
         BootTime = $"{{ sec = {BootUnixSeconds}, usec = 0 }} Tue Nov 14 22:13:20 2023\n",
         Hostname = "mac-studio\n",
         SwVers = "ProductName:\tmacOS\nProductVersion:\t14.5\nBuildVersion:\t23F79\n"
@@ -283,8 +283,10 @@ public sealed class MacOsMetricsCollectorTests
         Assert.Equal(17179869184L, snapshot.MemoryTotalBytes);
         Assert.Equal((200000L + 100000L + 50000L) * 16384L, snapshot.MemoryUsedBytes);
         Assert.Equal(488245288L * 1024, snapshot.DiskTotalBytes);
-        Assert.Equal(100000000L * 1024, snapshot.DiskUsedBytes);
-        Assert.Equal(52d, snapshot.DiskUsagePercent!.Value, precision: 6);
+        // APFS: used and percent come from the container (total - available), not from
+        // the sealed system volume's Used (100000000) and Capacity (35%) columns.
+        Assert.Equal((488245288L - 188245288L) * 1024, snapshot.DiskUsedBytes);
+        Assert.Equal(300000000d / 488245288d * 100d, snapshot.DiskUsagePercent!.Value, precision: 6);
         Assert.Equal(TimeSpan.FromDays(3), snapshot.Uptime);
         Assert.Equal("mac-studio", snapshot.Hostname);
         Assert.Equal("macOS", snapshot.OperatingSystemName);
