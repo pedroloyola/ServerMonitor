@@ -88,6 +88,34 @@ public sealed partial class LayoutProbeScriptTests
         Assert.Contains("$existing.PSObject.Properties[$name]", source, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The probe runs under StrictMode; Start-QaApp.ps1 does not. Its launch rules, given the probe's own arguments, must
+    /// not throw a StrictMode error when called the way the probe calls it (the first hosted run failed exactly there).
+    /// </summary>
+    [Fact]
+    public void TheLaunch_RunsWithoutStrictMode_AndTheLauncherAcceptsTheProbeArguments()
+    {
+        var source = File.ReadAllText(Script);
+        var function = source.IndexOf("function Invoke-QaLaunch(", StringComparison.Ordinal);
+        Assert.True(function > 0, "Invoke-QaLaunch is missing");
+        var body = source[function..source.IndexOf("\n}", function, StringComparison.Ordinal)];
+        Assert.Contains("Set-StrictMode -Off", body, StringComparison.Ordinal);
+        Assert.Contains("$app = Invoke-QaLaunch $launcher $Exe $arguments", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("& $launcher ", source, StringComparison.Ordinal); // every launch goes through Invoke-QaLaunch
+
+        var launcher = Path.Combine(Root, "tools", "qa", "Start-QaApp.ps1").Replace("'", "''", StringComparison.Ordinal);
+        var exe = Path.Combine(Path.GetTempPath(), "no-such-dir", "ServerMonitor.App.exe").Replace("'", "''", StringComparison.Ordinal);
+        var command = "Set-StrictMode -Version Latest; $ErrorActionPreference = 'Stop'; "
+            + "function Invoke-QaLaunch([string]$l, [string]$e, [string[]]$a) { Set-StrictMode -Off; & $l -Exe $e -Arguments $a -ValidateOnly }; "
+            + "try { Invoke-QaLaunch '" + launcher + "' '" + exe + "' @('--qa-overview', '--qa-backup=ok', '--qa-start=settings', '--qa-layout-probe', '--qa-ui-language=pt-PT') } "
+            + "catch { 'REFUSED: ' + $_.Exception.Message }";
+
+        var output = RunPwsh(command, new Dictionary<string, string?>());
+
+        Assert.DoesNotContain("cannot be found on this object", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("--qa-layout-probe", output, StringComparison.Ordinal);
+    }
+
     /// <summary>The probe never gates a merge: informational, time-boxed, and only on the hosted windows-latest job.</summary>
     [Fact]
     public void TheCiStep_CannotFailTheJob_AndRunsOnlyOnAHostedRunner()
@@ -112,6 +140,13 @@ public sealed partial class LayoutProbeScriptTests
 
     private static string RunGuard(IReadOnlyDictionary<string, string?> environment, bool onDisposableRunner)
     {
+        // The refusal message is printed whole on one line (pwsh's own error view wraps and colours it).
+        var call = "& '" + Script.Replace("'", "''", StringComparison.Ordinal) + "' -GuardOnly" + (onDisposableRunner ? " -OnDisposableRunner" : string.Empty);
+        return RunPwsh("try { " + call + " } catch { 'REFUSED: ' + $_.Exception.Message }", environment);
+    }
+
+    private static string RunPwsh(string command, IReadOnlyDictionary<string, string?> environment)
+    {
         var start = new ProcessStartInfo("pwsh")
         {
             RedirectStandardOutput = true,
@@ -119,9 +154,6 @@ public sealed partial class LayoutProbeScriptTests
             UseShellExecute = false,
             CreateNoWindow = true
         };
-        // The refusal message is printed whole on one line (pwsh's own error view wraps and colours it).
-        var call = "& '" + Script.Replace("'", "''", StringComparison.Ordinal) + "' -GuardOnly" + (onDisposableRunner ? " -OnDisposableRunner" : string.Empty);
-        var command = "try { " + call + " } catch { 'REFUSED: ' + $_.Exception.Message }";
         foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command })
         {
             start.ArgumentList.Add(argument);

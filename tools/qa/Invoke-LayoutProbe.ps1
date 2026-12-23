@@ -62,6 +62,12 @@ if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
 $existing = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
 $original = if ($existing -and $existing.PSObject.Properties[$name]) { $existing.$name } else { $null }
 $launcher = Join-Path $PSScriptRoot 'Start-QaApp.ps1'
+# Start-QaApp.ps1 is written for the default (non-strict) mode: it reads missing hashtable keys as $null. StrictMode
+# would leak into it from this scope and throw there, so each launch runs in a scope of its own with StrictMode off.
+function Invoke-QaLaunch([string]$launcherPath, [string]$exePath, [string[]]$launchArguments) {
+    Set-StrictMode -Off
+    & $launcherPath -Exe $exePath -Arguments $launchArguments
+}
 $qaRoot = Join-Path ([IO.Path]::GetTempPath()) 'ServerMonitor-QA\isolated'
 $runs = [System.Collections.Generic.List[object]]::new()
 $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -74,7 +80,7 @@ try {
             $arguments += "--qa-ui-language=$language"
             $run = [ordered]@{ Scale = $scale; Language = $language; ExitCode = $null; SeenScale = $null; Report = $null; Error = $null }
             try {
-                $app = & $launcher -Exe $Exe -Arguments $arguments
+                $app = Invoke-QaLaunch $launcher $Exe $arguments
                 if (-not $app.Process.WaitForExit($LaunchTimeoutSeconds * 1000)) {
                     $current = Get-Process -Id $app.Pid -ErrorAction SilentlyContinue
                     if ($current -and $current.StartTime -eq $app.StartTime) { Stop-Process -Id $app.Pid -Force }
