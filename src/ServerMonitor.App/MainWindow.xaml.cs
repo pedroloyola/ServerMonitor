@@ -228,6 +228,12 @@ public sealed partial class MainWindow : Window
         {
             Onboarding.SuppressForActivation();
             await Qa.QaShellStartup.ApplyStartAsync(Environment.GetCommandLineArgs(), _navigationService, _dashboardViewModel);
+            // SVA-21 PR 0: measures Settings at two widths, writes its report and exits the process (never awaited here,
+            // so the rest of the startup runs as in any harness launch).
+            if (Qa.QaLayoutProbe.IsRequested())
+            {
+                _ = Qa.QaLayoutProbe.RunAndExitAsync(this);
+            }
         }
 #endif
         var normalStart = OnboardingStartup.IsNormalStart(_navigationService.CurrentDestination, Program.LaunchMode);

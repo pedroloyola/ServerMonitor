@@ -68,6 +68,20 @@ jobs:
           SERVERMONITOR_RUN_REAL_CREDMAN_TESTS: '1'
         run: dotnet test ServerMonitor.slnx -c Debug --no-build --disable-build-servers
 
+      # SVA-21 PR 0 (spike, informational): Settings measured at text scale 100/150/200 % in three languages, on the
+      # Debug build above. It changes the session text scale, which is why it runs only here, on a disposable
+      # GitHub-hosted runner (the script refuses anywhere else). Never fails the job; bounded to 3 minutes.
+      - name: Layout probe (informational)
+        if: ${{ success() }}
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path src/ServerMonitor.App/bin/x64/Debug -Recurse -Filter ServerMonitor.App.exe |
+            Where-Object { $_.DirectoryName -like '*\win-x64' } | Select-Object -First 1
+          if (-not $exe) { throw 'No Debug x64 ServerMonitor.App.exe to probe.' }
+          & tools/qa/Invoke-LayoutProbe.ps1 -Exe $exe.FullName -OnDisposableRunner
+
       # GitHub's job/step timestamps are the authoritative wall-clock measurement. The
       # summary adds only the cache result needed to distinguish cold and warm runs.
       - name: CI measurement

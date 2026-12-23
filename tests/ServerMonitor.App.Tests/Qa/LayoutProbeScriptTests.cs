@@ -1,0 +1,153 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using ServerMonitor.App.Tests.Architecture;
+
+namespace ServerMonitor.App.Tests.Qa;
+
+/// <summary>
+/// SVA-21 PR 0. tools/qa/Invoke-LayoutProbe.ps1 changes the session text scale, so it must refuse anywhere but a
+/// disposable GitHub-hosted runner. The guard runs in pwsh with -GuardOnly (no registry access, no launch), under each
+/// environment a developer machine or a self-hosted runner could present; the source order proves nothing touches the
+/// registry before the guard; and the CI step can neither fail the job nor run on another kind of runner.
+/// </summary>
+public sealed partial class LayoutProbeScriptTests
+{
+    private static readonly string Root = Path.GetFullPath(Path.Combine(AppSourceTree.AppRoot, "..", ".."));
+
+    private static readonly string Script = Path.Combine(Root, "tools", "qa", "Invoke-LayoutProbe.ps1");
+
+    private static readonly Dictionary<string, string?> HostedRunner = new()
+    {
+        ["GITHUB_ACTIONS"] = "true",
+        ["CI"] = "true",
+        ["RUNNER_ENVIRONMENT"] = "github-hosted"
+    };
+
+    public static TheoryData<string, string?, bool, string> Refusals => new()
+    {
+        { "RUNNER_ENVIRONMENT", "self-hosted", true, "not github-hosted" },
+        { "RUNNER_ENVIRONMENT", null, true, "not github-hosted" },
+        { "RUNNER_ENVIRONMENT", "GitHub-Hosted", true, "not github-hosted" },
+        { "GITHUB_ACTIONS", null, true, "not an Actions runner" },
+        { "GITHUB_ACTIONS", "1", true, "not an Actions runner" },
+        { "CI", null, true, "CI is not true" },
+        { "CI", "false", true, "CI is not true" },
+        { "RUNNER_ENVIRONMENT", "github-hosted", false, "needs -OnDisposableRunner" }
+    };
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public void TheGuard_RefusesEveryOtherEnvironment(string variable, string? value, bool onDisposableRunner, string reason)
+    {
+        var environment = new Dictionary<string, string?>(HostedRunner) { [variable] = value };
+
+        var output = RunGuard(environment, onDisposableRunner);
+
+        Assert.Contains("Layout probe refused", output, StringComparison.Ordinal);
+        Assert.Contains(reason, output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ALLOWED", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheGuard_AllowsOnlyTheHostedRunner_OnWindows()
+    {
+        var output = RunGuard(HostedRunner, onDisposableRunner: true);
+
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal("ALLOWED", output.Trim());
+        }
+        else
+        {
+            Assert.Contains("not Windows", output, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void NothingTouchesTheRegistry_BeforeTheGuard_AndTheOriginalIsRestoredInFinally()
+    {
+        var source = File.ReadAllText(Script);
+        var guard = source.IndexOf("if ($refusal) { throw \"Layout probe refused: $refusal\" }", StringComparison.Ordinal);
+        var guardOnly = source.IndexOf("if ($GuardOnly) { 'ALLOWED'; return }", StringComparison.Ordinal);
+        var registry = RegistryWrite().Matches(source).Select(match => match.Index).ToList();
+        var finallyBlock = source.IndexOf("finally {", StringComparison.Ordinal);
+
+        Assert.True(guard > 0 && guardOnly > guard, "the guard and the -GuardOnly return must come first");
+        Assert.NotEmpty(registry);
+        Assert.All(registry, index => Assert.True(index > guardOnly, "a registry write precedes the guard"));
+        Assert.Contains("Remove-ItemProperty -Path $key -Name $name", source[finallyBlock..], StringComparison.Ordinal);
+        Assert.Contains("Set-ItemProperty -Path $key -Name $name -Value $original", source[finallyBlock..], StringComparison.Ordinal);
+    }
+
+    /// <summary>The probe never gates a merge: informational, time-boxed, and only on the hosted windows-latest job.</summary>
+    [Fact]
+    public void TheCiStep_CannotFailTheJob_AndRunsOnlyOnAHostedRunner()
+    {
+        var workflows = Directory.EnumerateFiles(Path.Combine(Root, ".github", "workflows"), "*.yml")
+            .Where(file => File.ReadAllText(file).Contains("Invoke-LayoutProbe.ps1", StringComparison.Ordinal))
+            .ToList();
+        var workflow = File.ReadAllText(Assert.Single(workflows));
+        Assert.Equal("ci.yml", Path.GetFileName(workflows[0]));
+
+        var step = StepNamed().Match(workflow);
+        Assert.True(step.Success, "the 'Layout probe (informational)' step was not found");
+        var body = step.Value;
+        Assert.Contains("continue-on-error: true", body, StringComparison.Ordinal);
+        Assert.Matches(@"timeout-minutes:\s*[1-3]\s", body);
+        Assert.Contains("-OnDisposableRunner", body, StringComparison.Ordinal);
+
+        var job = workflow[..step.Index];
+        var runsOn = RunsOn().Matches(job).Last().Groups[1].Value.Trim();
+        Assert.Equal("windows-latest", runsOn);
+    }
+
+    private static string RunGuard(IReadOnlyDictionary<string, string?> environment, bool onDisposableRunner)
+    {
+        var start = new ProcessStartInfo("pwsh")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        // The refusal message is printed whole on one line (pwsh's own error view wraps and colours it).
+        var call = "& '" + Script.Replace("'", "''", StringComparison.Ordinal) + "' -GuardOnly" + (onDisposableRunner ? " -OnDisposableRunner" : string.Empty);
+        var command = "try { " + call + " } catch { 'REFUSED: ' + $_.Exception.Message }";
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command })
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var (name, value) in environment)
+        {
+            if (value is null)
+            {
+                start.Environment.Remove(name);
+            }
+            else
+            {
+                start.Environment[name] = value;
+            }
+        }
+
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("pwsh did not start");
+        var errorTask = process.StandardError.ReadToEndAsync(); // read both streams at once: no pipe deadlock
+        var output = process.StandardOutput.ReadToEnd();
+        if (!process.WaitForExit(60_000))
+        {
+            process.Kill();
+            Assert.Fail("pwsh did not finish");
+        }
+
+        return output + errorTask.Result;
+    }
+
+    [GeneratedRegex(@"Set-ItemProperty|New-ItemProperty|New-Item\s|Remove-ItemProperty|SendMessageTimeout\(")]
+    private static partial Regex RegistryWrite();
+
+    [GeneratedRegex(@"- name: Layout probe \(informational\)\r?\n(?:[ ]{8,}\S.*\r?\n)+")]
+    private static partial Regex StepNamed();
+
+    [GeneratedRegex(@"runs-on:\s*(.+)")]
+    private static partial Regex RunsOn();
+}
