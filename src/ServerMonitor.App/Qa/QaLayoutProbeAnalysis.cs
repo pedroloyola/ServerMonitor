@@ -57,6 +57,9 @@ public sealed record QaLayoutArea(
 /// <param name="VisibleLeft">SVA-21 PR B. Left edge of the page's visible area (its scroller's viewport), in the texts'
 /// coordinates; NaN when the probe could not find it.</param>
 /// <param name="VisibleWidth">Width of that area. Horizontal scrolling is off, so whatever ends past it is cut.</param>
+/// <param name="ClientWidthDips">SVA-73. The window content's real width when the screen was measured: a window larger than
+/// the display is cut down by Windows, so <paramref name="WindowWidthDips"/> is only what was asked for.</param>
+/// <param name="ClientHeightDips">The same for the height.</param>
 public sealed record QaLayoutCapture(
     string Width,
     double WindowWidthDips,
@@ -64,7 +67,9 @@ public sealed record QaLayoutCapture(
     IReadOnlyList<QaLayoutText> Texts,
     double VisibleLeft = double.NaN,
     double VisibleWidth = double.NaN,
-    string Screen = "");
+    string Screen = "",
+    double ClientWidthDips = double.NaN,
+    double ClientHeightDips = double.NaN);
 
 /// <summary>One finding. Kinds: trimmed, clipped-vertically, clipped-by-parent, cramped-line, overlap, past-page,
 /// past-bottom (SVA-73).</summary>
@@ -89,6 +94,53 @@ public sealed record QaLayoutProbeReport(
         WriteIndented = true,
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
+}
+
+/// <summary>
+/// SVA-73. What the probe records when the app dies of an unhandled exception (layout-probe-crash.json, next to where the
+/// report would have gone): the screen and width being measured, and each exception's type, HRESULT and stack frames.
+/// Never a message: one can carry interface text.
+/// </summary>
+public sealed record QaLayoutProbeCrash(
+    string Schema,
+    string GeneratedAtUtc,
+    string Source,
+    string? Stage,
+    IReadOnlyList<QaLayoutProbeCrashException> Exceptions)
+{
+    public const string SchemaId = "serveralyzer.qa.layout-probe-crash/1";
+    public const string FileName = "layout-probe-crash.json";
+
+    /// <summary>How deep the inner exceptions are followed.</summary>
+    public const int MaxDepth = 8;
+
+    public static QaLayoutProbeCrash From(Exception? exception, string source, string? stage, string generatedAtUtc)
+    {
+        var chain = new List<QaLayoutProbeCrashException>();
+        for (var current = exception; current is not null && chain.Count < MaxDepth; current = current.InnerException)
+        {
+            chain.Add(QaLayoutProbeCrashException.From(current));
+        }
+
+        return new(SchemaId, generatedAtUtc, source, stage, chain);
+    }
+}
+
+/// <summary>One exception of a crash: its type, its HRESULT as 0x and eight hex digits, and the "at ..." frames only.</summary>
+public sealed record QaLayoutProbeCrashException(string Type, string HResult, IReadOnlyList<string> Frames)
+{
+    public static QaLayoutProbeCrashException From(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        var frames = (exception.StackTrace ?? string.Empty)
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("at ", StringComparison.Ordinal))
+            .ToList();
+        return new(exception.GetType().FullName ?? exception.GetType().Name, Hex(exception.HResult), frames);
+    }
+
+    public static string Hex(int code) => "0x" + code.ToString("X8", CultureInfo.InvariantCulture);
 }
 
 /// <summary>
@@ -123,6 +175,20 @@ public static class QaLayoutProbeAnalysis
         ArgumentNullException.ThrowIfNull(text);
         return text.RequiredHeightAtTightWidth > text.Height + Tolerance && text.RequiredHeight <= text.Height + Tolerance;
     }
+
+    /// <summary>
+    /// SVA-73. The window really has the size the probe asked for (within <see cref="Tolerance"/>). A display smaller than
+    /// the window makes Windows cut it down; a screen measured at another size is an error, never a result.
+    /// </summary>
+    public static bool SizeReached(double requestedDips, double actualDips) =>
+        double.IsFinite(actualDips) && Math.Abs(actualDips - requestedDips) <= Tolerance;
+
+    /// <summary>
+    /// SVA-73. A screen with no text is accepted only for the sidebar's icon rail, and only at the width really measured:
+    /// under <paramref name="railBreakpoint"/>. At any wider window no text is still an error.
+    /// </summary>
+    public static bool AcceptsNoText(bool iconRailWhenNarrow, double clientWidthDips, double railBreakpoint) =>
+        iconRailWhenNarrow && double.IsFinite(clientWidthDips) && clientWidthDips < railBreakpoint;
 
     public static IReadOnlyList<QaLayoutFinding> Analyze(IReadOnlyList<QaLayoutCapture> captures)
     {

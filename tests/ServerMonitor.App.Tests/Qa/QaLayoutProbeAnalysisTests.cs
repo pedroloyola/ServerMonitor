@@ -310,4 +310,68 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Null(read.ClipPath);
         Assert.True(double.IsNaN(Assert.Single(back.Captures).VisibleLeft));
     }
+    [Theory]
+    [InlineData(1280, 1280, true)]
+    [InlineData(1280, 1280.6, true)]
+    [InlineData(1280, 1008, false)]
+    [InlineData(900, 721, false)]
+    [InlineData(1280, double.NaN, false)]
+    public void TheSize_IsReachedOnlyWithinTheTolerance(double requested, double actual, bool reached) =>
+        Assert.Equal(reached, QaLayoutProbeAnalysis.SizeReached(requested, actual));
+
+    /// <summary>SVA-73: the sidebar is a rail, so empty, only below the breakpoint of the width really measured.</summary>
+    [Theory]
+    [InlineData(true, 640, true)]
+    [InlineData(true, 1039, true)]
+    [InlineData(true, 1040, false)]
+    [InlineData(true, 1280, false)]
+    [InlineData(true, double.NaN, false)]
+    [InlineData(false, 640, false)]
+    public void NoText_IsAcceptedOnlyForTheRail_BelowTheBreakpoint(bool rail, double width, bool accepted) =>
+        Assert.Equal(accepted, QaLayoutProbeAnalysis.AcceptsNoText(rail, width, 1040));
+
+    [Fact]
+    public void ACrash_KeepsTypeHResultAndFrames_NeverTheMessage()
+    {
+        Exception thrown;
+        try
+        {
+            try
+            {
+                throw new InvalidOperationException("Servidor casa-01 at 10.0.0.5");
+            }
+            catch (Exception inner)
+            {
+                throw new System.Runtime.InteropServices.COMException("Painel Visão geral", inner);
+            }
+        }
+        catch (Exception outer)
+        {
+            thrown = outer;
+        }
+
+        var crash = QaLayoutProbeCrash.From(thrown, "xaml", "FirstRun.2 Wide", "2026-01-01T00:00:00Z");
+        var json = System.Text.Json.JsonSerializer.Serialize(crash, QaLayoutProbeReport.JsonOptions);
+
+        Assert.Equal(QaLayoutProbeCrash.SchemaId, crash.Schema);
+        Assert.Equal(2, crash.Exceptions.Count);
+        Assert.Equal("System.Runtime.InteropServices.COMException", crash.Exceptions[0].Type);
+        Assert.Equal("0x80004005", crash.Exceptions[0].HResult);
+        Assert.Equal("System.InvalidOperationException", crash.Exceptions[1].Type);
+        Assert.Equal("0x80131509", crash.Exceptions[1].HResult);
+        Assert.NotEmpty(crash.Exceptions[0].Frames);
+        Assert.All(crash.Exceptions.SelectMany(e => e.Frames), frame => Assert.StartsWith("at ", frame, StringComparison.Ordinal));
+        Assert.DoesNotContain("casa-01", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("10.0.0.5", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Painel", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACrashWithNoException_StillNamesItsSourceAndStage()
+    {
+        var crash = QaLayoutProbeCrash.From(null, "appdomain", null, "2026-01-01T00:00:00Z");
+        Assert.Empty(crash.Exceptions);
+        Assert.Equal("appdomain", crash.Source);
+        Assert.Equal("0xC000027B", QaLayoutProbeCrashException.Hex(unchecked((int)0xC000027B)));
+    }
 }

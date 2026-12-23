@@ -33,16 +33,23 @@ internal static class QaLayoutProbe
     private const int StandardHeightDips = 900;
     private const int CompactHeightDips = 704;
 
-    // A screen is measured once two readings in a row agree, so late data or an entrance never leaves half a page measured.
-    private const int MaxSettleRounds = 20;
+    // A screen is measured once three readings in a row agree, so late data or an entrance never leaves half a page measured.
+    // SVA-73: shorter waits than PR 0 (100 ms instead of 300 + 300, then 150 per round), one more agreeing reading instead.
+    private const int MaxSettleRounds = 30;
+    private const int SettleDelayMs = 100;
+    private const int PollDelayMs = 50;
+
+    // SVA-73: the screen and width being measured, for the crash record. Written on the UI thread; a crash on another thread
+    // reads its last value.
+    private static string? s_stage;
 
     // An items repeater parks the elements it recycles far outside the window: not on screen, not a finding.
     private const double ParkedAt = -5000;
 
     /// <summary>
     /// One screen of a tour: how to get there and the element that holds it. The name is ours, never a text. A screen that
-    /// turns into an icon rail (the sidebar) is captured empty below <see cref="ShellLayout.RailBreakpoint"/>, and only
-    /// there: at a wider window no text is still an error.
+    /// turns into an icon rail (the sidebar) is captured empty below <see cref="ShellLayout.RailBreakpoint"/> of the width
+    /// really measured, and only there: at a wider window no text is still an error.
     /// </summary>
     private sealed record ProbeScreen(string Name, Func<DependencyObject, bool> IsRoot, Func<Task>? Open = null, bool IconRailWhenNarrow = false);
 
@@ -54,6 +61,7 @@ internal static class QaLayoutProbe
         var captures = new List<QaLayoutCapture>();
         var errors = new List<string>();
         double scale = 0;
+        RecordCrashes();
         try
         {
             scale = new UISettings().TextScaleFactor;
@@ -64,9 +72,11 @@ internal static class QaLayoutProbe
                 // One screen that fails is reported by name; the others are still measured.
                 try
                 {
+                    s_stage = $"{screen.Name} open";
                     if (screen.Open is not null) await screen.Open();
                     foreach (var (name, dips) in compact ? CompactWidths : StandardWidths)
                     {
+                        s_stage = $"{screen.Name} {name}";
                         captures.Add(await CaptureAsync(window, screen, name, dips, compact ? CompactHeightDips : StandardHeightDips));
                     }
                 }
@@ -81,6 +91,7 @@ internal static class QaLayoutProbe
             errors.Add(exception.ToString());
         }
 
+        s_stage = "report";
         var exitCode = errors.Count == 0 ? 0 : HarnessErrorExitCode;
         try
         {
@@ -93,6 +104,33 @@ internal static class QaLayoutProbe
         }
 
         Environment.Exit(exitCode);
+    }
+
+    /// <summary>
+    /// SVA-73. An unhandled exception (a stowed one ends the process with 0xC000027B) leaves no report, so the type, HRESULT
+    /// and stack go to <see cref="QaLayoutProbeCrash.FileName"/> first. It is not marked handled: the process still dies with
+    /// its own exit code, and the script lists it as a crash.
+    /// </summary>
+    private static void RecordCrashes()
+    {
+        Application.Current.UnhandledException += (_, args) => WriteCrash(args.Exception, "xaml");
+        AppDomain.CurrentDomain.UnhandledException += (_, args) => WriteCrash(args.ExceptionObject as Exception, "appdomain");
+    }
+
+    private static void WriteCrash(Exception? exception, string source)
+    {
+        try
+        {
+            var directory = QaStartupIsolation.DefaultRoot();
+            if (QaPathSafety.CrossesReparsePoint(directory)) return;
+            Directory.CreateDirectory(directory);
+            var crash = QaLayoutProbeCrash.From(exception, source, s_stage, Now());
+            File.WriteAllText(Path.Combine(directory, QaLayoutProbeCrash.FileName), JsonSerializer.Serialize(crash, QaLayoutProbeReport.JsonOptions));
+        }
+        catch
+        {
+            // The exit code alone still reports the crash.
+        }
     }
 
     private static IReadOnlyList<ProbeScreen> Screens(QaLayoutProbeTour tour, MainWindow window, INavigationService navigation, DashboardViewModel dashboard)
@@ -117,7 +155,12 @@ internal static class QaLayoutProbe
         ProbeScreen Onboarding(int step) => new($"FirstRun.{step}", node => node is OnboardingView, async () =>
         {
             await UntilAsync(() => window.Onboarding.IsVisible, "the onboarding");
-            while (window.Onboarding.Step < step) window.Onboarding.Next();
+            while (window.Onboarding.Step < step)
+            {
+                // Next() does nothing once the onboarding is gone: without this the loop would never end.
+                if (!window.Onboarding.IsVisible) throw new InvalidOperationException("The onboarding closed before its step.");
+                window.Onboarding.Next();
+            }
         });
         static Func<Task> Go(Action navigate) => () =>
         {
@@ -152,10 +195,10 @@ internal static class QaLayoutProbe
 
     private static async Task UntilAsync(Func<bool> condition, string what)
     {
-        for (var attempt = 0; attempt < 100; attempt++)
+        for (var attempt = 0; attempt < 10_000 / PollDelayMs; attempt++)
         {
             if (condition()) return;
-            await Task.Delay(100);
+            await Task.Delay(PollDelayMs);
         }
 
         throw new TimeoutException($"Waited 10 s for {what}.");
@@ -165,12 +208,26 @@ internal static class QaLayoutProbe
     {
         var content = window.Content as FrameworkElement ?? throw new InvalidOperationException("The window has no content.");
         var rasterization = content.XamlRoot?.RasterizationScale ?? 1.0;
-        window.AppWindow.Resize(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(heightDips * rasterization)));
+        // SVA-73: the client area, so the content gets the width asked for (Resize set the outer size, borders included).
+        window.AppWindow.ResizeClient(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(heightDips * rasterization)));
         var root = await SettledAsync(content, screen);
+        var (clientWidth, clientHeight) = (content.ActualWidth, content.ActualHeight);
+        // A window larger than the display is cut down by Windows: what would be measured is another width, so it is an
+        // error with both sizes, never a result.
+        if (!QaLayoutProbeAnalysis.SizeReached(dips, clientWidth) || !QaLayoutProbeAnalysis.SizeReached(heightDips, clientHeight))
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"The window did not reach {dips}x{heightDips} DIPs ({name}): it is {Math.Round(clientWidth)}x{Math.Round(clientHeight)}."));
+        }
+
         var texts = Measure(root);
-        if (texts.Count == 0 && !(screen.IconRailWhenNarrow && dips < ShellLayout.RailBreakpoint)) throw new InvalidOperationException("The screen shows no text.");
+        if (texts.Count == 0 && !QaLayoutProbeAnalysis.AcceptsNoText(screen.IconRailWhenNarrow, clientWidth, ShellLayout.RailBreakpoint))
+        {
+            throw new InvalidOperationException(FormattableString.Invariant($"The screen shows no text at {Math.Round(clientWidth)} DIPs ({name})."));
+        }
+
         var (visibleLeft, visibleWidth) = VisibleArea(root);
-        return new(name, dips, WidthState(root), texts, visibleLeft, visibleWidth, screen.Name);
+        return new(name, dips, WidthState(root), texts, visibleLeft, visibleWidth, screen.Name, clientWidth, clientHeight);
     }
 
     private static string? WidthState(FrameworkElement root)
@@ -179,8 +236,8 @@ internal static class QaLayoutProbe
         return VisualStateManager.GetVisualStateGroups(content).FirstOrDefault(g => g.Name == "WidthStates")?.CurrentState?.Name;
     }
 
-    // Two settle rounds after the screen is loaded (the resize, then the VisualState setters it triggers), then until the
-    // texts stop moving. A screen that never stops is an error, not a guess.
+    // Two settle rounds after the screen is loaded (the resize, then the VisualState setters it triggers), then until three
+    // readings in a row agree. A screen that never stops is an error, not a guess.
     private static async Task<FrameworkElement> SettledAsync(FrameworkElement content, ProbeScreen screen)
     {
         FrameworkElement? root = null;
@@ -192,17 +249,19 @@ internal static class QaLayoutProbe
                 return root is { IsLoaded: true, ActualWidth: > 0 } && IsShown(root, content);
             },
             "the screen");
-        await Task.Delay(300);
+        await Task.Delay(SettleDelayMs);
         content.UpdateLayout();
-        await Task.Delay(300);
+        await Task.Delay(SettleDelayMs);
         content.UpdateLayout();
         var last = Signature(root!);
+        var agreeing = 0;
         for (var round = 0; round < MaxSettleRounds; round++)
         {
-            await Task.Delay(150);
+            await Task.Delay(SettleDelayMs);
             content.UpdateLayout();
             var current = Signature(root!);
-            if (current == last) return root!;
+            agreeing = current == last ? agreeing + 1 : 0;
+            if (agreeing == 2) return root!;
             last = current;
         }
 

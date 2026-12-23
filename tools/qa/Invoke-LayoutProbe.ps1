@@ -22,6 +22,15 @@
 
     Each report records the UISettings.TextScaleFactor the app saw, and the summary says when it did not match.
 
+    A hosted runner's display is smaller than the Wide window (1024x768), and Windows cuts a window down to its display. The
+    display is set to a mode that holds the window for the run only (a dynamic change, nothing saved, reset in finally), and
+    the app checks every screen's real size: one measured at another size is an error, never a result.
+
+    A launch that crashes (any exit but 0 or 3, or no report) is listed as a crash with its exit code in hex, the app's own
+    crash record (type, HRESULT, stack frames, the screen it was on; no text) and the Windows Error Reporting event. It gets
+    one more try, but a crash is never shown as a clean pass, and the summary opens with INCOMPLETE whenever anything was
+    not measured.
+
     -GuardOnly runs the guard and prints ALLOWED without touching the registry or launching anything (used by the tests).
 #>
 param(
@@ -63,6 +72,53 @@ function Send-SettingChange {
     [void][LayoutProbe.Native]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Accessibility', 0x2, 2000, [ref]$ignored)
 }
 
+Add-Type -Namespace LayoutProbe -Name Display -MemberDefinition @'
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public struct DEVMODE
+{
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+    public short dmSpecVersion; public short dmDriverVersion; public short dmSize; public short dmDriverExtra; public int dmFields;
+    public int dmPositionX; public int dmPositionY; public int dmDisplayOrientation; public int dmDisplayFixedOutput;
+    public short dmColor; public short dmDuplex; public short dmYResolution; public short dmTTOption; public short dmCollate;
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+    public short dmLogPixels; public int dmBitsPerPel; public int dmPelsWidth; public int dmPelsHeight; public int dmDisplayFlags; public int dmDisplayFrequency;
+    public int dmICMMethod; public int dmICMIntent; public int dmMediaType; public int dmDitherType; public int dmReserved1; public int dmReserved2;
+    public int dmPanningWidth; public int dmPanningHeight;
+}
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern bool EnumDisplaySettings(string deviceName, int modeNum, ref DEVMODE devMode);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern int ChangeDisplaySettings(ref DEVMODE devMode, int flags);
+[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsW")]
+public static extern int ResetDisplaySettings(System.IntPtr devMode, int flags);
+public static DEVMODE NewMode() { var mode = new DEVMODE(); mode.dmSize = (short)System.Runtime.InteropServices.Marshal.SizeOf(typeof(DEVMODE)); return mode; }
+'@
+# The display must hold the Wide window (1280x900 DIPs of content at 96 DPI, plus its frame). Flags 0: a dynamic change of
+# this session only, never written to the registry; ResetDisplaySettings(0, 0) goes back to the saved mode.
+$neededWidth = 1360
+$neededHeight = 1000
+function Set-ProbeDisplay {
+    $current = [LayoutProbe.Display]::NewMode()
+    if (-not [LayoutProbe.Display]::EnumDisplaySettings($null, -1, [ref]$current)) { return [pscustomobject]@{ Changed = $false; Note = 'display mode unknown' } }
+    $was = "$($current.dmPelsWidth)x$($current.dmPelsHeight)"
+    if ($current.dmPelsWidth -ge $neededWidth -and $current.dmPelsHeight -ge $neededHeight) { return [pscustomobject]@{ Changed = $false; Note = "$was, large enough" } }
+    $best = $null
+    for ($i = 0; $i -lt 500; $i++) {
+        $mode = [LayoutProbe.Display]::NewMode()
+        if (-not [LayoutProbe.Display]::EnumDisplaySettings($null, $i, [ref]$mode)) { break }
+        if ($mode.dmPelsWidth -lt $neededWidth -or $mode.dmPelsHeight -lt $neededHeight) { continue }
+        if (-not $best -or ($mode.dmPelsWidth * $mode.dmPelsHeight) -lt ($best.dmPelsWidth * $best.dmPelsHeight)) { $best = $mode }
+    }
+    if (-not $best) { return [pscustomobject]@{ Changed = $false; Note = "$was, and no mode of at least ${neededWidth}x${neededHeight}: the Wide captures will report the size they got" } }
+    $target = [LayoutProbe.Display]::NewMode()
+    $target.dmPelsWidth = $best.dmPelsWidth
+    $target.dmPelsHeight = $best.dmPelsHeight
+    $target.dmFields = 0x80000 -bor 0x100000 # DM_PELSWIDTH | DM_PELSHEIGHT
+    $result = [LayoutProbe.Display]::ChangeDisplaySettings([ref]$target, 0)
+    if ($result -ne 0) { return [pscustomobject]@{ Changed = $false; Note = "$was, change to $($best.dmPelsWidth)x$($best.dmPelsHeight) refused ($result)" } }
+    [pscustomobject]@{ Changed = $true; Note = "$was changed to $($best.dmPelsWidth)x$($best.dmPelsHeight) for this run" }
+}
+
 $key = 'HKCU:\Software\Microsoft\Accessibility'
 $name = 'TextScaleFactor'
 if (-not (Test-Path $key)) { New-Item -Path $key -Force | Out-Null }
@@ -87,14 +143,48 @@ $qaRoot = Join-Path ([IO.Path]::GetTempPath()) 'ServerMonitor-QA\isolated'
 $runs = [System.Collections.Generic.List[object]]::new()
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $launchFunction = ${function:Invoke-QaLaunch}.ToString()
+# What a crashed launch left: its exit code in hex, the app's crash record and the Windows Error Reporting event. No text.
+function Get-CrashNote([int]$attempt, [int]$code, [bool]$hasReport, [string]$directory, [int]$processId, [datetime]$since) {
+    $parts = [System.Collections.Generic.List[string]]::new()
+    $parts.Add(('attempt {0}: exit 0x{1:X8}{2}' -f $attempt, $code, $(if ($hasReport) { '' } else { ', no report' })))
+    $crashFile = Join-Path $directory 'layout-probe-crash.json'
+    if (Test-Path -LiteralPath $crashFile -PathType Leaf) {
+        try {
+            $crash = Get-Content -LiteralPath $crashFile -Raw | ConvertFrom-Json
+            $chain = @($crash.Exceptions | ForEach-Object { "$($_.Type) $($_.HResult)" }) -join ' <- '
+            $parts.Add("app ($($crash.Source)) at '$($crash.Stage)': $chain")
+            $top = @($crash.Exceptions) | Select-Object -First 1
+            if ($top -and @($top.Frames).Count -gt 0) { $parts.Add('stack: ' + (@($top.Frames | Select-Object -First 8) -join ' | ')) }
+        }
+        catch { $parts.Add('the crash record could not be read') }
+    }
+    else { $parts.Add('no crash record from the app') }
+    $pidHex = '0x{0:x}' -f $processId
+    $event = $null
+    for ($try = 0; $try -lt 3 -and -not $event; $try++) {
+        if ($try -gt 0) { Start-Sleep -Milliseconds 700 }
+        try {
+            $event = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $since } -ErrorAction Stop |
+                Where-Object { $_.Properties.Count -gt 8 -and ([string]$_.Properties[8].Value) -ieq $pidHex } | Select-Object -First 1
+        }
+        catch { $event = $null }
+    }
+    if ($event) { $parts.Add("WER: module $($event.Properties[3].Value), code 0x$($event.Properties[6].Value), offset 0x$($event.Properties[7].Value)") }
+    else { $parts.Add('no Windows Error Reporting event') }
+    $parts -join '; '
+}
+$crashFunction = ${function:Get-CrashNote}.ToString()
+$display = [pscustomobject]@{ Changed = $false; Note = 'not set' }
 try {
+    $display = Set-ProbeDisplay
     # Compiles the launcher's native type once, before the parallel launches would race to do it.
     Confirm-QaLaunch $launcher $Exe | Out-Null
 
     foreach ($scale in $Scales) {
         Set-ItemProperty -Path $key -Name $name -Value $scale -Type DWord
         Send-SettingChange
-        $launches = foreach ($language in $Languages) { foreach ($tour in $tours) { [pscustomobject]@{ Language = $language; Tour = $tour } } }
+        # Tour by tour, so the longest tour starts first in every language instead of last in the third one.
+        $launches = foreach ($tour in $tours) { foreach ($language in $Languages) { [pscustomobject]@{ Language = $language; Tour = $tour } } }
         # The scale changes only after every launch of this one has ended.
         $results = $launches | ForEach-Object -ThrottleLimit $ParallelLaunches -Parallel {
             $launch = $_
@@ -103,7 +193,8 @@ try {
             $Exe = $using:Exe
             $watch = $using:watch
             ${function:Invoke-QaLaunch} = $using:launchFunction
-            $run = [ordered]@{ Scale = $scale; Language = $launch.Language; Tour = $launch.Tour; SeenScale = $null; Seconds = 0; Captures = @(); Findings = @(); Error = $null; Retried = $null }
+            ${function:Get-CrashNote} = $using:crashFunction
+            $run = [ordered]@{ Scale = $scale; Language = $launch.Language; Tour = $launch.Tour; SeenScale = $null; Seconds = 0; Captures = @(); Findings = @(); Error = $null; Crashes = @(); MeasuredOn = 0 }
             $began = $watch.Elapsed.TotalSeconds
             try {
                 $left = [int][math]::Floor($using:BudgetSeconds - $began)
@@ -120,13 +211,13 @@ try {
                     default         { throw "NOT MEASURED: unknown tour $($launch.Tour)" }
                 }
                 $arguments += "--qa-ui-language=$($launch.Language)"
-                # A launch that dies without a report (a crash of the host, not a finding) gets one more try inside the
-                # budget; the summary names it, so a retried launch is never mistaken for a clean one.
+                # A crash (any exit but 0 with a report or 3 with a harness error, or no report at all) is recorded with what
+                # it left and listed as a crash in the summary even when the second try measures: never a clean pass.
                 $file = $null
                 for ($attempt = 1; $attempt -le 2 -and -not $file; $attempt++) {
                     if ($attempt -gt 1) {
                         $left = [int][math]::Floor($using:BudgetSeconds - $watch.Elapsed.TotalSeconds)
-                        if ($left -lt 5) { throw "NOT MEASURED: $($run.Retried), no time left to try again" }
+                        if ($left -lt 5) { throw 'NOT MEASURED: crashed, no time left to try again' }
                     }
                     $app = Invoke-QaLaunch $launcher $Exe $arguments
                     $timeout = [math]::Min($using:LaunchTimeoutSeconds, $left)
@@ -135,16 +226,24 @@ try {
                         if ($current -and $current.StartTime -eq $app.StartTime) { Stop-Process -Id $app.Pid -Force }
                         throw "NOT MEASURED: no exit within $timeout s"
                     }
-                    $candidate = Join-Path $using:qaRoot "$($app.Pid)\layout-probe.json"
-                    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $file = $candidate }
-                    elseif ($attempt -eq 1) { $run.Retried = "exit $($app.Process.ExitCode) and no report" }
-                    else { throw "NOT MEASURED: exit $($app.Process.ExitCode) and no report, twice" }
+                    $code = $app.Process.ExitCode
+                    $directory = Join-Path $using:qaRoot "$($app.Pid)"
+                    $candidate = Join-Path $directory 'layout-probe.json'
+                    $hasReport = Test-Path -LiteralPath $candidate -PathType Leaf
+                    if (-not $hasReport -or ($code -ne 0 -and $code -ne 3)) {
+                        $run.Crashes += Get-CrashNote $attempt $code $hasReport $directory $app.Pid $app.StartTime
+                    }
+                    if ($hasReport) { $file = $candidate; $run.MeasuredOn = $attempt }
+                    elseif ($attempt -eq 2) { throw 'NOT MEASURED: crashed twice, no report' }
                 }
                 $report = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
                 $run.SeenScale = [double]$report.SystemTextScale
                 $run.Findings = @($report.Findings)
                 $run.Captures = @(foreach ($capture in $report.Captures) {
-                    [pscustomobject]@{ Screen = $capture.Screen; Width = $capture.Width; State = $capture.WidthState; Texts = @($capture.Texts).Count }
+                    # A whole number comes back from JSON as an integer and a NaN as the string "NaN".
+                    $clientWidth = [double]::NaN
+                    $client = if ($capture.PSObject.Properties['ClientWidthDips'] -and [double]::TryParse([string]$capture.ClientWidthDips, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$clientWidth) -and [double]::IsFinite($clientWidth)) { [math]::Round($clientWidth) } else { '?' }
+                    [pscustomobject]@{ Screen = $capture.Screen; Width = $capture.Width; Client = $client; State = $capture.WidthState; Texts = @($capture.Texts).Count }
                 })
                 if ($report.Error) { $run.Error = (@($report.Error -split "`n" | Where-Object { $_ -notmatch '^\s+at ' }) -join '; ') }
             }
@@ -156,6 +255,7 @@ try {
     }
 }
 finally {
+    if ($display.Changed) { [void][LayoutProbe.Display]::ResetDisplaySettings([IntPtr]::Zero, 0) }
     if ($null -eq $original) { Remove-ItemProperty -Path $key -Name $name -ErrorAction SilentlyContinue }
     else { Set-ItemProperty -Path $key -Name $name -Value $original -Type DWord }
     Send-SettingChange
@@ -183,7 +283,7 @@ foreach ($run in $runs) {
         if (-not $rows.Contains($id)) { $rows[$id] = @{ Screen = $capture.Screen; Scale = $run.Scale; Measured = 0; Texts = 0; States = [System.Collections.Generic.SortedSet[string]]::new(); Counts = @{}; Old = 0 } }
         $rows[$id].Measured++
         $rows[$id].Texts += $capture.Texts
-        [void]$rows[$id].States.Add("$($capture.Width)=$(if ($capture.State) { $capture.State } else { '-' })")
+        [void]$rows[$id].States.Add("$($capture.Width) $($capture.Client)=$(if ($capture.State) { $capture.State } else { '-' })")
     }
     foreach ($finding in $run.Findings) {
         $row = $rows["$($finding.Screen)|$($run.Scale)"]
@@ -203,11 +303,27 @@ $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add('## Layout probe (informational)')
 $lines.Add('')
 $failed = @($runs | Where-Object { $_.Error })
+$crashed = @($runs | Where-Object { @($_.Crashes).Count -gt 0 })
+$expected = $Scales.Count * $Languages.Count * $tours.Count
+$missing = $expected - $runs.Count
+if ($failed.Count -eq 0 -and $crashed.Count -eq 0 -and $missing -eq 0) {
+    $lines.Add("Complete: all $expected launches measured every screen at the size asked for, with no crash.")
+}
+else {
+    $headline = "INCOMPLETE: $($failed.Count) of $expected launches with an error or not measured, $($crashed.Count) crashed at least once, $missing never started. A crash is listed below even when its second try measured."
+    $lines.Add("**$headline**")
+    Write-Output "::warning title=Layout probe incomplete::$headline"
+}
+$lines.Add('')
+$lines.Add("Display: $($display.Note). Widths in the States column are the content widths really measured, in DIPs.")
 $lines.Add("Wall clock: $([math]::Round($watch.Elapsed.TotalSeconds)) s for $($runs.Count) launches ($ParallelLaunches at a time, longest $(($runs | Measure-Object -Property Seconds -Maximum).Maximum) s); $($failed.Count) with an error.")
 $wrongScale = @($runs | Where-Object { $null -ne $_.SeenScale -and [math]::Abs($_.SeenScale - $_.Scale / 100) -ge 0.005 })
 $lines.Add("Launches that saw another text scale than the one set: $($wrongScale.Count).")
 foreach ($run in $failed) { $lines.Add("- $($run.Scale) % $($run.Language) $($run.Tour): $($run.Error)") }
-foreach ($run in @($runs | Where-Object { $_.Retried })) { $lines.Add("- $($run.Scale) % $($run.Language) $($run.Tour): tried again after $($run.Retried)") }
+foreach ($run in $crashed) {
+    $outcome = if ($run.MeasuredOn -gt 0) { "measured on attempt $($run.MeasuredOn)" } else { 'not measured' }
+    $lines.Add("- CRASH $($run.Scale) % $($run.Language) $($run.Tour) ($outcome): $(@($run.Crashes) -join ' / ')")
+}
 $lines.Add('')
 $lines.Add('Counts above 100 % are only what the 100 % run of the same language, screen and width does not show; "also at 100 %" is the rest. Measured = languages x widths.')
 $lines.Add('')

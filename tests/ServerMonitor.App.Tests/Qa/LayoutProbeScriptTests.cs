@@ -143,6 +143,67 @@ public sealed partial class LayoutProbeScriptTests
         Assert.InRange(budget, 60, 165);
     }
 
+    /// <summary>
+    /// SVA-73. The runner's display is set only after the guard, by a dynamic change (flags 0, nothing saved), and put
+    /// back in finally; the summary says which display it measured on.
+    /// </summary>
+    [Fact]
+    public void TheDisplay_ChangesOnlyAfterTheGuard_AndIsResetInFinally()
+    {
+        var source = File.ReadAllText(Script);
+        var guardOnly = source.IndexOf("if ($GuardOnly) { 'ALLOWED'; return }", StringComparison.Ordinal);
+        var change = source.IndexOf("[LayoutProbe.Display]::ChangeDisplaySettings([ref]$target, 0)", StringComparison.Ordinal);
+        var call = source.IndexOf("$display = Set-ProbeDisplay", StringComparison.Ordinal);
+        var finallyBlock = source.IndexOf("finally {", StringComparison.Ordinal);
+
+        Assert.True(change > guardOnly && call > guardOnly, "the display changes before the guard");
+        Assert.True(call < finallyBlock, "the display is set outside the try whose finally resets it");
+        Assert.Contains("if ($display.Changed) { [void][LayoutProbe.Display]::ResetDisplaySettings([IntPtr]::Zero, 0) }", source[finallyBlock..], StringComparison.Ordinal);
+        Assert.Contains("Display: $($display.Note)", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SVA-73. A crash is written with its exit code in hex, the app's record (type, HRESULT, frames, stage) and is listed as
+    /// a crash even when a second try measured; an incomplete run opens with INCOMPLETE.
+    /// </summary>
+    [Fact]
+    public void ACrash_IsListedInHex_WithTheAppsRecord_AndTheRunSaysItIsIncomplete()
+    {
+        var source = File.ReadAllText(Script);
+        Assert.Contains("if (-not $hasReport -or ($code -ne 0 -and $code -ne 3)) {", source, StringComparison.Ordinal);
+        Assert.Contains("- CRASH $($run.Scale) % $($run.Language) $($run.Tour) ($outcome)", source, StringComparison.Ordinal);
+        Assert.Contains("$headline = \"INCOMPLETE: ", source, StringComparison.Ordinal);
+        Assert.Contains("::warning title=Layout probe incomplete::", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Retried", source, StringComparison.Ordinal);
+
+        var directory = Path.Combine(Path.GetTempPath(), "sva73-crash-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllText(Path.Combine(directory, "layout-probe-crash.json"), """
+                {"Schema":"serveralyzer.qa.layout-probe-crash/1","GeneratedAtUtc":"2026-01-01T00:00:00Z","Source":"xaml","Stage":"FirstRun.2 Wide",
+                 "Exceptions":[{"Type":"System.Runtime.InteropServices.COMException","HResult":"0x8000FFFF","Frames":["at A.B()","at C.D()"]},
+                               {"Type":"System.InvalidOperationException","HResult":"0x80131509","Frames":[]}]}
+                """);
+            var path = Script.Replace("'", "''", StringComparison.Ordinal);
+            var folder = directory.Replace("'", "''", StringComparison.Ordinal);
+            var command = "$ast = [System.Management.Automation.Language.Parser]::ParseFile('" + path + "', [ref]$null, [ref]$null); "
+                + "$f = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Get-CrashNote' }, $true)[0]; "
+                + "Invoke-Expression $f.Extent.Text; Set-StrictMode -Version Latest; "
+                + "Get-CrashNote 1 -1073741189 $false '" + folder + "' 1 ([datetime]::Now)";
+
+            var output = RunPwsh(command, new Dictionary<string, string?>());
+
+            Assert.Contains("attempt 1: exit 0xC000027B, no report", output, StringComparison.Ordinal);
+            Assert.Contains("app (xaml) at 'FirstRun.2 Wide': System.Runtime.InteropServices.COMException 0x8000FFFF <- System.InvalidOperationException 0x80131509", output, StringComparison.Ordinal);
+            Assert.Contains("stack: at A.B() | at C.D()", output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     /// <summary>The probe never gates a merge: informational, time-boxed, and only on the hosted windows-latest job.</summary>
     [Fact]
     public void TheCiStep_CannotFailTheJob_AndRunsOnlyOnAHostedRunner()
