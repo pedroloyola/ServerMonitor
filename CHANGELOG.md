@@ -5,6 +5,8 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.26] — 2026-12-23
+
 ### Definições
 
 - **As Definições adaptam-se ao texto grande do Windows.** Com o tamanho do texto do Windows acima de 100 %

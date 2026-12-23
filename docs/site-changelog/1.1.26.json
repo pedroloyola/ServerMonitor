@@ -1,0 +1,84 @@
+{
+  "version": "1.1.26",
+  "date": "2026-12-23",
+  "en": {
+    "title": "Real disk usage on Macs, alerts at startup and large text in Settings",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Macs now show their real disk usage. Earlier versions counted only the small system volume, so a Mac could show 7% with the disk 60% full. The percentage goes up to the real value, the history chart shows a step at that moment, and disk alerts that were missing may appear.",
+          "A server that is already offline or critical when the app starts now alerts you. The same ongoing problem does not alert again after a restart.",
+          "Removing a server now also deletes its metrics history from this PC, and the confirmation says so.",
+          "Settings adapts to a large Windows text size: controls move below their text and lines no longer crowd each other.",
+          "New in Settings, in the About card: Third-party licenses, with the notices of the software the app uses.",
+          "The privacy policy now covers the new alert record, kept only on your PC, and the removal of a server's history."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: with a large Windows text size, some text outside Settings, such as in the compact window, the server cards and the container and service lists, can still be cut off or sit too close together. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Disco real nos Macs, alertas ao arrancar e texto grande nas Definições",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Os Macs mostram agora a utilização real do disco. As versões anteriores contavam só o pequeno volume do sistema, por isso um Mac podia mostrar 7% com o disco 60% cheio. A percentagem sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e podem aparecer alertas de disco que faltavam.",
+          "Um servidor que já está em baixo ou crítico quando a aplicação arranca passa a gerar um alerta. O mesmo problema não volta a alertar depois de reiniciar a aplicação.",
+          "Remover um servidor apaga também o histórico de métricas dele neste PC, e a confirmação passa a dizê-lo.",
+          "As Definições adaptam-se ao texto grande do Windows: os controlos passam para baixo do texto e as linhas deixam de ficar apertadas.",
+          "Novo nas Definições, no cartão Sobre: Licenças de terceiros, com os avisos do software que a aplicação usa.",
+          "A política de privacidade inclui agora o novo registo de alertas, guardado só no seu PC, e a eliminação do histórico de um servidor."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, algum texto fora das Definições, como na janela compacta, nos cartões do servidor e nas listas de contentores e serviços, ainda pode ficar cortado ou apertado. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Disco real nos Macs, alertas ao iniciar e texto grande nas Configurações",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Os Macs agora mostram o uso real do disco. As versões anteriores contavam só o pequeno volume do sistema, então um Mac podia mostrar 7% com o disco 60% cheio. A porcentagem sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e podem aparecer alertas de disco que faltavam.",
+          "Um servidor que já está fora do ar ou crítico quando o aplicativo inicia agora gera um alerta. O mesmo problema não gera outro alerta depois que o aplicativo reinicia.",
+          "Remover um servidor também apaga o histórico de métricas dele neste PC, e a confirmação agora avisa isso.",
+          "As Configurações se adaptam ao texto grande do Windows: os controles passam para baixo do texto e as linhas não ficam mais apertadas.",
+          "Novo nas Configurações, no cartão Sobre: Licenças de terceiros, com os avisos do software que o aplicativo usa.",
+          "A política de privacidade agora inclui o novo registro de alertas, mantido só no seu PC, e a exclusão do histórico de um servidor."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns textos fora das Configurações, como na janela compacta, nos cartões do servidor e nas listas de contêineres e serviços, ainda podem ficar cortados ou apertados. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo."
+      }
+    ]
+  },
+  "es": {
+    "title": "Uso real del disco en Mac, alertas al iniciar y texto grande en Settings",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Los Mac ahora muestran el uso real del disco. Las versiones anteriores contaban solo el pequeño volumen del sistema, así que un Mac podía mostrar un 7 % con el disco al 60 %. El porcentaje sube al valor real, el gráfico del historial muestra un escalón en ese momento y pueden aparecer alertas de disco que faltaban.",
+          "Un servidor que ya está caído o en estado crítico cuando se abre la aplicación ahora genera una alerta. El mismo problema no vuelve a alertar después de reiniciar la aplicación.",
+          "Eliminar un servidor también borra su historial de métricas de este PC, y la confirmación ahora lo indica.",
+          "Settings se adapta al texto grande de Windows: los controles pasan debajo de su texto y las líneas ya no quedan apretadas.",
+          "Novedad en Settings, en la tarjeta About: Third-party licenses, con los avisos del software que usa la aplicación.",
+          "La política de privacidad ahora incluye el nuevo registro de alertas, guardado solo en tu PC, y el borrado del historial de un servidor."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto grande en Windows, parte del texto fuera de Settings, como en la ventana compacta, las tarjetas del servidor y las listas de contenedores y servicios, todavía puede cortarse o quedar apretado. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación."
+      }
+    ]
+  }
+}

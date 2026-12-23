@@ -1,13 +1,13 @@
-O ServerAlyzer 1.1.25 corrige problemas na tela de boas-vindas, no ícone da área de notificação e no monitoramento.
+O ServerAlyzer 1.1.26 corrige o uso do disco mostrado nos Macs e melhora os alertas, a remoção de servidores e as Configurações com texto grande.
 
-- A tela de boas-vindas não volta a aparecer depois que você escolhe "Agora não" ou "Explorar primeiro", mesmo sem servidores adicionados.
-- O ícone da área de notificação volta a ser criado se o Windows o recusar na primeira vez, e não reaparece mais enquanto o aplicativo fecha. Foi corrigida uma falha que podia fechar o aplicativo depois de uma segunda tentativa.
-- Um servidor adicionado sem testar a conexão agora mostra as métricas assim que o sistema operacional é detectado.
-- Um servidor removido não reaparece mais por causa de uma leitura que ainda estava em andamento.
-- Quando muda a identidade de um servidor acessado por um servidor intermediário, o aviso agora mostra as duas impressões digitais. Uma identidade confiável que não pôde ser salva não é mais mantida até você fechar o aplicativo.
-- Se não for possível ler a lista de serviços, o aplicativo avisa em vez de mostrar uma lista vazia.
-- Um comando com uma resposta grande demais para na hora, em vez de esperar pelo limite de tempo.
-- O gráfico do histórico mantém as marcas de horário quando o relógio muda.
-- O aplicativo abre mesmo que a posição salva da janela seja inválida.
-- O pacote do aplicativo agora inclui a licença e os avisos de terceiros.
-- A política de privacidade agora indica os dois arquivos no seu PC que guardam a escolha da tela de boas-vindas e o tema.
+Os Macs agora mostram o uso real do disco. As versões anteriores contavam só o pequeno volume do sistema, então um Mac podia mostrar 7% com o disco 60% cheio. A porcentagem sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e podem aparecer alertas de disco que faltavam.
+
+Um servidor que já está fora do ar ou crítico quando o aplicativo inicia agora gera um alerta. O mesmo problema não gera outro alerta depois que o aplicativo reinicia.
+
+Remover um servidor também apaga o histórico de métricas dele neste PC, e a confirmação agora avisa isso.
+
+As Configurações se adaptam ao texto grande do Windows: os controles passam para baixo do texto e as linhas não ficam mais apertadas.
+
+Novo nas Configurações, no cartão Sobre: Licenças de terceiros, com os avisos do software que o aplicativo usa.
+
+A política de privacidade agora inclui o novo registro de alertas, mantido só no seu PC, e a exclusão do histórico de um servidor.
