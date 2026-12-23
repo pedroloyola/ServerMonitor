@@ -116,6 +116,11 @@
                         <Setter Target="ContainersScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollMode" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <!-- SVA-73: the section state scrollers follow the lists: the page scrolls here, never a nested one. -->
+                        <Setter Target="DockerStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="DockerStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="CardsRow1.Height" Value="Auto" />
                         <Setter Target="CardsRow2.Height" Value="Auto" />
                         <Setter Target="CardsGrid.ColumnSpacing" Value="0" />
@@ -155,6 +160,11 @@
                         <Setter Target="ContainersScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollMode" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <!-- SVA-73: the section state scrollers follow the lists: the page scrolls here, never a nested one. -->
+                        <Setter Target="DockerStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="DockerStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="CardsRow1.Height" Value="Auto" />
                         <Setter Target="CardsRow2.Height" Value="Auto" />
                         <Setter Target="CardsGrid.ColumnSpacing" Value="0" />
@@ -427,8 +437,10 @@
                             <!-- SVA-73: when a section state is taller than its card (large text, wide layout: the cards do not grow),
                                  it scrolls inside the card instead of drawing over what is below; centred as before when it fits.
                                  Collapsed while the list shows, so it never sits over the rows. Raw: a layout wrapper, so it takes
-                                 no name from an action inside (Beacon L2); the state in it names itself. -->
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled"
+                                 no name from an action inside (Beacon L2); the state in it names itself. Never a tab stop (the
+                                 state's own button is). Medium/Narrow turn its scrolling off like the lists', so the wheel and
+                                 the keyboard scroll the page there. -->
+                            <ScrollViewer x:Name="DockerStateScroll" IsTabStop="False" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled"
                                           AutomationProperties.AccessibilityView="Raw"
                                           Visibility="{Binding ShowDockerContainers, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}">
                                 <Grid>
@@ -498,8 +510,10 @@
                             <!-- SVA-73: when a section state is taller than its card (large text, wide layout: the cards do not grow),
                                  it scrolls inside the card instead of drawing over what is below; centred as before when it fits.
                                  Collapsed while the list shows, so it never sits over the rows. Raw: a layout wrapper, so it takes
-                                 no name from an action inside (Beacon L2); the state in it names itself. -->
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled"
+                                 no name from an action inside (Beacon L2); the state in it names itself. Never a tab stop (the
+                                 state's own button is). Medium/Narrow turn its scrolling off like the lists', so the wheel and
+                                 the keyboard scroll the page there. -->
+                            <ScrollViewer x:Name="ServicesStateScroll" IsTabStop="False" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled"
                                           AutomationProperties.AccessibilityView="Raw"
                                           Visibility="{Binding ShowServicesList, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}">
                                 <Grid>

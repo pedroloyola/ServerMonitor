@@ -60,9 +60,9 @@ public sealed class WorkloadsTextScaleTests
     }
 
     [Theory]
-    [InlineData("ShowDockerContainers", 5)]
-    [InlineData("ShowServicesList", 4)]
-    public void TheSectionStates_ScrollInsideTheCard_OnlyWhileTheListIsHidden(string listFlag, int states)
+    [InlineData("ShowDockerContainers", 5, "DockerStateScroll")]
+    [InlineData("ShowServicesList", 4, "ServicesStateScroll")]
+    public void TheSectionStates_ScrollInsideTheCard_OnlyWhileTheListIsHidden(string listFlag, int states, string name)
     {
         var wrapper = Page.Descendants().Single(e => e.Name.LocalName == "ScrollViewer"
             && Attr(e, "Visibility") == $"{{Binding {listFlag}, Converter={{StaticResource BooleanToVisibilityConverter}}, ConverterParameter=Invert}}");
@@ -70,7 +70,17 @@ public sealed class WorkloadsTextScaleTests
         Assert.Equal("Disabled", Attr(wrapper, "HorizontalScrollBarVisibility"));
         Assert.Equal("Center", Attr(wrapper, "VerticalContentAlignment")); // centred as before when it fits
         Assert.Equal("Raw", Attr(wrapper, "AutomationProperties.AccessibilityView")); // takes no name from an action inside
-        Assert.Null(wrapper.Attribute(AppSourceTree.Xaml + "Name"));
+        Assert.Equal(name, (string?)wrapper.Attribute(AppSourceTree.Xaml + "Name"));
+        Assert.Equal("False", Attr(wrapper, "IsTabStop")); // no extra keyboard stop; the state's own button is one
+        // Medium/Narrow: the page scrolls, so this one turns off like the lists' (the wheel and the keyboard reach the page).
+        foreach (var state in new[] { "Medium", "Narrow" })
+        {
+            var setters = Page.Descendants().Single(e => e.Name.LocalName == "VisualState" && (string?)e.Attribute(AppSourceTree.Xaml + "Name") == state)
+                .Descendants().Where(e => e.Name.LocalName == "Setter").ToDictionary(e => Attr(e, "Target")!, e => Attr(e, "Value"));
+            Assert.Equal("Enabled", setters["PageScroll.VerticalScrollMode"]);
+            Assert.Equal("Disabled", setters[name + ".VerticalScrollMode"]);
+            Assert.Equal("Disabled", setters[name + ".VerticalScrollBarVisibility"]);
+        }
         var grid = Assert.Single(wrapper.Elements());
         Assert.Equal("Grid", grid.Name.LocalName);
         Assert.Equal(states, grid.Elements().Count(e => e.Name.LocalName == "SaEmptyState"));
@@ -100,7 +110,8 @@ public sealed class WorkloadsTextScaleTests
         var page = Presenter("SaPageSearchFieldTemplate");
         Assert.Equal("Stretch", Attr(page, "HorizontalContentAlignment"));
         var hint = page.Descendants().Single(e => e.Name.LocalName == "TextBlock");
-        Assert.Equal("{x:Bind}", Attr(hint, "Text"));
+        Assert.Equal("{Binding}", Attr(hint, "Text"));
+        Assert.Null(hint.Parent!.Attribute(AppSourceTree.Xaml + "DataType"));
         Assert.Equal("CharacterEllipsis", Attr(hint, "TextTrimming"));
         Assert.Equal("NoWrap", Attr(hint, "TextWrapping"));
 

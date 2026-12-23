@@ -138,8 +138,9 @@
                                 IsHitTestVisible="False"
                                 IsTabStop="False">
                     <ContentControl.ContentTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <!-- {Binding}, not {x:Bind}: this dictionary has no code-behind class (WMC1119). -->
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                         </DataTemplate>
                     </ContentControl.ContentTemplate>
                 </ContentControl>
