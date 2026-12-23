@@ -288,7 +288,7 @@ internal static class QaLayoutProbe
         Directory.CreateDirectory(directory);
         File.WriteAllText(
             Path.Combine(directory, QaLayoutProbePolicy.ReportFileName),
-            JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+            JsonSerializer.Serialize(report, QaLayoutProbeReport.JsonOptions));
     }
 
     private static string Now() => DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);

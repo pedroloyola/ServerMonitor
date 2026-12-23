@@ -190,4 +190,20 @@ public sealed class QaLayoutProbeAnalysisTests
     {
         Assert.Equal("serveralyzer.qa.layout-probe/2", QaLayoutProbeReport.SchemaId);
     }
+
+    /// <summary>The first hosted run of the parent check: a NaN field made the serializer throw, so no report at all.</summary>
+    [Fact]
+    public void AReportWithUnmeasuredFields_IsStillWritten_AndReadBack()
+    {
+        var text = Text() with { RequiredWidth = double.NaN };
+        var report = new QaLayoutProbeReport(QaLayoutProbeReport.SchemaId, "now", "en-US", 2, [new QaLayoutCapture("wide", 1280, "Wide", [text])], [], null);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(report, QaLayoutProbeReport.JsonOptions);
+        var back = System.Text.Json.JsonSerializer.Deserialize<QaLayoutProbeReport>(json, QaLayoutProbeReport.JsonOptions)!;
+
+        var read = Assert.Single(Assert.Single(back.Captures).Texts);
+        Assert.True(double.IsNaN(read.RequiredWidth));
+        Assert.True(double.IsNaN(read.ClipX));
+        Assert.Null(read.ClipPath);
+    }
 }

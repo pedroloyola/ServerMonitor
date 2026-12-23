@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ServerMonitor.App.Qa;
 
@@ -51,6 +53,14 @@ public sealed record QaLayoutProbeReport(
     string? Error)
 {
     public const string SchemaId = "serveralyzer.qa.layout-probe/2";
+
+    /// <summary>How the report is written: indented, and a NaN (a text with no clipping ancestor, or one that wraps) is
+    /// written as "NaN" instead of failing the whole report.</summary>
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
+    };
 }
 
 /// <summary>
