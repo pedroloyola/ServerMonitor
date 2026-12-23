@@ -288,6 +288,51 @@ public sealed partial class StartQaAppScriptTests
     }
 
     /// <summary>
+    /// SVA-21 PR 0: --qa-layout-probe is decided by the launcher exactly as by the app - no value, at most once, only on the
+    /// overview harness started on Settings. Every pair of tokens on the overview launch (one --qa-start at most: the
+    /// launcher leaves the other shell-modifier rules to the app), and each probe form next to another harness.
+    /// </summary>
+    [Fact]
+    public void TheScriptsDecision_MatchesTheAppsRefusal_ForTheLayoutProbe()
+    {
+        string[] tokens = ["--qa-layout-probe", "--qa-layout-probe=1", "--qa-start=settings", "--qa-start=history",
+            "--qa-ui-language=pt-BR", "--qa-reduced-motion"];
+        var corpus = new List<string[]>();
+        foreach (var first in tokens)
+        {
+            foreach (var second in tokens)
+            {
+                string[] pair = [first, second];
+                if (pair.Count(token => token.StartsWith("--qa-start", StringComparison.Ordinal)) <= 1)
+                {
+                    corpus.Add(["--qa-overview", "--qa-backup=ok", .. pair]);
+                }
+            }
+
+            if (first.StartsWith("--qa-layout-probe", StringComparison.Ordinal))
+            {
+                corpus.Add(["--qa-health", first]);
+                corpus.Add(["--qa-history", first, "--qa-ui-language=en-US"]);
+            }
+        }
+
+        var results = RunScript(corpus, SentinelExe, validateOnly: true);
+        var allowed = 0;
+        for (var i = 0; i < corpus.Count; i++)
+        {
+            string[] appArgs = [SentinelExe, .. corpus[i]];
+            var appAllows = QaStartupIsolation.LaunchRefusal(appArgs) is null;
+            Assert.True(appAllows == (results[i] == "ALLOWED"), $"[{string.Join(' ', corpus[i])}] app={appAllows} script={results[i]}");
+            allowed += appAllows ? 1 : 0;
+        }
+
+        // Both outcomes are exercised, the probe's own allowed launch among them.
+        Assert.InRange(allowed, 5, corpus.Count - 5);
+        Assert.Contains(corpus.Select((args, i) => (args, i)), entry =>
+            entry.args.Contains("--qa-layout-probe") && entry.args.Contains("--qa-start=settings") && results[entry.i] == "ALLOWED");
+    }
+
+    /// <summary>
     /// UI.7 final c2 (Beacon / Vigil): the editor harness with an external activation is refused by the app
     /// (QaShellStartup.Refusal) AND by the launcher before Start-Process; the editor's own start stays allowed.
     /// </summary>

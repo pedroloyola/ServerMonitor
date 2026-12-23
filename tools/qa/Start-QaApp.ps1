@@ -40,7 +40,7 @@ $ErrorActionPreference = 'Stop'
 
 # Mirrors QaStartupIsolation (tested against it).
 $HarnessFlags = @('--qa-health', '--qa-discovery', '--qa-notifications', '--qa-compact', '--qa-history', '--qa-workloads', '--qa-store-screenshot', '--qa-proxyjump', '--qa-overview', '--qa-editor')
-$ModifierFlags = @('--qa-ssh-config', '--qa-ui-language', '--qa-backup', '--qa-proxyjump-dir', '--qa-overview-scenario', '--qa-start', '--qa-activation', '--qa-editor-seed', '--qa-editor-ssh', '--qa-editor-save', '--qa-compact-scenario', '--qa-compact-start', '--qa-compact-ticker', '--qa-reduced-motion', '--qa-system-culture')
+$ModifierFlags = @('--qa-ssh-config', '--qa-ui-language', '--qa-backup', '--qa-proxyjump-dir', '--qa-overview-scenario', '--qa-start', '--qa-activation', '--qa-editor-seed', '--qa-editor-ssh', '--qa-editor-save', '--qa-compact-scenario', '--qa-compact-start', '--qa-compact-ticker', '--qa-reduced-motion', '--qa-system-culture', '--qa-layout-probe')
 $GalleryFlags = @('--qa-components', '--qa-tokens')
 # UI.8 (Atlas c1 A-4): the compact harness's value rules, mirrored from QaCompactComposition / QaShellStartup so the launcher
 # refuses what the app refuses (exit 3) instead of starting it. 'scenario=visible servers', as QaCompactCatalog (tested).
@@ -69,6 +69,11 @@ function Get-QaLaunchRefusal([string[]]$arguments) {
     $reduced = @($qa | Where-Object { Test-IsFlagOccurrence $_ '--qa-reduced-motion' })
     if (@($reduced | Where-Object { $_ -cne '--qa-reduced-motion' }).Count -gt 0) { return "--qa-reduced-motion takes no value and must be written exactly '--qa-reduced-motion'." }
     if ($reduced.Count -gt 1) { return '--qa-reduced-motion may be given at most once.' }
+    # SVA-21 QaLayoutProbePolicy: no value, at most once, only with --qa-overview and --qa-start=settings (mirrors the app's exit-3 refusal).
+    $probe = @($qa | Where-Object { Test-IsFlagOccurrence $_ '--qa-layout-probe' })
+    if (@($probe | Where-Object { $_ -cne '--qa-layout-probe' }).Count -gt 0) { return "--qa-layout-probe takes no value and must be written exactly '--qa-layout-probe'." }
+    if ($probe.Count -gt 1) { return '--qa-layout-probe may be given at most once.' }
+    if ($probe.Count -eq 1 -and (($arguments -cnotcontains '--qa-overview') -or @($arguments | Where-Object { Test-IsFlagOccurrence $_ '--qa-start' }).Count -ne 1 -or ($arguments -cnotcontains '--qa-start=settings'))) { return '--qa-layout-probe only applies to --qa-overview with --qa-start=settings.' }
     # REL.0D QaSystemCulturePolicy: one culture-shaped value, at most once (mirrors the app's exit-3 refusal).
     $systemCulture = Get-QaCompactValue $arguments '--qa-system-culture'
     if ($systemCulture.Refusal) { return $systemCulture.Refusal }

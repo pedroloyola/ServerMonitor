@@ -1,0 +1,136 @@
+using ServerMonitor.App.Qa;
+
+namespace ServerMonitor.App.Tests.Qa;
+
+/// <summary>SVA-21 PR 0. The probe's pure rules: trimmed, clipped vertically, cramped line, overlap; rounding noise is not a finding.</summary>
+public sealed class QaLayoutProbeAnalysisTests
+{
+    private static QaLayoutText Text(
+        string path = "SettingsPage/TextBlock[0]",
+        double x = 0, double y = 0, double width = 100, double height = 20,
+        double? required = null, double lineHeight = 0, double natural = 19, int maxLines = 0, bool trimmed = false,
+        double? tight = null) =>
+        new(path, x, y, width, height, required ?? height, tight ?? required ?? height, 14, natural, lineHeight, maxLines, trimmed);
+
+    private static IReadOnlyList<QaLayoutFinding> Analyze(params QaLayoutText[] texts) =>
+        QaLayoutProbeAnalysis.Analyze([new QaLayoutCapture("wide", 1280, "Wide", texts)]);
+
+    [Fact]
+    public void ACleanText_HasNoFinding()
+    {
+        Assert.Empty(Analyze(Text(lineHeight: 20, natural: 19)));
+    }
+
+    [Fact]
+    public void ATrimmedText_IsReported()
+    {
+        var finding = Assert.Single(Analyze(Text(trimmed: true)));
+        Assert.Equal("trimmed", finding.Kind);
+        Assert.Equal("wide", finding.Width);
+    }
+
+    [Theory]
+    [InlineData(21.0, false)] // within the 1-DIP rounding tolerance
+    [InlineData(21.5, true)]
+    [InlineData(40.0, true)]
+    public void ATextThatNeedsMoreHeightThanItHas_IsClipped(double required, bool clipped)
+    {
+        var findings = Analyze(Text(height: 20, required: required));
+        Assert.Equal(clipped, findings.Any(f => f.Kind == "clipped-vertically"));
+    }
+
+    [Fact]
+    public void AMaxLinesText_IsJudgedByItsTrimming_NotAsAClip()
+    {
+        var findings = Analyze(Text(height: 20, required: 60, maxLines: 1, trimmed: true));
+        Assert.Equal(["trimmed"], findings.Select(f => f.Kind));
+    }
+
+    [Theory]
+    [InlineData(20, 19, false)]   // the 100 % token: line 20 for a natural 19
+    [InlineData(20, 26.6, false)] // exactly 0.75: not under it
+    [InlineData(20, 28, true)]    // ~150 %: the fixed line no longer holds the glyphs
+    [InlineData(20, 37, true)]    // ~200 %
+    [InlineData(0, 37, false)]    // no fixed LineHeight: the natural line always fits
+    public void AFixedLineHeightUnderThreeQuartersOfTheNaturalLine_IsCramped(double lineHeight, double natural, bool cramped)
+    {
+        var findings = Analyze(Text(lineHeight: lineHeight, natural: natural));
+        Assert.Equal(cramped, findings.Any(f => f.Kind == "cramped-line"));
+    }
+
+    [Theory]
+    [InlineData(0, 25, false)]   // stacked below
+    [InlineData(99.5, 0, false)] // touching within the tolerance
+    [InlineData(50, 10, true)]
+    [InlineData(0, 0, true)]     // the same box
+    public void TwoTexts_OverlapOnlyBeyondTheTolerance_OnBothAxes(double x, double y, bool overlap)
+    {
+        var findings = Analyze(Text("A"), Text("B", x: x, y: y));
+        Assert.Equal(overlap, findings.Any(f => f.Kind == "overlap" && f.Path == "A" && f.Detail == "B"));
+    }
+
+    [Theory]
+    [InlineData(0, 20)]
+    [InlineData(100, 0)]
+    [InlineData(double.NaN, 20)]
+    [InlineData(double.PositiveInfinity, 20)]
+    public void ACollapsedOrUnmeasuredText_IsNeitherAFindingNorAnOverlapPartner(double width, double height)
+    {
+        Assert.Empty(Analyze(Text("A", width: width, height: height, trimmed: true, lineHeight: 1, natural: 40), Text("B")));
+    }
+
+    [Theory]
+    [InlineData(18.0, 19.0)]
+    [InlineData(18.2, 20.0)]
+    [InlineData(147.6, 149.0)]
+    public void TheRequiredHeight_IsMeasuredAtTheRoundedUpWidth_PlusTheAllowance(double actual, double measured)
+    {
+        Assert.Equal(measured, QaLayoutProbeAnalysis.MeasureWidth(actual));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void AnUnmeasurableWidth_IsLeftAsItIs(double actual)
+    {
+        Assert.Equal(actual, QaLayoutProbeAnalysis.MeasureWidth(actual));
+    }
+
+    /// <summary>The first hosted run: every en-US clip at 100 % needed exactly one more line, only at the tight width.</summary>
+    [Fact]
+    public void ATextThatWrapsOnlyAtItsTightWidth_IsNotAFinding_ButIsCountedAsRounding()
+    {
+        var text = Text(height: 18, required: 18, tight: 36);
+
+        Assert.Empty(Analyze(text));
+        Assert.True(QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth(text));
+    }
+
+    [Fact]
+    public void ATextThatIsReallyCut_IsStillReported_AndIsNotRounding()
+    {
+        var text = Text(height: 18, required: 36, tight: 36);
+
+        Assert.Equal(["clipped-vertically"], Analyze(text).Select(f => f.Kind));
+        Assert.False(QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth(text));
+    }
+
+    [Fact]
+    public void ATextThatFitsAtBothWidths_IsNotRounding()
+    {
+        Assert.False(QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth(Text(height: 18, required: 18, tight: 18)));
+    }
+
+    [Fact]
+    public void EachCapture_IsAnalysedOnItsOwn_AndLabelledWithItsWidth()
+    {
+        var narrow = new QaLayoutCapture("narrow", 640, "Narrow", [Text("A", trimmed: true)]);
+        var wide = new QaLayoutCapture("wide", 1280, "Wide", [Text("A")]);
+
+        var finding = Assert.Single(QaLayoutProbeAnalysis.Analyze([narrow, wide]));
+
+        Assert.Equal("narrow", finding.Width);
+    }
+}
