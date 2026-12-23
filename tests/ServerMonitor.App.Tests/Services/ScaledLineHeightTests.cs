@@ -1,0 +1,139 @@
+using System.Runtime.CompilerServices;
+using ServerMonitor.App.Services;
+
+namespace ServerMonitor.App.Tests.Services;
+
+/// <summary>
+/// SVA-21 PR B. The shared typography's rule: line height = token x text scale, exactly the token at 100 %, the scale
+/// normalized like the shared source (NaN, an infinity or below 1 is 1), and the texts it updates held weakly.
+/// </summary>
+public sealed class ScaledLineHeightTests
+{
+    // Every line height token of the ramp (Styles/Tokens/Typography.xaml), plus the gallery-local 40.
+    public static TheoryData<double> Tokens() =>
+        [56, 42, 36, 28, 24, 20, 16, 18, 14, 40, 30, 48, 50, 31, 27, 21, 22, 13, 53, 45, 35, 19, 25];
+
+    [Theory]
+    [MemberData(nameof(Tokens))]
+    public void At100Percent_TheLineHeightIsTheTokenItself(double token)
+    {
+        Assert.Equal(token, ScaledLineHeight.For(token, 1, scalesWithText: true));
+        Assert.Equal(BitConverter.DoubleToInt64Bits(token), BitConverter.DoubleToInt64Bits(ScaledLineHeight.For(token, 1, true)));
+    }
+
+    [Theory]
+    [InlineData(20, 1.5, 30)]
+    [InlineData(20, 2, 40)]
+    [InlineData(16, 2.25, 36)]
+    [InlineData(21, 1.25, 26.25)]
+    public void AboveIt_TheLineHeightGrowsInTheSameProportion(double token, double scale, double expected)
+    {
+        Assert.Equal(expected, ScaledLineHeight.For(token, scale, scalesWithText: true), 10);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(0.5)]
+    [InlineData(0)]
+    [InlineData(-2)]
+    public void AnUnusableScale_IsOne(double scale)
+    {
+        Assert.Equal(20, ScaledLineHeight.For(20, scale, scalesWithText: true));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.5)]
+    [InlineData(2.25)]
+    public void ATextThatDoesNotScale_KeepsTheToken(double scale)
+    {
+        // IsTextScaleFactorEnabled off, or a fixed slot on another screen (SVA-73): exactly as before PR B.
+        Assert.Equal(18, ScaledLineHeight.For(18, scale, scalesWithText: false));
+    }
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(0.5, true)]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(double.NaN, false)]
+    [InlineData(double.PositiveInfinity, false)]
+    public void OnlyAFinitePositiveValue_IsAToken(double value, bool token)
+    {
+        Assert.Equal(token, ScaledLineHeight.IsToken(value));
+    }
+
+    [Fact]
+    public void TheTargets_AreEachHeldOnce_AndForgotten()
+    {
+        var targets = new TextScaleTargets<object>();
+        var a = new object();
+        var b = new object();
+
+        targets.Track(a);
+        targets.Track(a);
+        targets.Track(b);
+        Assert.Equal(2, targets.Snapshot().Count);
+        Assert.Contains(a, targets.Snapshot());
+
+        targets.Forget(a);
+        targets.Forget(a);
+        Assert.Same(b, Assert.Single(targets.Snapshot()));
+        Assert.Throws<ArgumentNullException>(() => targets.Track(null!));
+        Assert.Throws<ArgumentNullException>(() => targets.Forget(null!));
+    }
+
+    [Fact]
+    public void TheSnapshot_IsACopy_SoApplyingCanChangeTheSet()
+    {
+        var targets = new TextScaleTargets<object>();
+        var a = new object();
+        targets.Track(a);
+
+        var snapshot = targets.Snapshot();
+        targets.Forget(a);
+        targets.Track(new object());
+
+        Assert.Same(a, Assert.Single(snapshot));
+    }
+
+    [Fact]
+    public void ADroppedText_IsCollected_WithoutBeingForgotten()
+    {
+        var targets = new TextScaleTargets<object>();
+        var kept = new object();
+        targets.Track(kept);
+        var dropped = TrackDropped(targets, 50);
+
+        Collect();
+
+        Assert.All(dropped, reference => Assert.False(reference.TryGetTarget(out _)));
+        Assert.Same(kept, Assert.Single(targets.Snapshot()));
+        GC.KeepAlive(kept);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<object>[] TrackDropped(TextScaleTargets<object> targets, int count)
+    {
+        var references = new WeakReference<object>[count];
+        for (var i = 0; i < count; i++)
+        {
+            var text = new object();
+            targets.Track(text);
+            references[i] = new WeakReference<object>(text);
+        }
+
+        return references;
+    }
+
+    private static void Collect()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+    }
+}

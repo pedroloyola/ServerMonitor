@@ -34,11 +34,11 @@
                         <primitives:SaStatusIndicator Style="{StaticResource SaStatusDotOnlyStyle}" VerticalAlignment="Center"
                                                       Status="{x:Bind converters:CompactRowStyles.StatusKind(Health), Mode=OneWay}"
                                                       Label="{x:Bind StatusText, Mode=OneWay}" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaControlTextStyle}"
+                        <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaControlTextStyle}"
                                    Foreground="{ThemeResource SaTextBrush}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis"
                                    TextWrapping="NoWrap" MaxLines="1" AutomationProperties.AccessibilityView="Raw"
                                    IsTextTrimmedChanged="OnNameTrimmedChanged" Loaded="OnNameLoaded" />
-                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind StatusText, Mode=OneWay}"
+                        <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind StatusText, Mode=OneWay}"
                                    Style="{x:Bind converters:CompactRowStyles.Status(Health), Mode=OneWay}"
                                    TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
@@ -54,9 +54,9 @@
                         <StackPanel Height="34" Spacing="6">
                             <Grid Height="22" ColumnSpacing="4">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="50" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="CompactMetricCpuLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
+                                <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="CompactMetricCpuLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
                                            TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind CpuText, Mode=OneWay}" TextWrapping="NoWrap"
+                                <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind CpuText, Mode=OneWay}" TextWrapping="NoWrap"
                                            Style="{x:Bind converters:CompactRowStyles.Value(IsCpuKnown, CpuSeverity, ShowsStaleCue), Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
                             </Grid>
@@ -66,9 +66,9 @@
                         <StackPanel Grid.Column="1" Height="34" Spacing="6">
                             <Grid Height="22" ColumnSpacing="4">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="50" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="CompactMetricMemoryLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
+                                <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="CompactMetricMemoryLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
                                            TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind MemoryText, Mode=OneWay}" TextWrapping="NoWrap"
+                                <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind MemoryText, Mode=OneWay}" TextWrapping="NoWrap"
                                            Style="{x:Bind converters:CompactRowStyles.Value(IsMemoryKnown, MemorySeverity, ShowsStaleCue), Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
                             </Grid>
@@ -78,9 +78,9 @@
                         <StackPanel Grid.Column="2" Height="34" Spacing="6">
                             <Grid Height="22" ColumnSpacing="4">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="50" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="CompactMetricDiskLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
+                                <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="CompactMetricDiskLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
                                            TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind DiskText, Mode=OneWay}" TextWrapping="NoWrap"
+                                <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind DiskText, Mode=OneWay}" TextWrapping="NoWrap"
                                            Style="{x:Bind converters:CompactRowStyles.Value(IsDiskKnown, DiskSeverity, ShowsStaleCue), Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
                             </Grid>
@@ -113,9 +113,9 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock VerticalAlignment="Center" Style="{StaticResource SaLabelTextStyle}" Foreground="{ThemeResource SaTextBrush}"
+            <TextBlock primitives:SaTextScale.FixedSlot="True" VerticalAlignment="Center" Style="{StaticResource SaLabelTextStyle}" Foreground="{ThemeResource SaTextBrush}"
                        Text="{x:Bind Presentation.ServerCountDisplay, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaHelperTextStyle}"
+            <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaHelperTextStyle}"
                        Foreground="{ThemeResource SaTextSecondaryBrush}" Text="{x:Bind Presentation.UpdatedAgoDisplay, Mode=OneWay}"
                        Visibility="{x:Bind Presentation.HasUpdatedAgo, Mode=OneWay, FallbackValue=Collapsed}" />
         </Grid>

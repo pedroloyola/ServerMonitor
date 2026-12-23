@@ -2,7 +2,7 @@ using ServerMonitor.App.Qa;
 
 namespace ServerMonitor.App.Tests.Qa;
 
-/// <summary>SVA-21 PR 0. The probe's pure rules: trimmed, clipped vertically, cramped line, overlap; rounding noise is not a finding.</summary>
+/// <summary>SVA-21 PR 0. The probe's pure rules: trimmed, clipped vertically, cramped line, overlap, past the page (PR B); rounding noise is not a finding.</summary>
 public sealed class QaLayoutProbeAnalysisTests
 {
     private static QaLayoutText Text(
@@ -185,10 +185,59 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Null(QaLayoutProbeAnalysis.OutsideParent(InItem(required: 200) with { ClipWidth = double.NaN }));
     }
 
+    // SVA-21 PR B: the page's visible area in the narrow window, after a 24-DIP page inset on each side.
+    private static IReadOnlyList<QaLayoutFinding> InPage(params QaLayoutText[] texts) =>
+        QaLayoutProbeAnalysis.Analyze([new QaLayoutCapture("narrow", 640, "Narrow", texts, VisibleLeft: 0, VisibleWidth: 592)]);
+
+    [Fact]
+    public void ARowWiderThanThePage_IsPastThePage_EvenWhenEachLabelFitsItsItem()
+    {
+        // The third theme item of a row that no longer fits: its label sits inside its own item (no parent finding).
+        var label = InItem(required: 50) with { X = 560, ClipX = 549, Path = "SettingsPage/RadioButton#ThemeDarkItem/TextBlock#ThemeDarkLabel" };
+
+        var finding = Assert.Single(InPage(label));
+
+        Assert.Equal("past-page", finding.Kind);
+        Assert.Equal("narrow", finding.Width);
+        Assert.Equal("right +18 of the visible width 592", finding.Detail);
+        Assert.Null(QaLayoutProbeAnalysis.OutsideParent(label));
+    }
+
+    [Theory]
+    [InlineData(492, 100, false)]  // ends exactly at the edge
+    [InlineData(493, 100, false)]  // 1 DIP over: rounding, within the tolerance
+    [InlineData(493.5, 100, true)]
+    [InlineData(0, 592, false)]
+    [InlineData(-1, 50, false)]
+    [InlineData(-1.5, 50, true)]   // starts before the visible area
+    public void ATextIsPastThePage_OnlyBeyondTheTolerance(double x, double width, bool past)
+    {
+        Assert.Equal(past, InPage(Text(x: x, width: width)).Any(f => f.Kind == "past-page"));
+    }
+
+    [Fact]
+    public void ANoWrapText_IsJudgedByTheWidthItNeeds_AndBothSidesAreReported()
+    {
+        Assert.Equal("right +8", QaLayoutProbeAnalysis.PastPage(Text(x: 500, width: 90) with { RequiredWidth = 100 }, 0, 592));
+        Assert.Equal("left +2, right +10", QaLayoutProbeAnalysis.PastPage(Text(x: -2, width: 604), 0, 592));
+        Assert.Equal("left +4", QaLayoutProbeAnalysis.PastPage(Text(x: 20, width: 10), 24, 568));
+    }
+
+    [Fact]
+    public void AnUnknownPageEdge_IsNeverAFinding()
+    {
+        var wide = Text(x: 0, width: 5000);
+
+        Assert.Null(QaLayoutProbeAnalysis.PastPage(wide, double.NaN, 592));
+        Assert.Null(QaLayoutProbeAnalysis.PastPage(wide, 0, double.NaN));
+        Assert.Null(QaLayoutProbeAnalysis.PastPage(wide, 0, 0));
+        Assert.Empty(Analyze(wide)); // a capture without the page edge (the default)
+    }
+
     [Fact]
     public void TheReportSchema_NamesTheNewKind()
     {
-        Assert.Equal("serveralyzer.qa.layout-probe/2", QaLayoutProbeReport.SchemaId);
+        Assert.Equal("serveralyzer.qa.layout-probe/3", QaLayoutProbeReport.SchemaId);
     }
 
     /// <summary>The first hosted run of the parent check: a NaN field made the serializer throw, so no report at all.</summary>
@@ -205,5 +254,6 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.True(double.IsNaN(read.RequiredWidth));
         Assert.True(double.IsNaN(read.ClipX));
         Assert.Null(read.ClipPath);
+        Assert.True(double.IsNaN(Assert.Single(back.Captures).VisibleLeft));
     }
 }

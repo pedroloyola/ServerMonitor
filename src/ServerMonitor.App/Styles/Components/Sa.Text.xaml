@@ -1,6 +1,7 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:primitives="using:ServerMonitor.App.Controls.Primitives">
     <!-- Text roles built on the Typography ramp: ramp style + semantic foreground. Brushes are always
          ThemeResource so Dark/Light/HC re-resolve at runtime. Typography is merged HERE so every BasedOn
          resolves in this file's own scope, independent of App.xaml order (T-2). Final roles: Prism inventory. -->
@@ -22,6 +23,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeTableHeader}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightTableHeader}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightTableHeader}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
     </Style>
@@ -57,6 +59,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeControl}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightControl}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightControl}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
     </Style>
@@ -66,6 +69,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeMicro}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightMicro}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightMicro}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
     </Style>
@@ -75,6 +79,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeChartUnit}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightChartUnit}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightChartUnit}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
     </Style>
