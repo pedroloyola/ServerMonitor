@@ -77,8 +77,10 @@ public sealed class Ui6C2ContractTests
     }
 
     [Theory]
-    // SVA-73: the range items keep the Figma 16 of side padding at 100 % and use 12 above it.
-    [InlineData(1, 16)] [InlineData(0.5, 16)] [InlineData(double.NaN, 16)] [InlineData(1.5, 12)] [InlineData(2.25, 12)]
+    // SVA-73: the range items keep the Figma 16 of side padding at 100 %, use 12 above it and 4 from 200 % (the probe
+    // found "30 days" cut at 225 % in a narrow window with 12).
+    [InlineData(1, 16)] [InlineData(0.5, 16)] [InlineData(double.NaN, 16)] [InlineData(1.5, 12)] [InlineData(1.99, 12)]
+    [InlineData(2, 4)] [InlineData(2.25, 4)]
     public void History_RangeItems_UseLessSidePadding_AboveOneHundredPercent(double scale, double expected)
     {
         Assert.Equal(expected, HistoryPage.RangeItemSidePadding(scale));

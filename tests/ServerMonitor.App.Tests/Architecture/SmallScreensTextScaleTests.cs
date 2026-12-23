@@ -152,7 +152,7 @@ public sealed class SmallScreensTextScaleTests
     }
 
     [Fact]
-    public void ThePassphraseHint_EndsWithAnEllipsisInsideTheField()
+    public void ThePassphraseHint_WrapsInsideTheField_AndTheFieldGrowsFrom40()
     {
         var forms = AppSourceTree.LoadXaml("Styles/Components/Sa.Forms.xaml");
         var template = forms.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Key") == "SaPasswordBoxTemplate");
@@ -160,6 +160,19 @@ public sealed class SmallScreensTextScaleTests
         Assert.Equal("{TemplateBinding PlaceholderText}", Attr(hint, "Content"));
         var text = hint.Descendants().Single(e => e.Name.LocalName == "TextBlock");
         Assert.Equal("{Binding}", Attr(text, "Text"));
+        // The hint is never cut silently: it wraps onto a second line; the ellipsis is left only for one word wider than the field.
+        Assert.Equal("WrapWholeWords", Attr(text, "TextWrapping"));
         Assert.Equal("CharacterEllipsis", Attr(text, "TextTrimming"));
+        Assert.Null(Attr(text, "MaxLines"));
+
+        // The style grows from 40 instead of fixing it (the editor swaps between this style and its error style in code,
+        // so the shared style carries it, and the error style inherits it).
+        var style = forms.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Key") == "SaPasswordBoxStyle");
+        var setters = style.Elements().Where(e => e.Name.LocalName == "Setter").ToDictionary(e => Attr(e, "Property")!, e => Attr(e, "Value"));
+        Assert.False(setters.ContainsKey("Height"));
+        Assert.Equal("40", setters["MinHeight"]);
+        Assert.Equal("14,0,44,0", setters["Padding"]);
+        var error = forms.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Key") == "SaPasswordBoxErrorStyle");
+        Assert.DoesNotContain(error.Elements(), e => Attr(e, "Property") is "Height" or "MinHeight");
     }
 }
