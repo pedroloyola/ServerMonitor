@@ -21,6 +21,23 @@ public sealed class SmallScreensTextScaleTests
 
     private static XElement Named(XDocument d, string name) => d.Descendants().Single(e => XName(e) == name);
 
+    /// <summary>
+    /// The button keeps its tier's shape: no local Height on the button itself (Ui10PolishGuardTests F06), but a
+    /// page-local style based on the tier that turns the tier's Height into its minimum, so it is exact at 100 % and grows.
+    /// </summary>
+    private static void AssertGrowsFromItsTier(XDocument d, XElement button, string tier, string minHeight)
+    {
+        Assert.Null(button.Attribute("Height"));
+        Assert.Null(button.Attribute("MinHeight"));
+        var key = Attr(button, "Style")!.Replace("{StaticResource ", "").TrimEnd('}');
+        var style = d.Descendants().Single(e => e.Name.LocalName == "Style" && (string?)e.Attribute(AppSourceTree.Xaml + "Key") == key);
+        Assert.Equal("{StaticResource " + tier + "}", Attr(style, "BasedOn"));
+        string? Setter(string property) => style.Elements().Where(e => Attr(e, "Property") == property).Select(e => Attr(e, "Value")).SingleOrDefault();
+        Assert.Equal("Auto", Setter("Height"));
+        Assert.Equal(minHeight, Setter("MinHeight"));
+        Assert.Null(Setter("CornerRadius"));
+    }
+
     [Fact]
     public void TheSidebarBrandRow_GrowsFrom44_AndTheDestinationNamesShowTheirToolTipWhenCut()
     {
@@ -98,8 +115,7 @@ public sealed class SmallScreensTextScaleTests
     {
         var data = AppSourceTree.LoadXaml("Views/SettingsDataPage.xaml");
         var reset = Named(data, "ResetIgnoredButton");
-        Assert.Equal("NaN", Attr(reset, "Height"));
-        Assert.Equal("36", Attr(reset, "MinHeight"));
+        AssertGrowsFromItsTier(data, reset, "SaPillButtonSmallStyle", "36");
         Assert.Equal("True", (string?)reset.Attribute(PrimitivesNs + "SaButtonText.Wraps"));
         var backup = Named(data, "BackupActions");
         Assert.Equal("SaWrapPanel", backup.Name.LocalName);
@@ -110,9 +126,9 @@ public sealed class SmallScreensTextScaleTests
     [Fact]
     public void TheOnboardingMainButton_WrapsAndGrowsFrom44()
     {
-        var next = Named(AppSourceTree.LoadXaml("Controls/OnboardingView.xaml"), "NextButton");
-        Assert.Equal("NaN", Attr(next, "Height"));
-        Assert.Equal("44", Attr(next, "MinHeight"));
+        var onboarding = AppSourceTree.LoadXaml("Controls/OnboardingView.xaml");
+        var next = Named(onboarding, "NextButton");
+        AssertGrowsFromItsTier(onboarding, next, "SaOnboardingPrimaryButtonStyle", "44");
         Assert.Equal("True", (string?)next.Attribute(PrimitivesNs + "SaButtonText.Wraps"));
     }
 

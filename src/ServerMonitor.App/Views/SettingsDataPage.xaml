@@ -6,6 +6,11 @@
     xmlns:vm="using:ServerMonitor.App.ViewModels"
 >
     <Page.Resources>
+        <!-- SVA-73: the small pill tier's 36 becomes the minimum, so a wrapped label grows the pill (exact at 100 %). -->
+        <Style x:Key="SettingsDataGrowingPillStyle" TargetType="Button" BasedOn="{StaticResource SaPillButtonSmallStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
         <!-- REL.0D: a suggestion found from Settings - the overview's "Encontrados na rede" row (Adicionar + Ignorar),
              bound to the SAME item view models, so Add opens the normal add editor pre-filled. -->
         <DataTemplate x:Key="SettingsDiscoveredRowTemplate" x:DataType="vm:DiscoveredServerViewModel">
@@ -246,9 +251,9 @@
                             </Grid.RowDefinitions>
                             <TextBlock x:Uid="SettingsIgnoredDiscoveriesTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"
                                        Style="{StaticResource SaCardTitleTextStyle}" TextWrapping="Wrap" />
-                            <!-- SVA-73: 36 is the floor; a label wider than the card wraps and the pill grows (one line at 100 %). -->
+                            <!-- SVA-73: a label wider than the card wraps and the pill grows (one line at 100 %). -->
                             <Button x:Name="ResetIgnoredButton" x:Uid="SettingsResetIgnoredButton" Grid.Column="1" MinWidth="180"
-                                    Style="{StaticResource SaPillButtonSmallStyle}" Height="NaN" MinHeight="36" primitives:SaButtonText.Wraps="True"
+                                    Style="{StaticResource SettingsDataGrowingPillStyle}" primitives:SaButtonText.Wraps="True"
                                     Command="{Binding ResetIgnoredCommand}" />
                         </Grid>
                         <TextBlock x:Uid="SettingsIgnoredDiscoveriesDescription" Style="{StaticResource SaCaptionTextStyle}"
