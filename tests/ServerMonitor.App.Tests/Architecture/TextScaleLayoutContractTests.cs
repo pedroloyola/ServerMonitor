@@ -109,7 +109,6 @@ public sealed class TextScaleLayoutContractTests
     [Theory]
     [InlineData("SettingsThemeTrackStyle", "SaSegmentedThemeTrackStyle", "Height")]
     [InlineData("SettingsThemeItemStyle", "SaSegmentedThemeItemStyle", "Height")]
-    [InlineData("SettingsThemeItemStyle", "SaSegmentedThemeItemStyle", "Width")]
     [InlineData("SettingsSelectorPillStyle", "SaSelectorPillStyle", "Height")]
     [InlineData("SettingsPillButtonStyle", "SaPillButtonXSmallStyle", "Height")]
     [InlineData("SettingsDisclosureButtonStyle", "SaDisclosureButtonStyle", "Height")]
@@ -120,6 +119,17 @@ public sealed class TextScaleLayoutContractTests
         var setters = style.Elements().Where(e => e.Name.LocalName == "Setter").ToDictionary(e => A(e, "Property")!, e => A(e, "Value"));
         Assert.Equal("Auto", setters[property]);
         Assert.Equal(SharedSetter(shared, property), setters["Min" + property]);
+    }
+
+    [Fact]
+    public void TheThemeItems_KeepTheSharedFixedWidth_SoDraggingStaysStable()
+    {
+        // The theme track allows dragging: its items must not follow the predicted label's weight (Ui111 C-1).
+        var style = Settings().Descendants().Single(e => e.Name.LocalName == "Style" && Key(e) == "SettingsThemeItemStyle");
+        var properties = style.Elements().Where(e => e.Name.LocalName == "Setter").Select(e => A(e, "Property")).ToList();
+        Assert.DoesNotContain("Width", properties);
+        Assert.DoesNotContain("MinWidth", properties);
+        Assert.Equal("88", SharedSetter("SaSegmentedThemeItemStyle", "Width"));
     }
 
     [Fact]

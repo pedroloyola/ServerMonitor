@@ -82,9 +82,10 @@ public sealed class Ui111DragContractTests
     [Fact]
     public void EveryAllowDragHost_HasWidthStableItems()
     {
-        var styles = AppSourceTree.LoadXaml("Styles/Components/Sa.Forms.xaml").Descendants(Presentation + "Style")
+        var shared = AppSourceTree.LoadXaml("Styles/Components/Sa.Forms.xaml").Descendants(Presentation + "Style")
             .Where(s => s.Attribute(AppSourceTree.Xaml + "Key") is not null)
             .ToDictionary(s => (string)s.Attribute(AppSourceTree.Xaml + "Key")!, StringComparer.Ordinal);
+        var styles = shared;
 
         static string KeyOf(string reference) => reference.Replace("{StaticResource ", "", StringComparison.Ordinal).TrimEnd('}');
 
@@ -114,7 +115,15 @@ public sealed class Ui111DragContractTests
         var hosts = 0;
         foreach (var file in AppSourceTree.Files(".xaml").Where(f => !AppSourceTree.IsUnderStyles(f)))
         {
-            foreach (var host in AppSourceTree.LoadXaml(file).Descendants().Where(e => (string?)e.Attribute(AllowDrag) == "True"))
+            var document = AppSourceTree.LoadXaml(file);
+            // SVA-21: a page-local style (Settings' theme items) is part of the chain, so its setters count too.
+            styles = shared.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            foreach (var local in document.Descendants(Presentation + "Style").Where(s => s.Attribute(AppSourceTree.Xaml + "Key") is not null))
+            {
+                styles[(string)local.Attribute(AppSourceTree.Xaml + "Key")!] = local;
+            }
+
+            foreach (var host in document.Descendants().Where(e => (string?)e.Attribute(AllowDrag) == "True"))
             {
                 hosts++;
                 var cell = host.Parent!;
@@ -127,7 +136,8 @@ public sealed class Ui111DragContractTests
                     var key = KeyOf((string)item.Attribute("Style")!);
                     var weight = (string?)item.Attribute("FontWeight") ?? Setter(key, "FontWeight") ?? "Normal";
                     var sameWeight = (CheckedWeight(key) ?? weight) == weight;
-                    var fixedWidth = item.Attribute("Width") is not null || Setter(key, "Width") is not null;
+                    // "Auto" is no fixed width: the item would follow its label.
+                    var fixedWidth = ((string?)item.Attribute("Width") ?? Setter(key, "Width")) is { } width && width != "Auto";
                     var stretch = ((string?)item.Attribute("HorizontalAlignment") ?? Setter(key, "HorizontalAlignment")) == "Stretch";
                     var column = int.Parse((string?)item.Attribute("Grid.Column") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
                     var starColumn = cell.Name == Presentation + "Grid"

@@ -13,7 +13,7 @@
          the page margins keep following the real width (MarginStates). -->
     <Page.Resources>
         <converters:IndexToBooleanConverter x:Key="IndexToBooleanConverter" />
-        <!-- SVA-21: on this page the fixed sizes of the shared styles are minimums (Height/Width Auto + Min*), so a
+        <!-- SVA-21: on this page the fixed sizes of the shared styles are minimums (Height Auto + MinHeight), so a
              control grows with a larger Windows text size instead of cutting its text. At 100 % each one keeps its
              design size: the text fits inside the minimum. -->
         <Style x:Key="SettingsThemeTrackStyle" TargetType="Border" BasedOn="{StaticResource SaSegmentedThemeTrackStyle}">
@@ -23,8 +23,8 @@
         <Style x:Key="SettingsThemeItemStyle" TargetType="RadioButton" BasedOn="{StaticResource SaSegmentedThemeItemStyle}">
             <Setter Property="Height" Value="Auto" />
             <Setter Property="MinHeight" Value="28" />
-            <Setter Property="Width" Value="Auto" />
-            <Setter Property="MinWidth" Value="88" />
+            <!-- The width stays the shared fixed 88: the track allows dragging, and an auto-width item would re-measure
+                 when the predicted label turns Medium, which cancels the drag (Ui111DragContractTests, Cortex C-1). -->
         </Style>
         <Style x:Key="SettingsSelectorPillStyle" TargetType="ComboBox" BasedOn="{StaticResource SaSelectorPillStyle}">
             <Setter Property="Height" Value="Auto" />
