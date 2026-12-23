@@ -131,7 +131,7 @@
                         Style="{StaticResource SaControlTextStyle}"
                         FontWeight="Normal"
                         Foreground="{ThemeResource SaTextSecondaryBrush}"
-                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="Wrap"
                         IsTextSelectionEnabled="True" />
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource SaSpace12}">
                         <primitives:SaStatusIndicator
@@ -228,11 +228,12 @@
                 primitives:SaMotion.Enter="ContentFade" Visibility="{Binding IsMetricsUnsupported, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
             <!-- First reading 112:16100: one solid card 216 high (the metric cards' height: no jump when the reading
-                 arrives, Prism C1 M-4), "A recolher métricas…" + three skeleton columns. -->
-            <Border Style="{StaticResource SaSolidSurfaceStyle}" Height="216"
+                 arrives, Prism C1 M-4), "A recolher métricas…" + three skeleton columns. SVA-73: at least 216, so a larger
+                 text size grows the card instead of cutting its labels, like the metric cards. -->
+            <Border Style="{StaticResource SaSolidSurfaceStyle}" MinHeight="216"
                     primitives:SaMotion.Enter="ContentFade" Visibility="{Binding IsFirstReading, Converter={StaticResource BooleanToVisibilityConverter}}">
                 <StackPanel Spacing="{StaticResource SaSpace20}">
-                    <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerDetailCollectingTitle" Style="{StaticResource SaPrimaryBodyTextStyle}" />
+                    <TextBlock x:Uid="ServerDetailCollectingTitle" Style="{StaticResource SaPrimaryBodyTextStyle}" TextWrapping="Wrap" />
                     <Grid x:Name="CollectingColumns" ColumnSpacing="{StaticResource SaSpace24}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -240,17 +241,17 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="{StaticResource SaSpace12}">
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerMetricsCpuLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" />
+                            <TextBlock x:Uid="ServerMetricsCpuLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" TextWrapping="Wrap" />
                             <primitives:SaSkeleton Width="80" Height="28" HorizontalAlignment="Left" />
                             <primitives:SaSkeleton Height="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="{StaticResource SaSpace12}">
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerMetricsMemoryLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" />
+                            <TextBlock x:Uid="ServerMetricsMemoryLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" TextWrapping="Wrap" />
                             <primitives:SaSkeleton Width="80" Height="28" HorizontalAlignment="Left" />
                             <primitives:SaSkeleton Height="12" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Spacing="{StaticResource SaSpace12}">
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerMetricsDiskLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" />
+                            <TextBlock x:Uid="ServerMetricsDiskLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" TextWrapping="Wrap" />
                             <primitives:SaSkeleton Width="80" Height="28" HorizontalAlignment="Left" />
                             <primitives:SaSkeleton Height="12" />
                         </StackPanel>
@@ -284,7 +285,7 @@
                         </StackPanel>
                         <primitives:SaPulseBars Samples="{Binding CpuPulseSamples}" Ceiling="{Binding CpuPulseCeiling}" HorizontalAlignment="Stretch" />
                         <!-- M16.1, load average: the caption slot shows the load average and CPU count when the host reports them
-                             (the card keeps its fixed height); the plain caption otherwise. Unknown load is never shown as 0. -->
+                             (the card is at least 216 high and grows with the text size); the plain caption otherwise. Unknown load is never shown as 0. -->
                         <TextBlock x:Uid="ServerDetailCpuCaption" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
                                    Visibility="{Binding HasLoadAverage, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}" />
                         <TextBlock Text="{Binding LoadAverageText}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
@@ -337,22 +338,23 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Spacing="8">
-                        <TextBlock x:Uid="ServerDetailUptimeLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
+                        <TextBlock x:Uid="ServerDetailUptimeLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
                         <primitives:SaSkeleton Width="100" Height="12" HorizontalAlignment="Left" CornerRadius="{StaticResource SaRadiusSmall}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="8">
-                        <TextBlock Text="{Binding LastUpdatedLabel}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
+                        <TextBlock Text="{Binding LastUpdatedLabel}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
                         <primitives:SaSkeleton Width="100" Height="12" HorizontalAlignment="Left" CornerRadius="{StaticResource SaRadiusSmall}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="8">
-                        <TextBlock x:Uid="ServerDetailIntervalLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                        <TextBlock Text="{Binding IntervalDisplay}" Style="{StaticResource SaValueTextStyle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Uid="ServerDetailIntervalLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding IntervalDisplay}" Style="{StaticResource SaValueTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- Server information 112:1906: three stacked key/values (padding 0,4), 86 high (Prism C1 M-5: content 66 + 20
-                 of air). Unknown is "—", never 0. -->
+                 of air). Unknown is "—", never 0. SVA-73: labels and values wrap in their column (one line at 100 %), so a
+                 larger text size never runs into the next column nor cuts the value. -->
             <Grid Margin="4,0" MinHeight="86" ColumnSpacing="{StaticResource SaSpace16}"
                   Visibility="{Binding IsFirstReading, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}">
                 <Grid.ColumnDefinitions>
@@ -361,16 +363,16 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="8">
-                    <TextBlock x:Uid="ServerDetailUptimeLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                    <TextBlock Text="{Binding UptimeDisplayOrDash}" Style="{StaticResource SaValueTextStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Uid="ServerDetailUptimeLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding UptimeDisplayOrDash}" Style="{StaticResource SaValueTextStyle}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="8">
-                    <TextBlock Text="{Binding LastUpdatedLabel}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                    <TextBlock Text="{Binding LastUpdatedOrDash}" Style="{StaticResource SaValueTextStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding LastUpdatedLabel}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding LastUpdatedOrDash}" Style="{StaticResource SaValueTextStyle}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Spacing="8">
-                    <TextBlock x:Uid="ServerDetailIntervalLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                    <TextBlock Text="{Binding IntervalDisplay}" Style="{StaticResource SaValueTextStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Uid="ServerDetailIntervalLabel" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding IntervalDisplay}" Style="{StaticResource SaValueTextStyle}" TextWrapping="Wrap" />
                 </StackPanel>
             </Grid>
 

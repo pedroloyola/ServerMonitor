@@ -370,7 +370,9 @@
         </Setter>
     </Style>
 
-    <!-- KeyValueRow: Stacked 112:1906 (12 muted / 17 Medium, gap 8); Inline 112:1919 (13 muted in 190 / 13 Medium, gap 10, h23). -->
+    <!-- KeyValueRow: Stacked 112:1906 (12 muted / 17 Medium, gap 8); Inline 112:1919 (13 muted in 190 / 13 Medium, gap 10, h23).
+         SVA-73: Inline, the key wraps in its 190 column and the value takes the rest of the row and wraps there (one line
+         each at 100 %), so a larger text size never runs the key into the value nor the value past the card. -->
     <Style TargetType="primitives:SaKeyValueRow">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Template">
@@ -383,7 +385,7 @@
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="KeyColumn" Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition x:Name="ValueColumn" Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <VisualStateManager.VisualStateGroups>
                             <VisualStateGroup x:Name="OrientationStates">
@@ -391,6 +393,9 @@
                                 <VisualState x:Name="Inline">
                                     <VisualState.Setters>
                                         <Setter Target="KeyColumn.Width" Value="190" />
+                                        <Setter Target="ValueColumn.Width" Value="*" />
+                                        <Setter Target="PART_Key.TextWrapping" Value="Wrap" />
+                                        <Setter Target="PART_Value.TextWrapping" Value="Wrap" />
                                         <Setter Target="RootGrid.ColumnSpacing" Value="10" />
                                         <Setter Target="RootGrid.RowSpacing" Value="0" />
                                         <Setter Target="RootGrid.MinHeight" Value="23" />
@@ -477,9 +482,10 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                             <TextBlock Style="{StaticResource SaButtonTextStyle}" FontSize="{TemplateBinding FontSize}" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis"
                                        AutomationProperties.AccessibilityView="Raw" />
-                            <!-- PART_Detail is shown by the control: Rich with a non-empty Detail (an empty one collapses, the title centres). -->
+                            <!-- PART_Detail is shown by the control: Rich with a non-empty Detail (an empty one collapses, the title centres).
+                                 SVA-73: it wraps (one line at 100 %), so a larger text size grows the row instead of cutting the detail. -->
                             <TextBlock x:Name="PART_Detail" Visibility="Collapsed" Style="{StaticResource SaCaptionTextStyle}"
-                                       Foreground="{ThemeResource SaTextSecondaryBrush}" Text="{TemplateBinding Detail}" TextTrimming="CharacterEllipsis" />
+                                       Foreground="{ThemeResource SaTextSecondaryBrush}" Text="{TemplateBinding Detail}" TextWrapping="Wrap" />
                         </StackPanel>
                         <ContentPresenter x:Name="PART_Trailing" Grid.Column="2" VerticalAlignment="Center" Content="{TemplateBinding Trailing}" />
                         <primitives:SaIcon x:Name="PART_Chevron" Grid.Column="3" Data="{StaticResource SaIconArrowRight01Data}" Size="18"
@@ -664,12 +670,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="primitives:SaBreadcrumb">
-                    <StackPanel Orientation="Horizontal" Spacing="8" Height="22">
+                    <!-- SVA-73: at least 22 (the Figma height), so a larger text size grows the row instead of cutting it. -->
+                    <StackPanel Orientation="Horizontal" Spacing="8" MinHeight="22">
                         <Button x:Name="PART_Parent" Style="{StaticResource SaBreadcrumbParentButtonStyle}" VerticalAlignment="Center"
                                 Content="{TemplateBinding ParentText}" />
                         <primitives:SaIcon Data="{StaticResource SaIconArrowRight01Data}" Size="14" VerticalAlignment="Center"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
+                        <TextBlock Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
                                    Text="{TemplateBinding CurrentText}" />
                     </StackPanel>
                 </ControlTemplate>

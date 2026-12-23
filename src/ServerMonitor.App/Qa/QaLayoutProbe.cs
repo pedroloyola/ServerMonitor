@@ -184,6 +184,8 @@ internal static class QaLayoutProbe
                 Detail("ServerDetail.healthy", "prod-web-01"),
                 Detail("ServerDetail.offline", "backup-nas"),
                 Detail("ServerDetail.hostkey", "hostkey-changed-01"),
+                // SVA-73: the first reading (no snapshot yet, no error): the collecting card and the info strip skeleton.
+                Detail("ServerDetail.collecting", "new-01"),
             ],
             QaLayoutProbeTour.FirstRun => [Onboarding(1), Onboarding(2), Onboarding(3)],
             QaLayoutProbeTour.Editor => [new(EditorScreen(), node => node is ServerEditorPage)],
