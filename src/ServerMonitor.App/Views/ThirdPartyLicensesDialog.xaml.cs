@@ -90,7 +90,7 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
     {
         if (document.RawText is { } raw)
         {
-            NoticesPanel.Children.Add(Text(raw, "NoticeDetailTextStyle"));
+            NoticesPanel.Children.Add(Text(raw, DetailStyle));
             return;
         }
 
@@ -100,7 +100,7 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
             {
                 ThirdPartyNoticeBlockKind.Heading => Heading(block),
                 ThirdPartyNoticeBlockKind.Entry => Entry(block),
-                _ => Text(block.Text, "NoticeDetailTextStyle")
+                _ => Text(block.Text, DetailStyle)
             });
         }
     }
@@ -127,10 +127,10 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
     {
         // 368:827: name and detail 3 apart; read by their texts, the group itself carries no second name.
         var entry = new StackPanel { Spacing = 3 };
-        entry.Children.Add(Text(block.Text, "NoticeNameTextStyle"));
+        entry.Children.Add(Text(block.Text, NameStyle));
         if (block.Detail.Length > 0)
         {
-            entry.Children.Add(Text(block.Detail, "NoticeDetailTextStyle"));
+            entry.Children.Add(Text(block.Detail, DetailStyle));
         }
 
         return entry;
@@ -139,13 +139,18 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
     private TextBlock Heading(ThirdPartyNoticeBlock block)
     {
         // The dialog title is the Level1 heading; the file's own headings sit under it.
-        var heading = Text(block.Text, "NoticeNameTextStyle");
+        var heading = Text(block.Text, NameStyle);
         AutomationProperties.SetHeadingLevel(heading, block.Level <= 1 ? AutomationHeadingLevel.Level2 : AutomationHeadingLevel.Level3);
         return heading;
     }
 
-    private TextBlock Text(string text, string styleKey) =>
-        new() { Text = text, Style = (Style)Resources[styleKey] };
+    // The two styles live in this dialog's own resources (ThirdPartyLicensesDialog.xaml).
+    private Style NameStyle => (Style)Resources["NoticeNameTextStyle"];
+
+    private Style DetailStyle => (Style)Resources["NoticeDetailTextStyle"];
+
+    private static TextBlock Text(string text, Style style) =>
+        new() { Text = text, Style = style };
 
     private void FitNoticesArea()
     {
