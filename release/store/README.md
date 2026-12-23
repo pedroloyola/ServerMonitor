@@ -42,11 +42,11 @@ Store listing.
 
 ## Current contents
 
-Notes for **1.1.25** (package 1.1.25.0, tag `v1.1.25`). The Store is live at 1.1.24, so these notes cover only
-what changes for someone coming from 1.1.24: the welcome screen that stays closed, the notification area icon, the
-monitoring, host key, service list and history fixes, the licence and notices in the package, and the two local
-files the privacy policy now lists. The privacy policy section on AI clients and the `serveralyzer-mcp` command
-(1.1.24) are already in the Store and are not repeated here. Do not suggest that an AI client can be connected in this version.
+Notes for **1.1.26** (package 1.1.26.0, tag `v1.1.26`). The Store is live at 1.1.25, so these notes cover only
+what changes for someone coming from 1.1.25: the real disk usage on Macs, the alert for a server that is already
+offline or critical at startup, the history deleted with a removed server, Settings with a large text size, the
+third-party licences dialog, and the matching privacy policy changes. Do not suggest that an AI client can be
+connected in this version.
 
-Known issues that are **not** fixed in 1.1.25 (large text size, switching between two high contrast
-themes) are listed in `docs/release/1.1.25-known-issues.md`. Do not describe them as fixed here.
+Known issues that are **not** fixed in 1.1.26 (large text size outside Settings, switching between two high
+contrast themes) are listed in `docs/release/1.1.26-known-issues.md`. Do not describe them as fixed here.

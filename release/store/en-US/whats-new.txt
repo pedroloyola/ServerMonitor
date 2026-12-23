@@ -1,13 +1,13 @@
-ServerAlyzer 1.1.25 fixes problems with the welcome screen, the notification area icon and monitoring.
+ServerAlyzer 1.1.26 corrects the disk usage shown for Macs and improves alerts, server removal and Settings with large text.
 
-- The welcome screen no longer comes back after you choose "Not now" or "Explore first", even with no servers added.
-- The notification area icon is created again if Windows refuses it the first time, and it no longer comes back while the app is closing. A crash that could follow a second attempt is fixed.
-- A server added without testing the connection now shows its metrics once its operating system is detected.
-- A server you remove no longer reappears because of a reading that was still in progress.
-- When the identity of a server reached through a jump host changes, the warning now shows both fingerprints. A trusted identity that could not be saved is no longer kept until you close the app.
-- If the list of services cannot be read, the app now says so instead of showing an empty list.
-- A command whose output is too large now stops at once instead of waiting for the time limit.
-- The history chart keeps its time marks when the clocks change.
-- The app now starts even if its saved window position is invalid.
-- The app package now includes the licence and the third-party notices.
-- The privacy policy now lists the two files on your PC that keep the welcome screen choice and the theme.
+Macs now show their real disk usage. Earlier versions counted only the small system volume, so a Mac could show 7% with the disk 60% full. The percentage goes up to the real value, the history chart shows a step at that moment, and disk alerts that were missing may appear.
+
+A server that is already offline or critical when the app starts now alerts you. The same ongoing problem does not alert again after a restart.
+
+Removing a server now also deletes its metrics history from this PC, and the confirmation says so.
+
+Settings adapts to a large Windows text size: controls move below their text and lines no longer crowd each other.
+
+New in Settings, in the About card: Third-party licenses, with the notices of the software the app uses.
+
+The privacy policy now covers the new alert record, kept only on your PC, and the removal of a server's history.
