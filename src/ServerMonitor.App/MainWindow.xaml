@@ -55,7 +55,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <primitives:SaBrandMark x:Name="CompactBrandMark" Size="23" VerticalAlignment="Center" />
-                        <TextBlock x:Name="CompactWordmark" x:Uid="AppNameText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaBrandTextStyle}"
+                        <TextBlock primitives:SaTextScale.FixedSlot="True" x:Name="CompactWordmark" x:Uid="AppNameText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaBrandTextStyle}"
                                    Foreground="{ThemeResource SaTextBrush}" TextWrapping="NoWrap" MaxLines="1" TextTrimming="CharacterEllipsis"
                                    AutomationProperties.AccessibilityView="Raw" />
                     </Grid>

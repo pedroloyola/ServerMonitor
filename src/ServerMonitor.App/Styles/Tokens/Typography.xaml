@@ -1,6 +1,7 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:primitives="using:ServerMonitor.App.Controls.Primitives">
     <!-- Keyed styles only: no implicit TextBlock style and no page adoption in UI.1.
          Line heights are integer DIPs calibrated to page-05 screens / Fluent Segoe UI Variable ramp (see ui1-tokens.md section 4). -->
     <FontFamily x:Key="SaFontDisplay">Segoe UI Variable Display</FontFamily>
@@ -13,6 +14,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeDisplay}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightDisplay}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightDisplay}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeHeading">30</x:Double>
@@ -22,6 +24,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeHeading}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightHeading}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightHeading}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeMetric">28</x:Double>
@@ -31,6 +34,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeMetric}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightMetric}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightMetric}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeTitle">20</x:Double>
@@ -40,6 +44,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightTitle}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightTitle}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeTitleCompact">18</x:Double>
@@ -49,6 +54,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeTitleCompact}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightTitleCompact}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightTitleCompact}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeBody">14</x:Double>
@@ -58,6 +64,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeBody}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightBody}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightBody}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeCaption">12</x:Double>
@@ -67,6 +74,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeCaption}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightCaption}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightCaption}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- Control text: page 05 nav 112:975, buttons 112:3400, inputs 112:3340, dialog chips 112:8570 (SF Pro 13). -->
@@ -77,6 +85,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeControl}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightControl}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightControl}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeLabel">12</x:Double>
@@ -86,6 +95,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeLabel}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightLabel}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightLabel}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeMicro">10</x:Double>
@@ -95,6 +105,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeMicro}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightMicro}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightMicro}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <x:Double x:Key="SaFontSizeMono">12</x:Double>
@@ -104,6 +115,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeMono}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightMono}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightMono}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- UI.2 additive (Boss B-3). -->
@@ -115,6 +127,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizePageTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightPageTitle}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightPageTitle}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- metric value 44 Light 112:1816 -->
@@ -125,6 +138,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeMetricValue}" />
         <Setter Property="FontWeight" Value="Light" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightMetricValue}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightMetricValue}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- empty-state title 112:14088 -->
@@ -135,6 +149,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeEmptyTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightEmptyTitle}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightEmptyTitle}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- key-value value 112:1906 -->
@@ -145,6 +160,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeValue}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightValue}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightValue}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- helper text 112:3376 -->
@@ -155,6 +171,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeHelper}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightHelper}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightHelper}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- primary button text 112:1004 -->
@@ -165,6 +182,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeButton}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightButton}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightButton}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- Table header 10/14 Medium, 112:1434. Size only: the style is SaTableHeaderTextStyle in
@@ -179,6 +197,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeChartValue}" />
         <Setter Property="FontWeight" Value="Light" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightChartValue}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightChartValue}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- Chart value unit "%" 19 Regular, 112:2291. Size only: the muted style is SaChartUnitTextStyle in Sa.Text.xaml. -->
@@ -192,6 +211,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeHealthCount}" />
         <Setter Property="FontWeight" Value="Light" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightHealthCount}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightHealthCount}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- UI.4 fidelity r1: "de 6 saudáveis" 22 Regular, 112:1016 (lh 1.4). -->
@@ -202,6 +222,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeHealthTotal}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightHealthTotal}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightHealthTotal}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- UI.4 fidelity r1 (Boss B3): section titles of the UI.4 surfaces 19 Semibold, 112:1049 (lh 1.4). A NEW style:
@@ -213,6 +234,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeSectionTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightSectionTitle}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightSectionTitle}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- UI.4 fidelity r1 (B9): summary-list row name 15 Medium, 112:1065 (lh 1.4). Used by the SaListRow prominent
@@ -228,12 +250,13 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeCardTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightCardTitle}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightCardTitle}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
     </Style>
     <!-- UI.6 Figma 112:1391: 16/22 SemiBold; Segoe fallback D1. -->
     <x:Double x:Key="SaFontSizeBrand">16</x:Double><x:Double x:Key="SaLineHeightBrand">22</x:Double>
     <Style x:Key="SaBrandTextStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SaFontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeBrand}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightBrand}" />
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeBrand}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightBrand}" /><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightBrand}" />
         <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" /></Style>
     <!-- UI.8 Compact Mode (Prism R-6). Metric label 112:9447 Regular 9 / 125 % (box 13), UPPER CASE by its own resw key;
          metric value Medium 15 (box 22); state label Regular 10 (SaMicroTextStyle is SemiBold, so not reused). -->
@@ -242,50 +265,50 @@
     <!-- UI.6 Figma 112:314: 42/53 SemiBold; Segoe fallback D1. -->
     <x:Double x:Key="SaFontSizeOnboardingHero">42</x:Double><x:Double x:Key="SaLineHeightOnboardingHero">53</x:Double>
     <Style x:Key="SaOnboardingHeroTextStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SaFontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingHero}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingHero}" />
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingHero}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingHero}" /><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingHero}" />
         <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" /></Style>
     <!-- UI.6 Figma 112:500 / 112:656: 36/45 SemiBold; Segoe fallback D1. -->
     <x:Double x:Key="SaFontSizeOnboardingTitle">36</x:Double><x:Double x:Key="SaLineHeightOnboardingTitle">45</x:Double>
     <Style x:Key="SaOnboardingTitleTextStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SaFontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingTitle}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingTitle}" />
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingTitle}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingTitle}" /><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" /></Style>
     <!-- UI.6 Figma 112:834: 28/35 SemiBold; Segoe fallback D1. -->
     <x:Double x:Key="SaFontSizeFirstServerTitle">28</x:Double><x:Double x:Key="SaLineHeightFirstServerTitle">35</x:Double>
     <Style x:Key="SaFirstServerTitleTextStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SaFontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeFirstServerTitle}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightFirstServerTitle}" />
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeFirstServerTitle}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightFirstServerTitle}" /><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightFirstServerTitle}" />
         <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" /></Style>
     <!-- UI.6 Figma 112:501: 16/20 Normal; Segoe fallback D1. -->
     <x:Double x:Key="SaFontSizeOnboardingBody">16</x:Double><x:Double x:Key="SaLineHeightOnboardingBody">20</x:Double>
     <Style x:Key="SaOnboardingBodyTextStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SaFontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingBody}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingBody}" />
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingBody}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingBody}" /><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingBody}" />
         <Setter Property="FontWeight" Value="Normal" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" /></Style>
     <!-- UI.6 Figma 112:322: 15/19 SemiBold; Segoe fallback D1. -->
     <x:Double x:Key="SaFontSizeOnboardingBenefit">15</x:Double><x:Double x:Key="SaLineHeightOnboardingBenefit">19</x:Double>
     <Style x:Key="SaOnboardingBenefitTextStyle" TargetType="TextBlock"><Setter Property="FontFamily" Value="{StaticResource SaFontText}" />
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingBenefit}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingBenefit}" />
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingBenefit}" /><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingBenefit}" /><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingBenefit}" />
         <Setter Property="FontWeight" Value="SemiBold" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineStackingStrategy" Value="BlockLineHeight" /></Style>
     <!-- UI.6 Prism 3.4: 17px / 125 percent. -->
     <x:Double x:Key="SaFontSizeOnboardingLead">17</x:Double><x:Double x:Key="SaLineHeightOnboardingLead">21</x:Double>
     <Style x:Key="SaOnboardingLeadTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SaOnboardingBodyTextStyle}">
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingLead}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingLead}"/>
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingLead}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingLead}"/><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingLead}"/>
         <Setter Property="FontWeight" Value="Normal"/><Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
     </Style>
     <!-- UI.6 Prism 3.4: 17px / 125 percent. -->
     <x:Double x:Key="SaFontSizeOnboardingPrinciple">17</x:Double><x:Double x:Key="SaLineHeightOnboardingPrinciple">21</x:Double>
     <Style x:Key="SaOnboardingPrincipleTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SaOnboardingBodyTextStyle}">
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingPrinciple}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingPrinciple}"/>
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingPrinciple}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingPrinciple}"/><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingPrinciple}"/>
         <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
     </Style>
     <!-- UI.6 Prism 3.4: 20px / 125 percent. -->
     <x:Double x:Key="SaFontSizeOnboardingMethod">20</x:Double><x:Double x:Key="SaLineHeightOnboardingMethod">25</x:Double>
     <Style x:Key="SaOnboardingMethodTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SaOnboardingBodyTextStyle}">
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingMethod}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingMethod}"/>
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingMethod}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingMethod}"/><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingMethod}"/>
         <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
     </Style>
     <!-- UI.6 Prism 3.4: 15px / 125 percent. -->
     <x:Double x:Key="SaFontSizeOnboardingMethodBody">15</x:Double><x:Double x:Key="SaLineHeightOnboardingMethodBody">19</x:Double>
     <Style x:Key="SaOnboardingMethodBodyTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SaOnboardingBodyTextStyle}">
-        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingMethodBody}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingMethodBody}"/>
+        <Setter Property="FontSize" Value="{StaticResource SaFontSizeOnboardingMethodBody}"/><Setter Property="LineHeight" Value="{StaticResource SaLineHeightOnboardingMethodBody}"/><Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightOnboardingMethodBody}"/>
         <Setter Property="FontWeight" Value="Normal"/><Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
     </Style>
 </ResourceDictionary>

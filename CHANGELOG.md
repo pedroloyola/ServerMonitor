@@ -5,6 +5,17 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Definições
+
+- **As Definições adaptam-se ao texto grande do Windows.** Com o tamanho do texto do Windows acima de 100 %
+  (Definições do Windows › Acessibilidade › Tamanho do texto), as linhas de texto deixam de ficar apertadas umas
+  contra as outras: a altura de cada linha cresce na mesma proporção do texto. Os botões do tema ficam todos com a
+  mesma largura, a que o maior nome precisa nesse tamanho, e os cartões de ligações reorganizam-se logo que o
+  tamanho do texto ou a largura da janela muda, sem cortar texto. A 100 % nada muda. Os outros ecrãs usam os
+  mesmos estilos de texto; onde um texto está num espaço de altura fixa (modo compacto, cartões de métricas do
+  servidor, resumo do painel geral, linhas dos contentores e serviços, caminho de navegação, nome da aplicação na
+  barra lateral), a altura da linha fica como estava, para não cortar texto, até esses ecrãs serem adaptados.
+
 ### Notificações
 
 - **Um servidor já em baixo ou crítico ao arrancar passa a avisar.** Quando a primeira leitura de um servidor (ao

@@ -127,7 +127,7 @@
                 <StackPanel Grid.Column="1" Spacing="4"><TextBlock Style="{StaticResource SaMonoTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" Text="Heading 30/42 (token, B-3 decided by Prism) · 112:3319" />
                     <Border BorderBrush="{ThemeResource SaDividerBrush}" BorderThickness="0,1,0,1" HorizontalAlignment="Left"><TextBlock Style="{StaticResource SaHeadingTextStyle}" Text="Adicionar servidor" /></Border></StackPanel>
                 <StackPanel Grid.Column="2" Spacing="4"><TextBlock Style="{StaticResource SaMonoTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" Text="Heading 30/40 (pre-B-3 value, for comparison only) - gallery-local" />
-                    <Border BorderBrush="{ThemeResource SaDividerBrush}" BorderThickness="0,1,0,1" HorizontalAlignment="Left"><TextBlock Style="{StaticResource SaHeadingTextStyle}" LineHeight="40" Text="Adicionar servidor" /></Border></StackPanel>
+                    <Border BorderBrush="{ThemeResource SaDividerBrush}" BorderThickness="0,1,0,1" HorizontalAlignment="Left"><TextBlock Style="{StaticResource SaHeadingTextStyle}" LineHeight="40" primitives:SaTextScale.LineHeight="40" Text="Adicionar servidor" /></Border></StackPanel>
             </Grid>
             <TextBlock Style="{StaticResource SaSecondaryBodyTextStyle}" Text="Text roles (Styles/Components/Sa.Text.xaml)" Margin="0,16,0,0" />
             <Grid ColumnSpacing="16">

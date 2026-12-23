@@ -75,7 +75,8 @@ internal static class QaLayoutProbe
             ? VisualStateManager.GetVisualStateGroups(content).FirstOrDefault(g => g.Name == "WidthStates")?.CurrentState?.Name
             : null;
         var texts = Measure(page);
-        return new(name, dips, state, texts);
+        var (visibleLeft, visibleWidth) = VisibleArea(page);
+        return new(name, dips, state, texts, visibleLeft, visibleWidth);
     }
 
     // Two settle rounds after the page is loaded: the resize, then the VisualState setters it triggers.
@@ -129,6 +130,19 @@ internal static class QaLayoutProbe
             popup.IsOpen = false;
             popup.Child = null;
         }
+    }
+
+    // SVA-21 PR B: the part of the page the person sees across, in the texts' coordinates: the viewport of the page's
+    // scroller (horizontal scrolling is off, so nothing past it can be reached), else the page itself.
+    private static (double Left, double Width) VisibleArea(SettingsPage page)
+    {
+        if (page.Content is ScrollViewer { ViewportWidth: > 0 } scroller)
+        {
+            var origin = scroller.TransformToVisual(page).TransformPoint(new Point(0, 0));
+            return (origin.X, scroller.ViewportWidth);
+        }
+
+        return (0, page.ActualWidth);
     }
 
     // A live clone (inside the popup, so the system text scale applies to it) without MaxHeight or a parent's limit.

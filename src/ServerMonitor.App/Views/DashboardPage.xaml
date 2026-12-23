@@ -409,7 +409,7 @@
                                     <!-- 112:1012: neutral #A6A6A6 in both themes (B4); decorative, never a state. -->
                                     <Ellipse Width="{StaticResource SaStatusDotSize}" Height="{StaticResource SaStatusDotSize}"
                                              VerticalAlignment="Center" Fill="{ThemeResource SaHealthLabelDotBrush}" />
-                                    <TextBlock x:Uid="OverviewHealthLabel" Style="{StaticResource SaPageSubtitleTextStyle}" VerticalAlignment="Center" />
+                                    <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="OverviewHealthLabel" Style="{StaticResource SaPageSubtitleTextStyle}" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <!-- 112:1014: "4" + 8 + "de 6 saudáveis" + 8 + spacer + 8 + the 213 bar (B5). UI.10 F05 (H02, Figma 112:1017
                                      Fill): the spacer takes the free width, so the bar ends at the card's right padding instead of
@@ -490,7 +490,7 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock FontFamily="{StaticResource SaFontDisplay}" FontSize="{StaticResource SaFontSizePageTitle}"
-                                               FontWeight="Light" LineHeight="{StaticResource SaLineHeightPageTitle}"
+                                               FontWeight="Light" LineHeight="{StaticResource SaLineHeightPageTitle}" primitives:SaTextScale.LineHeight="{StaticResource SaLineHeightPageTitle}"
                                                Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
                                                Text="{x:Bind ViewModel.PriorityPercentDisplay, Mode=OneWay}" />
                                     <Grid Grid.Column="1" Height="5" VerticalAlignment="Center" CornerRadius="{StaticResource SaRadiusMiniBar}"

@@ -37,9 +37,18 @@ public sealed record QaLayoutText(
     string? ClipPath = null);
 
 /// <summary>One window width: the page's WidthStates state and every visible text.</summary>
-public sealed record QaLayoutCapture(string Width, double WindowWidthDips, string? WidthState, IReadOnlyList<QaLayoutText> Texts);
+/// <param name="VisibleLeft">SVA-21 PR B. Left edge of the page's visible area (its scroller's viewport), in the texts'
+/// coordinates; NaN when the probe could not find it.</param>
+/// <param name="VisibleWidth">Width of that area. Horizontal scrolling is off, so whatever ends past it is cut.</param>
+public sealed record QaLayoutCapture(
+    string Width,
+    double WindowWidthDips,
+    string? WidthState,
+    IReadOnlyList<QaLayoutText> Texts,
+    double VisibleLeft = double.NaN,
+    double VisibleWidth = double.NaN);
 
-/// <summary>One finding. Kinds: trimmed, clipped-vertically, clipped-by-parent, cramped-line, overlap.</summary>
+/// <summary>One finding. Kinds: trimmed, clipped-vertically, clipped-by-parent, cramped-line, overlap, past-page.</summary>
 public sealed record QaLayoutFinding(string Width, string Kind, string Path, string Detail);
 
 /// <summary>The --qa-layout-probe report (layout-probe.json).</summary>
@@ -52,7 +61,7 @@ public sealed record QaLayoutProbeReport(
     IReadOnlyList<QaLayoutFinding> Findings,
     string? Error)
 {
-    public const string SchemaId = "serveralyzer.qa.layout-probe/2";
+    public const string SchemaId = "serveralyzer.qa.layout-probe/3";
 
     /// <summary>How the report is written: indented, and a NaN (a text with no clipping ancestor, or one that wraps) is
     /// written as "NaN" instead of failing the whole report.</summary>
@@ -125,6 +134,11 @@ public static class QaLayoutProbeAnalysis
                 {
                     findings.Add(new(capture.Width, "cramped-line", text.Path, $"line {F(text.LineHeight)}, natural {F(text.NaturalLineHeight)}"));
                 }
+
+                if (PastPage(text, capture.VisibleLeft, capture.VisibleWidth) is { } past)
+                {
+                    findings.Add(new(capture.Width, "past-page", text.Path, $"{past} of the visible width {F(capture.VisibleWidth)}"));
+                }
             }
 
             for (var i = 0; i < texts.Count; i++)
@@ -162,6 +176,23 @@ public static class QaLayoutProbeAnalysis
         Side(sides, "top", text.ClipY - text.Y);
         Side(sides, "right", text.X + width - (text.ClipX + text.ClipWidth));
         Side(sides, "bottom", text.Y + text.Height - (text.ClipY + text.ClipHeight));
+        return sides.Count == 0 ? null : string.Join(", ", sides);
+    }
+
+    /// <summary>
+    /// SVA-21 PR B. A text that ends past the page's visible width (or starts before it) by more than
+    /// <see cref="Tolerance"/>. <see cref="OutsideParent"/> only compares a text with its nearest fixed ancestor, so a row
+    /// that is wider than the page, with every label inside its own item, passed it; the page does not scroll sideways, so
+    /// what is past its edge is cut. Same box as <see cref="OutsideParent"/>. Null when it fits or the edge is unknown.
+    /// </summary>
+    public static string? PastPage(QaLayoutText text, double visibleLeft, double visibleWidth)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (!double.IsFinite(visibleLeft) || !double.IsFinite(visibleWidth) || visibleWidth <= 0) return null;
+        var width = double.IsFinite(text.RequiredWidth) ? Math.Max(text.Width, text.RequiredWidth) : text.Width;
+        var sides = new List<string>();
+        Side(sides, "left", visibleLeft - text.X);
+        Side(sides, "right", text.X + width - (visibleLeft + visibleWidth));
         return sides.Count == 0 ? null : string.Join(", ", sides);
     }
 

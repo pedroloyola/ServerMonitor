@@ -200,7 +200,7 @@
                                                 <ContentControl.Template>
                                                     <ControlTemplate TargetType="ContentControl">
                                                         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                                                          LineHeight="{StaticResource SaLineHeightEmptyTitle}" MaxLines="2" TextWrapping="Wrap" />
+                                                                          LineHeight="{StaticResource SaLineHeightEmptyTitle}" primitives:SaTextScale.LineHeight="{StaticResource SaLineHeightEmptyTitle}" MaxLines="2" TextWrapping="Wrap" />
                                                     </ControlTemplate>
                                                 </ContentControl.Template>
                                             </ContentControl>

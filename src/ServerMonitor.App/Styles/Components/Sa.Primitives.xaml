@@ -669,7 +669,7 @@
                                 Content="{TemplateBinding ParentText}" />
                         <primitives:SaIcon Data="{StaticResource SaIconArrowRight01Data}" Size="14" VerticalAlignment="Center"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                        <TextBlock Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
+                        <TextBlock primitives:SaTextScale.FixedSlot="True" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
                                    Text="{TemplateBinding CurrentText}" />
                     </StackPanel>
                 </ControlTemplate>
@@ -694,6 +694,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeCompactMetricLabel}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightCompactMetricLabel}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightCompactMetricLabel}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="CharacterSpacing" Value="0" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
@@ -703,6 +704,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeListRowTitle}" />
         <Setter Property="FontWeight" Value="Medium" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightListRowTitle}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightListRowTitle}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextBrush}" />
     </Style>
@@ -721,6 +723,7 @@
         <Setter Property="FontSize" Value="{StaticResource SaFontSizeMicro}" />
         <Setter Property="FontWeight" Value="Normal" />
         <Setter Property="LineHeight" Value="{StaticResource SaLineHeightMicro}" />
+        <Setter Property="primitives:SaTextScale.LineHeight" Value="{StaticResource SaLineHeightMicro}" />
         <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
         <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
     </Style>
