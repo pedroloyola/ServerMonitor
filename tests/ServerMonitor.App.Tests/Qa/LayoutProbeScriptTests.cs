@@ -163,6 +163,19 @@ public sealed partial class LayoutProbeScriptTests
     }
 
     /// <summary>
+    /// SVA-73. PowerShell passes $null to a string parameter as "", and EnumDisplaySettings("") names no device, so the
+    /// display was never read ("display mode unknown" in run 51357245336). Every call passes the real null.
+    /// </summary>
+    [Fact]
+    public void TheDisplay_IsReadWithTheRealNull_NotAnEmptyDeviceName()
+    {
+        var source = File.ReadAllText(Script);
+
+        Assert.DoesNotContain("EnumDisplaySettings($null", source, StringComparison.Ordinal);
+        Assert.Equal(2, source.Split("EnumDisplaySettings([NullString]::Value, ").Length - 1);
+    }
+
+    /// <summary>
     /// SVA-73. A crash is written with its exit code in hex, the app's record (type, HRESULT, frames, stage) and is listed as
     /// a crash even when a second try measured; an incomplete run opens with INCOMPLETE.
     /// </summary>

@@ -97,15 +97,17 @@ public static DEVMODE NewMode() { var mode = new DEVMODE(); mode.dmSize = (short
 # this session only, never written to the registry; ResetDisplaySettings(0, 0) goes back to the saved mode.
 $neededWidth = 1360
 $neededHeight = 1000
+# PowerShell passes $null to a string parameter as "", which names no device: [NullString]::Value is the real null (the
+# primary display).
 function Set-ProbeDisplay {
     $current = [LayoutProbe.Display]::NewMode()
-    if (-not [LayoutProbe.Display]::EnumDisplaySettings($null, -1, [ref]$current)) { return [pscustomobject]@{ Changed = $false; Note = 'display mode unknown' } }
+    if (-not [LayoutProbe.Display]::EnumDisplaySettings([NullString]::Value, -1, [ref]$current)) { return [pscustomobject]@{ Changed = $false; Note = 'display mode unknown' } }
     $was = "$($current.dmPelsWidth)x$($current.dmPelsHeight)"
     if ($current.dmPelsWidth -ge $neededWidth -and $current.dmPelsHeight -ge $neededHeight) { return [pscustomobject]@{ Changed = $false; Note = "$was, large enough" } }
     $best = $null
     for ($i = 0; $i -lt 500; $i++) {
         $mode = [LayoutProbe.Display]::NewMode()
-        if (-not [LayoutProbe.Display]::EnumDisplaySettings($null, $i, [ref]$mode)) { break }
+        if (-not [LayoutProbe.Display]::EnumDisplaySettings([NullString]::Value, $i, [ref]$mode)) { break }
         if ($mode.dmPelsWidth -lt $neededWidth -or $mode.dmPelsHeight -lt $neededHeight) { continue }
         if (-not $best -or ($mode.dmPelsWidth * $mode.dmPelsHeight) -lt ($best.dmPelsWidth * $best.dmPelsHeight)) { $best = $mode }
     }
