@@ -1,0 +1,65 @@
+<ContentDialog
+    x:Class="ServerMonitor.App.Views.ThirdPartyLicensesDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Uid="ThirdPartyLicensesDialog"
+    DefaultButton="Close"
+    Opened="OnOpened"
+    Closed="OnClosed">
+    <!-- SVA-40 (Figma 368:827 dark, 368:984 light): "Licenças de terceiros". SaDialogStyle shell; the title (a heading),
+         one intro line, the notices in a scrollable inset (324 high, less when the window is short) and only "Fechar"
+         (Esc closes, focus starts on it). The notices are the packaged THIRD-PARTY-NOTICES.md, read when the dialog
+         opens, off the UI thread; links are plain selectable text. -->
+    <ContentDialog.Style>
+        <StaticResource ResourceKey="SaDialogStyle" />
+    </ContentDialog.Style>
+    <ContentDialog.Resources>
+        <!-- 368:827 "Notices (scroll)": each name 13 Medium, its copyright and licence 12 Regular secondary below it. -->
+        <Style x:Key="NoticeNameTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SaControlTextStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SaTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+        </Style>
+        <Style x:Key="NoticeDetailTextStyle" TargetType="TextBlock" BasedOn="{StaticResource SaCaptionTextStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource SaTextSecondaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+        </Style>
+    </ContentDialog.Resources>
+    <ContentDialog.Title>
+        <TextBlock x:Uid="ThirdPartyLicensesTitle" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+    </ContentDialog.Title>
+    <StackPanel Spacing="{StaticResource SaSpace16}">
+        <TextBlock
+            x:Name="IntroText"
+            x:Uid="ThirdPartyLicensesIntro"
+            Style="{StaticResource SaSecondaryBodyTextStyle}"
+            TextWrapping="Wrap" />
+        <Border
+            x:Name="NoticesSurface"
+            Style="{StaticResource SaInsetTintedScrollSurfaceStyle}"
+            Height="324">
+            <!-- A tab stop, so the keyboard reaches it and scrolls it (arrows, Page Up/Down, Home/End). -->
+            <ScrollViewer
+                x:Name="NoticesScroll"
+                x:Uid="ThirdPartyLicensesNotices"
+                IsTabStop="True"
+                UseSystemFocusVisuals="True"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                ZoomMode="Disabled">
+                <StackPanel
+                    x:Name="NoticesPanel"
+                    Padding="{StaticResource SaInsetScrollContentPadding}"
+                    Spacing="14">
+                    <TextBlock
+                        x:Name="UnavailableText"
+                        x:Uid="ThirdPartyLicensesUnavailable"
+                        Style="{StaticResource NoticeDetailTextStyle}"
+                        Visibility="Collapsed" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </StackPanel>
+</ContentDialog>

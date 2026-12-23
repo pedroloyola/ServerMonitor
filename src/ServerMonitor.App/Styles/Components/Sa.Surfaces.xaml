@@ -70,6 +70,13 @@
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="MinHeight" Value="38" />
     </Style>
+    <!-- SVA-40 (Figma 368:827 "Notices (scroll)"): the inset tint around a scrolling area - no padding of its own (the
+         scrolled content carries it, so the scroll bar sits on the edge) - and that content's padding, L16 T16 R28 B16
+         (the right side leaves room for the scroll bar). -->
+    <Style x:Key="SaInsetTintedScrollSurfaceStyle" TargetType="Border" BasedOn="{StaticResource SaInsetTintedSurfaceStyle}">
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Thickness x:Key="SaInsetScrollContentPadding">16,16,28,16</Thickness>
     <!-- UI.7 final c1 (Prism F-2, Figma 04 112:4049): a selectable row of a short list (the SSH-config import) - inset tint,
          r13, 8 between rows. Final c2 (Prism C2-4, Figma 112:4067 @.20 vs @.05): its own template - the selected fill
          (SaSelectedVeilBrush; HC = a Highlight outline, UI.12 HC-01) is drawn OVER the tint in every focus state, hover is the veil; no

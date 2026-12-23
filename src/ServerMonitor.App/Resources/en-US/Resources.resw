@@ -24,6 +24,13 @@
   <data name="SettingsAboutTitle.Text" xml:space="preserve"><value>About ServerAlyzer</value></data>
   <data name="SettingsAboutLicense.Text" xml:space="preserve"><value>Open source · MIT License</value></data>
   <data name="SettingsAboutGitHub.Content" xml:space="preserve"><value>View on GitHub</value></data>
+  <data name="SettingsAboutThirdPartyLicenses.Content" xml:space="preserve"><value>Third-party licenses</value></data>
+  <data name="ThirdPartyLicensesDialog.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Third-party licenses</value></data>
+  <data name="ThirdPartyLicensesDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
+  <data name="ThirdPartyLicensesTitle.Text" xml:space="preserve"><value>Third-party licenses</value></data>
+  <data name="ThirdPartyLicensesIntro.Text" xml:space="preserve"><value>ServerAlyzer uses this third-party software. The notices appear in their original language.</value></data>
+  <data name="ThirdPartyLicensesNotices.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Third-party notices</value></data>
+  <data name="ThirdPartyLicensesUnavailable.Text" xml:space="preserve"><value>The third-party notices of this installation could not be read.</value></data>
   <data name="ServerOperationError.Title" xml:space="preserve"><value>The operation could not be completed</value></data>
   <data name="ServerOperationError.Message" xml:space="preserve"><value>Try again. Your existing data remains safe.</value></data>
   <data name="ServerCardHideMenuItem.Text" xml:space="preserve"><value>Hide</value></data>

@@ -27,6 +27,16 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   os registos desaparecem dentro dos 30 dias. Ocultar, editar, mudar o sistema ou restaurar uma cópia de segurança
   não apagam histórico. A política de privacidade passa a dizê-lo.
 
+### Sobre
+
+- **Licenças de terceiros.** Em Definições › Dados e servidores, o cartão Sobre tem um botão novo, "Licenças de
+  terceiros", à esquerda de "Ver no GitHub". Abre um diálogo com todo o software de terceiros que a app usa: o
+  nome de cada componente e, por baixo, o copyright e a licença, incluindo o texto completo da licença MIT dos
+  ícones Hugeicons. O texto vem do ficheiro `Notices/THIRD-PARTY-NOTICES.md` instalado com a app. É lido neste PC
+  quando o diálogo abre, sem acesso à rede. Os avisos aparecem no idioma original e os endereços são texto
+  selecionável, não ligações. Em janelas estreitas ou com texto grande, os botões passam para baixo do título e
+  nunca ficam cortados.
+
 ## [1.1.25] — 2026-12-22
 
 ### Ecrã de boas-vindas

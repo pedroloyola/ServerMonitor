@@ -11,8 +11,13 @@ namespace ServerMonitor.App.Views;
 /// </summary>
 public sealed partial class SettingsDataPage : Page, ISettingsNavigationTarget
 {
-    public SettingsDataPage(SettingsViewModel viewModel, BackupRestoreViewModel backup, DashboardViewModel discovery)
+    private readonly ThirdPartyLicensesDialogService _thirdPartyLicenses;
+
+    public SettingsDataPage(
+        SettingsViewModel viewModel, BackupRestoreViewModel backup, DashboardViewModel discovery,
+        ThirdPartyLicensesDialogService thirdPartyLicenses)
     {
+        _thirdPartyLicenses = thirdPartyLicenses;
         // Set before InitializeComponent: the Backup and local-network sections bind with x:Bind.
         Backup = backup;
         Discovery = discovery;
@@ -113,6 +118,17 @@ public sealed partial class SettingsDataPage : Page, ISettingsNavigationTarget
 
     private async void OnGitHubClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
         await Windows.System.Launcher.LaunchUriAsync(GitHubUri);
+
+    /// <summary>
+    /// SVA-40: "Licenças de terceiros". The service never throws and ignores a second click while the dialog is open;
+    /// when it closes, focus returns to the button that opened it (Low priority: after the dialog has left).
+    /// </summary>
+    private async void OnThirdPartyLicensesClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    {
+        await _thirdPartyLicenses.ShowAsync();
+        DispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            ThirdPartyLicensesButton.Focus(Microsoft.UI.Xaml.FocusState.Programmatic));
+    }
 
     private void OnToastCloseRequested(object? sender, EventArgs e) => ViewModel.DismissToastCommand.Execute(null);
 
