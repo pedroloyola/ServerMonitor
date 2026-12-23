@@ -371,8 +371,9 @@
     </Style>
 
     <!-- KeyValueRow: Stacked 112:1906 (12 muted / 17 Medium, gap 8); Inline 112:1919 (13 muted in 190 / 13 Medium, gap 10, h23).
-         SVA-73: Inline, the key wraps in its 190 column and the value takes the rest of the row and wraps there (one line
-         each at 100 %), so a larger text size never runs the key into the value nor the value past the card. -->
+         SVA-73: Inline, the key wraps in its 190 column and the value takes the rest of the row and wraps there, so a
+         larger text size never runs the key into the value nor the value past the card. The value is user data (an
+         address, a user name), so it stops at 2 lines with an ellipsis, and the full value is the tooltip when cut. -->
     <Style TargetType="primitives:SaKeyValueRow">
         <Setter Property="IsTabStop" Value="False" />
         <Setter Property="Template">
@@ -396,6 +397,8 @@
                                         <Setter Target="ValueColumn.Width" Value="*" />
                                         <Setter Target="PART_Key.TextWrapping" Value="Wrap" />
                                         <Setter Target="PART_Value.TextWrapping" Value="Wrap" />
+                                        <Setter Target="PART_Value.MaxLines" Value="2" />
+                                        <Setter Target="PART_Value.TextTrimming" Value="CharacterEllipsis" />
                                         <Setter Target="RootGrid.ColumnSpacing" Value="10" />
                                         <Setter Target="RootGrid.RowSpacing" Value="0" />
                                         <Setter Target="RootGrid.MinHeight" Value="23" />
@@ -483,9 +486,11 @@
                             <TextBlock Style="{StaticResource SaButtonTextStyle}" FontSize="{TemplateBinding FontSize}" Text="{TemplateBinding Title}" TextTrimming="CharacterEllipsis"
                                        AutomationProperties.AccessibilityView="Raw" />
                             <!-- PART_Detail is shown by the control: Rich with a non-empty Detail (an empty one collapses, the title centres).
-                                 SVA-73: it wraps (one line at 100 %), so a larger text size grows the row instead of cutting the detail. -->
+                                 SVA-73: it wraps, so a larger text size grows the row instead of cutting the detail. A feature module can
+                                 give any detail, so it stops at 2 lines with an ellipsis, and the full detail is the tooltip when cut. -->
                             <TextBlock x:Name="PART_Detail" Visibility="Collapsed" Style="{StaticResource SaCaptionTextStyle}"
-                                       Foreground="{ThemeResource SaTextSecondaryBrush}" Text="{TemplateBinding Detail}" TextWrapping="Wrap" />
+                                       Foreground="{ThemeResource SaTextSecondaryBrush}" Text="{TemplateBinding Detail}" TextWrapping="Wrap"
+                                       MaxLines="2" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <ContentPresenter x:Name="PART_Trailing" Grid.Column="2" VerticalAlignment="Center" Content="{TemplateBinding Trailing}" />
                         <primitives:SaIcon x:Name="PART_Chevron" Grid.Column="3" Data="{StaticResource SaIconArrowRight01Data}" Size="18"

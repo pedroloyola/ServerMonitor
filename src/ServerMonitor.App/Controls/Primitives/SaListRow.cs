@@ -34,7 +34,7 @@ public sealed class SaListRow : Button
         nameof(Variant), typeof(SaListRowVariant), typeof(SaListRow),
         new PropertyMetadata(SaListRowVariant.Simple, (d, _) => ((SaListRow)d).UpdateVariant()));
 
-    private FrameworkElement? _detail;
+    private TextBlock? _detail;
 
     public SaListRow()
     {
@@ -80,7 +80,17 @@ public sealed class SaListRow : Button
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _detail = GetTemplateChild("PART_Detail") as FrameworkElement;
+        if (_detail is not null)
+        {
+            _detail.IsTextTrimmedChanged -= OnDetailTrimmedChanged;
+        }
+
+        _detail = GetTemplateChild("PART_Detail") as TextBlock;
+        if (_detail is not null)
+        {
+            _detail.IsTextTrimmedChanged += OnDetailTrimmedChanged;
+        }
+
         UpdateVariant();
     }
 
@@ -95,6 +105,18 @@ public sealed class SaListRow : Button
         if (_detail is not null)
         {
             _detail.Visibility = SaListRowRules.ShowsDetail(Variant, Detail) ? Visibility.Visible : Visibility.Collapsed;
+            UpdateDetailToolTip();
+        }
+    }
+
+    private void OnDetailTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args) => UpdateDetailToolTip();
+
+    // SVA-73: the detail stops at 2 lines; when that cuts it, the whole detail is the tooltip.
+    private void UpdateDetailToolTip()
+    {
+        if (_detail is not null)
+        {
+            ToolTipService.SetToolTip(_detail, SaTrimmedTextRules.ToolTipFor(_detail.IsTextTrimmed, Detail));
         }
     }
 }

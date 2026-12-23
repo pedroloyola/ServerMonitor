@@ -126,12 +126,17 @@
                         Style="{StaticResource SaPageTitleTextStyle}"
                         TextTrimming="CharacterEllipsis" />
                     </primitives:SaHeadingHost>
+                    <!-- SVA-73: system · address wraps at a larger text size; the address can be long, so it stops at 2 lines
+                         with an ellipsis and the whole subtitle is the tooltip. -->
                     <TextBlock
                         Text="{Binding HeaderSubtitle}"
                         Style="{StaticResource SaControlTextStyle}"
                         FontWeight="Normal"
                         Foreground="{ThemeResource SaTextSecondaryBrush}"
                         TextWrapping="Wrap"
+                        MaxLines="2"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTipService.ToolTip="{Binding HeaderSubtitle}"
                         IsTextSelectionEnabled="True" />
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource SaSpace12}">
                         <primitives:SaStatusIndicator
