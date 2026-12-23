@@ -110,17 +110,26 @@ $lines.Add('## SVA-21 layout probe (informational)')
 $lines.Add('')
 $lines.Add("Wall clock: $([math]::Round($watch.Elapsed.TotalSeconds)) s for $($runs.Count) launches.")
 $lines.Add('')
-$lines.Add('| Scale | Language | Host honoured it | States (narrow / wide) | trimmed | clipped | cramped | overlap | Error |')
-$lines.Add('|---|---|---|---|---|---|---|---|---|')
+$lines.Add('Rounding = texts that wrap only when measured at their exact layout-rounded width: not findings, counted to show the width allowance at work.')
+$lines.Add('')
+$lines.Add('| Scale | Language | Host honoured it | States (narrow / wide) | trimmed | clipped | cramped | overlap | rounding | Error |')
+$lines.Add('|---|---|---|---|---|---|---|---|---|---|')
 foreach ($run in $runs) {
     $honoured = if ($null -eq $run.SeenScale) { '?' } elseif ([math]::Abs($run.SeenScale - $run.Scale / 100) -lt 0.005) { "yes ($($run.SeenScale))" } else { "NO (saw $($run.SeenScale))" }
     $states = '-'
     $counts = @{ 'trimmed' = 0; 'clipped-vertically' = 0; 'cramped-line' = 0; 'overlap' = 0 }
+    $rounding = 0
     if ($run.Report) {
         $states = (@($run.Report.Captures | ForEach-Object { if ($_.WidthState) { $_.WidthState } else { '?' } }) -join ' / ')
         foreach ($finding in @($run.Report.Findings)) { if ($counts.ContainsKey($finding.Kind)) { $counts[$finding.Kind]++ } }
+        # Same rule as QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth (tolerance 1 DIP).
+        foreach ($capture in @($run.Report.Captures)) {
+            foreach ($text in @($capture.Texts)) {
+                if ($text.RequiredHeightAtTightWidth -gt $text.Height + 1 -and $text.RequiredHeight -le $text.Height + 1) { $rounding++ }
+            }
+        }
     }
-    $lines.Add("| $($run.Scale) % | $($run.Language) | $honoured | $states | $($counts['trimmed']) | $($counts['clipped-vertically']) | $($counts['cramped-line']) | $($counts['overlap']) | $($run.Error) |")
+    $lines.Add("| $($run.Scale) % | $($run.Language) | $honoured | $states | $($counts['trimmed']) | $($counts['clipped-vertically']) | $($counts['cramped-line']) | $($counts['overlap']) | $rounding | $($run.Error) |")
 }
 
 $lines.Add('')

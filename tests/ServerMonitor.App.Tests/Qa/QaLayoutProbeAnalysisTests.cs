@@ -8,8 +8,9 @@ public sealed class QaLayoutProbeAnalysisTests
     private static QaLayoutText Text(
         string path = "SettingsPage/TextBlock[0]",
         double x = 0, double y = 0, double width = 100, double height = 20,
-        double? required = null, double lineHeight = 0, double natural = 19, int maxLines = 0, bool trimmed = false) =>
-        new(path, x, y, width, height, required ?? height, 14, natural, lineHeight, maxLines, trimmed);
+        double? required = null, double lineHeight = 0, double natural = 19, int maxLines = 0, bool trimmed = false,
+        double? tight = null) =>
+        new(path, x, y, width, height, required ?? height, tight ?? required ?? height, 14, natural, lineHeight, maxLines, trimmed);
 
     private static IReadOnlyList<QaLayoutFinding> Analyze(params QaLayoutText[] texts) =>
         QaLayoutProbeAnalysis.Analyze([new QaLayoutCapture("wide", 1280, "Wide", texts)]);
@@ -76,6 +77,50 @@ public sealed class QaLayoutProbeAnalysisTests
     public void ACollapsedOrUnmeasuredText_IsNeitherAFindingNorAnOverlapPartner(double width, double height)
     {
         Assert.Empty(Analyze(Text("A", width: width, height: height, trimmed: true, lineHeight: 1, natural: 40), Text("B")));
+    }
+
+    [Theory]
+    [InlineData(18.0, 19.0)]
+    [InlineData(18.2, 20.0)]
+    [InlineData(147.6, 149.0)]
+    public void TheRequiredHeight_IsMeasuredAtTheRoundedUpWidth_PlusTheAllowance(double actual, double measured)
+    {
+        Assert.Equal(measured, QaLayoutProbeAnalysis.MeasureWidth(actual));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void AnUnmeasurableWidth_IsLeftAsItIs(double actual)
+    {
+        Assert.Equal(actual, QaLayoutProbeAnalysis.MeasureWidth(actual));
+    }
+
+    /// <summary>The first hosted run: every en-US clip at 100 % needed exactly one more line, only at the tight width.</summary>
+    [Fact]
+    public void ATextThatWrapsOnlyAtItsTightWidth_IsNotAFinding_ButIsCountedAsRounding()
+    {
+        var text = Text(height: 18, required: 18, tight: 36);
+
+        Assert.Empty(Analyze(text));
+        Assert.True(QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth(text));
+    }
+
+    [Fact]
+    public void ATextThatIsReallyCut_IsStillReported_AndIsNotRounding()
+    {
+        var text = Text(height: 18, required: 36, tight: 36);
+
+        Assert.Equal(["clipped-vertically"], Analyze(text).Select(f => f.Kind));
+        Assert.False(QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth(text));
+    }
+
+    [Fact]
+    public void ATextThatFitsAtBothWidths_IsNotRounding()
+    {
+        Assert.False(QaLayoutProbeAnalysis.WrapsOnlyAtTightWidth(Text(height: 18, required: 18, tight: 18)));
     }
 
     [Fact]

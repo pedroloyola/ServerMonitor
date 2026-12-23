@@ -4,7 +4,10 @@ namespace ServerMonitor.App.Qa;
 
 /// <summary>One text element as the probe measured it, in DIPs relative to the window content.</summary>
 /// <param name="Path">Type chain from the page down, with x:Name / AutomationId where one exists (no text content).</param>
-/// <param name="RequiredHeight">Height the same text needs at <paramref name="Width"/> with no height limit.</param>
+/// <param name="RequiredHeight">Height the same text needs with no height limit, at
+/// <see cref="QaLayoutProbeAnalysis.MeasureWidth"/> of <paramref name="Width"/>.</param>
+/// <param name="RequiredHeightAtTightWidth">The same at exactly <paramref name="Width"/>. Not judged: kept in the report
+/// to show how many texts wrap only because of rounding (SVA-21 PR 0, the first hosted run).</param>
 /// <param name="NaturalLineHeight">Height of one line of the same font with no fixed LineHeight, measured live (so it
 /// carries the system text scale, which WinUI applies non-linearly).</param>
 public sealed record QaLayoutText(
@@ -14,6 +17,7 @@ public sealed record QaLayoutText(
     double Width,
     double Height,
     double RequiredHeight,
+    double RequiredHeightAtTightWidth,
     double FontSize,
     double NaturalLineHeight,
     double LineHeight,
@@ -51,6 +55,26 @@ public static class QaLayoutProbeAnalysis
     /// <summary>A fixed LineHeight under this fraction of the font's natural line leaves the glyphs no room (about one em
     /// for Segoe UI, whose natural line is about 1.33 em).</summary>
     public const double CrampedRatio = 0.75;
+
+    /// <summary>DIPs added to a text's width before its required height is measured.</summary>
+    public const double WidthAllowance = 1.0;
+
+    /// <summary>
+    /// The width a text's required height is measured at. ActualWidth is the layout-rounded width of a text that hugs its
+    /// content, which can sit a fraction of a DIP under the unrounded width the text needs; measured there, the last word
+    /// wraps to a second line and the text looks clipped by exactly one line. Rounding up and adding
+    /// <see cref="WidthAllowance"/> absorbs that and nothing more: a text that is really cut needs a whole line it does not
+    /// have, which one or two DIPs of width never give back.
+    /// </summary>
+    public static double MeasureWidth(double actualWidth) =>
+        actualWidth > 0 ? Math.Ceiling(actualWidth) + WidthAllowance : actualWidth;
+
+    /// <summary>A text that fits at <see cref="MeasureWidth"/> but not at its exact width: rounding, never a finding.</summary>
+    public static bool WrapsOnlyAtTightWidth(QaLayoutText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return text.RequiredHeightAtTightWidth > text.Height + Tolerance && text.RequiredHeight <= text.Height + Tolerance;
+    }
 
     public static IReadOnlyList<QaLayoutFinding> Analyze(IReadOnlyList<QaLayoutCapture> captures)
     {

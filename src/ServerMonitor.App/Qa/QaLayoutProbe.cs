@@ -112,7 +112,8 @@ internal static class QaLayoutProbe
                 var origin = text.TransformToVisual(page).TransformPoint(new Point(0, 0));
                 result.Add(new(
                     path, origin.X, origin.Y, text.ActualWidth, text.ActualHeight,
-                    RequiredHeight(host, text), text.FontSize, NaturalLineHeight(host, text),
+                    RequiredHeight(host, text, QaLayoutProbeAnalysis.MeasureWidth(text.ActualWidth)),
+                    RequiredHeight(host, text, text.ActualWidth), text.FontSize, NaturalLineHeight(host, text),
                     text.LineHeight, text.MaxLines, text.IsTextTrimmed));
             }
 
@@ -126,10 +127,10 @@ internal static class QaLayoutProbe
     }
 
     // A live clone (inside the popup, so the system text scale applies to it) without MaxHeight or a parent's limit.
-    private static double RequiredHeight(Canvas host, TextBlock text)
+    private static double RequiredHeight(Canvas host, TextBlock text, double width)
     {
         var clone = Clone(text, text.LineHeight);
-        return MeasureIn(host, clone, text.ActualWidth);
+        return MeasureIn(host, clone, width);
     }
 
     private static double NaturalLineHeight(Canvas host, TextBlock text)
