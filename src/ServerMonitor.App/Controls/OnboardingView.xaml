@@ -50,6 +50,7 @@
  <Border x:Name="Dot3" Height="6" Width="6" CornerRadius="{StaticResource SaRadiusMiniBar}" Background="{ThemeResource SaTextBrush}"/>
  <TextBlock x:Name="ProgressText" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" p:SaAnnounce.Changes="True" AutomationProperties.LiveSetting="Polite"/>
  </StackPanel>
- <Button x:Name="NextButton" Grid.Column="2" HorizontalAlignment="Stretch" Click="OnNext" Style="{StaticResource SaOnboardingPrimaryButtonStyle}"/>
+ <!-- SVA-73: 44 is the floor; a label wider than 208 wraps and the button grows (one line at 100 %). -->
+ <Button x:Name="NextButton" Grid.Column="2" HorizontalAlignment="Stretch" Height="NaN" MinHeight="44" p:SaButtonText.Wraps="True" Click="OnNext" Style="{StaticResource SaOnboardingPrimaryButtonStyle}"/>
  </Grid></Grid></ScrollViewer>
 </UserControl>

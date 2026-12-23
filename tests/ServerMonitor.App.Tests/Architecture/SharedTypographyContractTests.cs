@@ -124,9 +124,7 @@ public sealed class SharedTypographyContractTests
             new Dictionary<string, int>(StringComparer.Ordinal)
             {
                 ["Controls/CompactShell.xaml"] = 10,
-                ["Controls/SaSidebar.xaml"] = 1,
                 ["MainWindow.xaml"] = 1,
-                ["Views/DashboardPage.xaml"] = 1,
             },
             expected);
     }

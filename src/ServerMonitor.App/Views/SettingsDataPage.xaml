@@ -246,8 +246,10 @@
                             </Grid.RowDefinitions>
                             <TextBlock x:Uid="SettingsIgnoredDiscoveriesTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"
                                        Style="{StaticResource SaCardTitleTextStyle}" TextWrapping="Wrap" />
+                            <!-- SVA-73: 36 is the floor; a label wider than the card wraps and the pill grows (one line at 100 %). -->
                             <Button x:Name="ResetIgnoredButton" x:Uid="SettingsResetIgnoredButton" Grid.Column="1" MinWidth="180"
-                                    Style="{StaticResource SaPillButtonSmallStyle}" Command="{Binding ResetIgnoredCommand}" />
+                                    Style="{StaticResource SaPillButtonSmallStyle}" Height="NaN" MinHeight="36" primitives:SaButtonText.Wraps="True"
+                                    Command="{Binding ResetIgnoredCommand}" />
                         </Grid>
                         <TextBlock x:Uid="SettingsIgnoredDiscoveriesDescription" Style="{StaticResource SaCaptionTextStyle}"
                                    Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
@@ -310,12 +312,13 @@
                             </Grid.RowDefinitions>
                             <TextBlock x:Uid="BackupSectionTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"
                                        Style="{StaticResource SaCardTitleTextStyle}" TextWrapping="Wrap" />
-                            <StackPanel x:Name="BackupActions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource SaSpace12}">
+                            <!-- SVA-73: side by side as before; when both no longer fit, the second goes to a line of its own. -->
+                            <primitives:SaWrapPanel x:Name="BackupActions" Grid.Column="1" Spacing="{StaticResource SaSpace12}" LineSpacing="{StaticResource SaSpace12}">
                                 <Button x:Uid="BackupCreateButton" MinWidth="180" Style="{StaticResource SaPillButtonSmallStyle}"
                                         Command="{x:Bind Backup.CreateBackupCommand}" />
                                 <Button x:Uid="BackupRestoreButton" MinWidth="180" Style="{StaticResource SaPillButtonSmallStyle}"
                                         Command="{x:Bind Backup.RestoreCommand}" />
-                            </StackPanel>
+                            </primitives:SaWrapPanel>
                         </Grid>
                         <TextBlock x:Uid="BackupSectionDescription" Style="{StaticResource SaCaptionTextStyle}"
                                    Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
