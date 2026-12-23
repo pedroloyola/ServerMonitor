@@ -178,6 +178,22 @@ public sealed class ThirdPartyLicensesAboutTests
     }
 
     [Fact]
+    public void TheDialog_DrawsEveryFile_AndSaysWhenOneCouldNotBeRead()
+    {
+        var code = AppSourceTree.CodeWithoutComments("Views/ThirdPartyLicensesDialog.xaml.cs");
+
+        Assert.Contains("foreach (var document in notices.Documents)", code, StringComparison.Ordinal);
+        Assert.Contains("UnavailableText.Visibility = notices.HasUnreadableFile ? Visibility.Visible : Visibility.Collapsed;", code, StringComparison.Ordinal);
+        Assert.Contains("new ThirdPartyNoticesSet([], HasUnreadableFile: true)", code, StringComparison.Ordinal);
+        var render = code.IndexOf("private void Render(ThirdPartyNoticesSet notices)", StringComparison.Ordinal);
+        var clear = code.IndexOf("RemoveNotices();", render, StringComparison.Ordinal);
+        var unavailable = code.IndexOf("UnavailableText.Visibility = notices.HasUnreadableFile", render, StringComparison.Ordinal);
+        var files = code.IndexOf("foreach (var document in notices.Documents)", render, StringComparison.Ordinal);
+        Assert.True(render > 0 && render < clear && clear < unavailable && unavailable < files,
+            "the old notices are removed, then the unavailable line is set, then every file is drawn");
+    }
+
+    [Fact]
     public void EveryNewText_IsInTheThreeLanguages_AndMatchesTheBrief()
     {
         var keys = NewKeys();

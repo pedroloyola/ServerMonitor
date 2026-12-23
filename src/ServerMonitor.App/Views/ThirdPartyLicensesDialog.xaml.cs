@@ -10,9 +10,10 @@ using Windows.UI.ViewManagement;
 namespace ServerMonitor.App.Views;
 
 /// <summary>
-/// SVA-40: shows the packaged third-party notices. The file is read and parsed off the UI thread when the dialog opens;
-/// every block becomes plain, selectable text (an entry: its name in Medium, the copyright and licence below it). A
-/// file with an unexpected shape is shown as its raw text; a missing or unreadable one as one short localized line.
+/// SVA-40: shows the packaged third-party notices: the main file, then each additional notices file. The files are read
+/// and parsed off the UI thread when the dialog opens; every block becomes plain, selectable text (an entry: its name
+/// in Medium, the copyright and licence below it). A file with an unexpected shape is shown as its raw text, the others
+/// stay formatted; when any file is missing or unreadable, one short localized line says so above the rest.
 /// </summary>
 public sealed partial class ThirdPartyLicensesDialog : ContentDialog
 {
@@ -38,15 +39,15 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
 
         _uiSettings.TextScaleFactorChanged += OnTextScaleFactorChanged;
 
-        ThirdPartyNoticesDocument? document;
+        ThirdPartyNoticesSet notices;
         try
         {
-            document = await _reader.ReadAsync();
+            notices = await _reader.ReadAsync();
         }
         catch (Exception exception)
         {
             _logger.LogWarning("The third-party notices could not be loaded. Exception type: {ExceptionType}.", exception.GetType().Name);
-            document = null;
+            notices = new ThirdPartyNoticesSet([], HasUnreadableFile: true);
         }
 
         if (_isClosed)
@@ -56,7 +57,7 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
 
         try
         {
-            Render(document);
+            Render(notices);
         }
         catch (Exception exception)
         {
@@ -75,15 +76,18 @@ public sealed partial class ThirdPartyLicensesDialog : ContentDialog
         }
     }
 
-    private void Render(ThirdPartyNoticesDocument? document)
+    private void Render(ThirdPartyNoticesSet notices)
     {
-        if (document is null)
-        {
-            ShowUnavailable();
-            return;
-        }
-
         RemoveNotices();
+        UnavailableText.Visibility = notices.HasUnreadableFile ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var document in notices.Documents)
+        {
+            Render(document);
+        }
+    }
+
+    private void Render(ThirdPartyNoticesDocument document)
+    {
         if (document.RawText is { } raw)
         {
             NoticesPanel.Children.Add(Text(raw, "NoticeDetailTextStyle"));

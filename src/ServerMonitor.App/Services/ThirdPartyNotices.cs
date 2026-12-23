@@ -12,8 +12,12 @@ public enum ThirdPartyNoticeBlockKind
     /// <summary>A <c>- **name** rest</c> line: the name in Medium, the copyright and licence (the rest) below it.</summary>
     Entry,
 
-    /// <summary>The inside of a fenced block (the full licence texts), line breaks kept exactly.</summary>
-    Preformatted
+    /// <summary>The inside of a fenced block (the full licence texts), exactly as in the file: line breaks and any
+    /// <c>**</c> or backtick inside it kept.</summary>
+    Preformatted,
+
+    /// <summary>A plain <c>- Label: text</c> line (no bold name), shown as one line of detail text.</summary>
+    Item
 }
 
 /// <summary>One block of the notices, already without Markdown markup (no <c>**</c>, backticks or angle brackets).</summary>
@@ -29,11 +33,12 @@ public sealed record ThirdPartyNoticesDocument(IReadOnlyList<ThirdPartyNoticeBlo
 }
 
 /// <summary>
-/// SVA-40: reads <c>Notices/THIRD-PARTY-NOTICES.md</c> (the one list of third-party software; there is no second copy in
-/// code or resources). Pure: text in, blocks out. It understands the file's own shape - headings, paragraphs,
-/// <c>- **name** — rest</c> entries, inline code, bold, <c>&lt;url&gt;</c> links (kept as plain text) and fenced blocks -
-/// and falls back to the raw text for anything else (an unbalanced <c>**</c> or backtick, a list item without a bold
-/// name, an unclosed fence, no entry at all), because every line of the file must reach the dialog.
+/// SVA-40: reads one packaged notices file (<c>Notices/THIRD-PARTY-NOTICES.md</c> or an additional notices file; there
+/// is no second copy in code or resources). Pure: text in, blocks out. It understands two shapes - headings,
+/// paragraphs, <c>- **name** — rest</c> entries, plain <c>- Label: text</c> items, inline code, bold,
+/// <c>&lt;url&gt;</c> links (kept as plain text) and fenced blocks (kept exactly) - and falls back to the raw text for
+/// anything else (an unbalanced <c>**</c> or backtick outside a fence, a <c>*</c> list, an unclosed fence, no entry or
+/// item at all), because every line of the file must reach the dialog.
 /// </summary>
 public static class ThirdPartyNoticesParser
 {
@@ -113,13 +118,20 @@ public static class ThirdPartyNoticesParser
                 continue;
             }
 
-            if (trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("* ", StringComparison.Ordinal))
+            if (trimmed.StartsWith("* ", StringComparison.Ordinal))
+            {
+                return null; // neither shape uses "*" lists
+            }
+
+            if (trimmed.StartsWith("- ", StringComparison.Ordinal))
             {
                 Flush();
-                entry = ParseEntry(trimmed);
+                entry = trimmed.StartsWith(EntryPrefix, StringComparison.Ordinal)
+                    ? ParseEntry(trimmed)
+                    : new ThirdPartyNoticeBlock(ThirdPartyNoticeBlockKind.Item, Inline(trimmed[2..].Trim())!);
                 if (entry is null)
                 {
-                    return null; // a list item without a bold name
+                    return null; // a bold name that does not close
                 }
 
                 continue;
@@ -127,7 +139,10 @@ public static class ThirdPartyNoticesParser
 
             if (entry is not null)
             {
-                entry = entry with { Detail = entry.Detail.Length == 0 ? plain : entry.Detail + " " + plain }; // a wrapped entry
+                // A wrapped line stays in its entry (the detail) or its item (the text).
+                entry = entry.Kind == ThirdPartyNoticeBlockKind.Item
+                    ? entry with { Text = entry.Text + " " + plain }
+                    : entry with { Detail = entry.Detail.Length == 0 ? plain : entry.Detail + " " + plain };
                 continue;
             }
 
@@ -135,16 +150,12 @@ public static class ThirdPartyNoticesParser
         }
 
         Flush();
-        return blocks.Any(b => b.Kind == ThirdPartyNoticeBlockKind.Entry) ? blocks : null;
+        return blocks.Any(b => b.Kind is ThirdPartyNoticeBlockKind.Entry or ThirdPartyNoticeBlockKind.Item) ? blocks : null;
     }
 
+    /// <summary>A line that starts with <c>- **</c>: the bold name and the rest. Null when the name does not close.</summary>
     private static ThirdPartyNoticeBlock? ParseEntry(string line)
     {
-        if (!line.StartsWith(EntryPrefix, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
         var close = line.IndexOf("**", EntryPrefix.Length, StringComparison.Ordinal);
         if (close <= EntryPrefix.Length)
         {

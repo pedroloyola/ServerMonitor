@@ -32,8 +32,11 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 - **Licenças de terceiros.** Em Definições › Dados e servidores, o cartão Sobre tem um botão novo, "Licenças de
   terceiros", à esquerda de "Ver no GitHub". Abre um diálogo com todo o software de terceiros que a app usa: o
   nome de cada componente e, por baixo, o copyright e a licença, incluindo o texto completo da licença MIT dos
-  ícones Hugeicons. O texto vem do ficheiro `Notices/THIRD-PARTY-NOTICES.md` instalado com a app. É lido neste PC
-  quando o diálogo abre, sem acesso à rede. Os avisos aparecem no idioma original e os endereços são texto
+  ícones Hugeicons. O texto vem dos ficheiros de avisos instalados com a app: primeiro
+  `Notices/THIRD-PARTY-NOTICES.md` e depois cada ficheiro de avisos adicional (`Notices/THIRD-PARTY-NOTICES.*.md`),
+  por ordem do nome. São lidos neste PC quando o diálogo abre, sem acesso à rede. Cada ficheiro é lido à parte: se um
+  tiver outro formato, aparece como texto simples e os outros continuam formatados. Se algum não puder ser lido, os
+  outros aparecem na mesma e o diálogo diz que faltam avisos. Os avisos aparecem no idioma original e os endereços são texto
   selecionável, não ligações. Em janelas estreitas ou com texto grande, os botões passam para baixo do título e
   nunca ficam cortados.
 
