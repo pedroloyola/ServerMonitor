@@ -1,9 +1,8 @@
 using System.Xml.Linq;
 using ServerMonitor.App.Controls.Primitives;
-using ServerMonitor.App.Tests.Architecture;
 using ServerMonitor.App.Views;
 
-namespace ServerMonitor.App.Tests.Views;
+namespace ServerMonitor.App.Tests.Architecture;
 
 /// <summary>
 /// SVA-40 (Figma 368:474): the About card's "Licenças de terceiros" button, left of "Ver no GitHub" and never clipped,
