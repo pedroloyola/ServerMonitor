@@ -95,6 +95,20 @@ public sealed class CompactLargeTextTests
         var code = AppSourceTree.CodeWithoutComments("Controls/Primitives/SaCompactMetrics.cs");
         Assert.Contains("new PropertyMetadata(\"100%\", OnLayoutChanged)", code, StringComparison.Ordinal);
         Assert.Contains("var valueWidth = Math.Max(value?.DesiredSize.Width ?? 0, ReserveWidth(value as TextBlock));", code, StringComparison.Ordinal);
+        // The "100%" reserve is in the visual tree (a third child, never seen, not hit-testable, Raw), so it gets the
+        // Windows text size like the value, also when it changes while the window is open; it follows the value's
+        // text-scale opt-in, and the label and value are found by skipping it.
+        Assert.Contains("_reserve = new TextBlock { TextWrapping = TextWrapping.NoWrap, Opacity = 0, IsHitTestVisible = false };", code, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetAccessibilityView(_reserve, AccessibilityView.Raw);", code, StringComparison.Ordinal);
+        Assert.Contains("Children.Add(_reserve);", code, StringComparison.Ordinal);
+        Assert.Contains("_reserve.IsTextScaleFactorEnabled = value.IsTextScaleFactorEnabled;", code, StringComparison.Ordinal);
+        Assert.Contains("if (ReferenceEquals(child, _reserve))", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("_reserve ??=", code, StringComparison.Ordinal);
+        // MeasureNeed measures the texts with no width, so it invalidates the line: the line measures them again against
+        // the column even when the width and the mode did not change (a trimmed label keeps its ellipsis and tooltip).
+        var need = code[code.IndexOf("internal CompactMetricsMath.Need MeasureNeed()", StringComparison.Ordinal)..];
+        need = need[..need.IndexOf("protected override Size MeasureOverride", StringComparison.Ordinal)];
+        Assert.True(need.IndexOf("InvalidateMeasure();", StringComparison.Ordinal) > need.IndexOf("value?.Measure(infinite);", StringComparison.Ordinal));
         // The accessible names stay the row's own (the texts are Raw), whatever the layout.
         Assert.All(lines.SelectMany(l => l.Elements()), t => Assert.Equal("Raw", Attr(t, "AutomationProperties.AccessibilityView")));
     }

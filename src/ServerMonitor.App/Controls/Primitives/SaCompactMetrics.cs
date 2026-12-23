@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Foundation;
 
@@ -97,7 +99,9 @@ public sealed partial class SaCompactMetrics : Panel
 /// label in a slot of 50 while it fits, then the value 4 after it, both centred on the line. Stacked (373:521, chosen by
 /// <see cref="SaCompactMetrics"/>): the label, 2, then the value, both aligned left; a label wider than the column trims
 /// with an ellipsis (its tooltip from <see cref="SaTrimmedToolTip"/>). The value is measured against
-/// <see cref="ReserveText"/> ("100%") too, so the layout does not change with the server's numbers.
+/// <see cref="ReserveText"/> ("100%") too, so the layout does not change with the server's numbers. That reserve is a
+/// third child of the line, in the visual tree but never seen (opacity 0, not hit-testable, Raw for UI Automation),
+/// so it gets the Windows text size the way the value does, also when that size changes while the window is open.
 /// </summary>
 public sealed partial class SaCompactMetricLine : Panel
 {
@@ -113,8 +117,16 @@ public sealed partial class SaCompactMetricLine : Panel
     public static readonly DependencyProperty ReserveTextProperty = DependencyProperty.Register(
         nameof(ReserveText), typeof(string), typeof(SaCompactMetricLine), new PropertyMetadata("100%", OnLayoutChanged));
 
-    private TextBlock? _reserve;
+    private readonly TextBlock _reserve;
     private bool _stacked;
+
+    public SaCompactMetricLine()
+    {
+        // Added before the XAML content, so it is Children[0]; Parts() skips it, the label and the value come next.
+        _reserve = new TextBlock { TextWrapping = TextWrapping.NoWrap, Opacity = 0, IsHitTestVisible = false };
+        AutomationProperties.SetAccessibilityView(_reserve, AccessibilityView.Raw);
+        Children.Add(_reserve);
+    }
 
     /// <summary>The widest value the line must hold whatever the reading ("100%").</summary>
     public string ReserveText
@@ -147,6 +159,11 @@ public sealed partial class SaCompactMetricLine : Panel
         value?.Measure(infinite);
         var labelWidth = label?.DesiredSize.Width ?? 0;
         var valueWidth = Math.Max(value?.DesiredSize.Width ?? 0, ReserveWidth(value as TextBlock));
+        // The texts were just measured with no width, so their DesiredSize is now untrimmed. The line's own
+        // MeasureOverride must measure them again against the column, even when the column width and the mode
+        // are the same as last time (a measure the layout would otherwise skip), or a trimmed label could keep its
+        // full size and lose its ellipsis and tooltip after a live resize.
+        InvalidateMeasure();
         return new CompactMetricsMath.Need(labelWidth + InlineGap + valueWidth, Math.Max(labelWidth, valueWidth));
     }
 
@@ -155,6 +172,7 @@ public sealed partial class SaCompactMetricLine : Panel
         var (label, value) = Parts();
         var width = availableSize.Width;
         var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
+        _reserve.Measure(infinite);
         value?.Measure(_stacked ? new Size(width, double.PositiveInfinity) : infinite);
         var valueSize = value?.DesiredSize ?? new Size(0, 0);
         if (_stacked)
@@ -174,6 +192,7 @@ public sealed partial class SaCompactMetricLine : Panel
         var (label, value) = Parts();
         var labelSize = label?.DesiredSize ?? new Size(0, 0);
         var valueSize = value?.DesiredSize ?? new Size(0, 0);
+        _reserve.Arrange(new Rect(0, 0, _reserve.DesiredSize.Width, _reserve.DesiredSize.Height));
         if (_stacked)
         {
             label?.Arrange(new Rect(0, 0, finalSize.Width, labelSize.Height));
@@ -191,8 +210,28 @@ public sealed partial class SaCompactMetricLine : Panel
     internal static double InlineLabelSlot(double label, double value, double width) =>
         Math.Max(0, Math.Min(Math.Max(LabelSlot, label), (double.IsInfinity(width) ? double.MaxValue : width) - InlineGap - value));
 
-    private (UIElement? Label, UIElement? Value) Parts() =>
-        (Children.Count > 0 ? Children[0] : null, Children.Count > 1 ? Children[1] : null);
+    private (UIElement? Label, UIElement? Value) Parts()
+    {
+        UIElement? label = null;
+        foreach (var child in Children)
+        {
+            if (ReferenceEquals(child, _reserve))
+            {
+                continue;
+            }
+
+            if (label is null)
+            {
+                label = child;
+            }
+            else
+            {
+                return (label, child);
+            }
+        }
+
+        return (label, null);
+    }
 
     private double ReserveWidth(TextBlock? value)
     {
@@ -201,11 +240,11 @@ public sealed partial class SaCompactMetricLine : Panel
             return 0;
         }
 
-        _reserve ??= new TextBlock { TextWrapping = TextWrapping.NoWrap };
         _reserve.FontSize = value.FontSize;
         _reserve.FontWeight = value.FontWeight;
         _reserve.FontFamily = value.FontFamily;
         _reserve.CharacterSpacing = value.CharacterSpacing;
+        _reserve.IsTextScaleFactorEnabled = value.IsTextScaleFactorEnabled;
         _reserve.Text = ReserveText;
         _reserve.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         return _reserve.DesiredSize.Width;
