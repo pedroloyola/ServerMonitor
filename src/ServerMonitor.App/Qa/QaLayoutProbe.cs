@@ -212,9 +212,21 @@ internal static class QaLayoutProbe
         window.AppWindow.ResizeClient(new SizeInt32((int)Math.Round(dips * rasterization), (int)Math.Round(heightDips * rasterization)));
         var root = await SettledAsync(content, screen);
         var (clientWidth, clientHeight) = (content.ActualWidth, content.ActualHeight);
-        // A window larger than the display is cut down by Windows: what would be measured is another width, so it is an
-        // error with both sizes, never a result.
-        if (!QaLayoutProbeAnalysis.SizeReached(dips, clientWidth) || !QaLayoutProbeAnalysis.SizeReached(heightDips, clientHeight))
+        // The main window extends its content into the title bar (MainWindow.ConfigureWindow), so the content is the
+        // AppWindow client area plus the caption band: size by the content, once, so every width and scale gets the same
+        // content height.
+        var extraHeight = clientHeight - heightDips;
+        if (double.IsFinite(extraHeight) && Math.Abs(extraHeight) > QaLayoutProbeAnalysis.Tolerance)
+        {
+            window.AppWindow.ResizeClient(new SizeInt32(
+                (int)Math.Round(dips * rasterization), (int)Math.Round((heightDips - extraHeight) * rasterization)));
+            root = await SettledAsync(content, screen);
+            (clientWidth, clientHeight) = (content.ActualWidth, content.ActualHeight);
+        }
+
+        // A window larger than the display is cut down by Windows: what would be measured is another width or a shorter
+        // page, so it is an error with both sizes, never a result. The real height goes in the capture.
+        if (!QaLayoutProbeAnalysis.WidthReached(dips, clientWidth) || !QaLayoutProbeAnalysis.HeightReached(heightDips, clientHeight))
         {
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"The window did not reach {dips}x{heightDips} DIPs ({name}): it is {Math.Round(clientWidth)}x{Math.Round(clientHeight)}."));

@@ -177,11 +177,19 @@ public static class QaLayoutProbeAnalysis
     }
 
     /// <summary>
-    /// SVA-73. The window really has the size the probe asked for (within <see cref="Tolerance"/>). A display smaller than
-    /// the window makes Windows cut it down; a screen measured at another size is an error, never a result.
+    /// SVA-73. The content really has the width the probe asked for (within <see cref="Tolerance"/>): the width decides the
+    /// layout state. A display smaller than the window makes Windows cut it down; a screen measured at another width is an
+    /// error, never a result.
     /// </summary>
-    public static bool SizeReached(double requestedDips, double actualDips) =>
+    public static bool WidthReached(double requestedDips, double actualDips) =>
         double.IsFinite(actualDips) && Math.Abs(actualDips - requestedDips) <= Tolerance;
+
+    /// <summary>
+    /// SVA-73. The content is at least as tall as asked (within <see cref="Tolerance"/>). Taller is accepted, since the
+    /// report records the real height; shorter is a window cut down by the display, an error.
+    /// </summary>
+    public static bool HeightReached(double requestedDips, double actualDips) =>
+        double.IsFinite(actualDips) && actualDips >= requestedDips - Tolerance;
 
     /// <summary>
     /// SVA-73. A screen with no text is accepted only for the sidebar's icon rail, and only at the width really measured:

@@ -310,14 +310,33 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Null(read.ClipPath);
         Assert.True(double.IsNaN(Assert.Single(back.Captures).VisibleLeft));
     }
+    /// <summary>SVA-73: the width decides the layout state, so it must match within 1 DIP, wider or narrower.</summary>
     [Theory]
     [InlineData(1280, 1280, true)]
     [InlineData(1280, 1280.6, true)]
+    [InlineData(1280, 1279.2, true)]
     [InlineData(1280, 1008, false)]
-    [InlineData(900, 721, false)]
+    [InlineData(640, 642, false)]
     [InlineData(1280, double.NaN, false)]
-    public void TheSize_IsReachedOnlyWithinTheTolerance(double requested, double actual, bool reached) =>
-        Assert.Equal(reached, QaLayoutProbeAnalysis.SizeReached(requested, actual));
+    public void TheWidth_IsReachedOnlyWithinTheTolerance(double requested, double actual, bool reached) =>
+        Assert.Equal(reached, QaLayoutProbeAnalysis.WidthReached(requested, actual));
+
+    /// <summary>
+    /// SVA-73: run 51360420163 had 640x930 for 640x900 (the caption band, content in the title bar). Taller passes and is
+    /// recorded; shorter (a window cut down by the display, 779 in run 51357245336) is an error.
+    /// </summary>
+    [Theory]
+    [InlineData(900, 900, true)]
+    [InlineData(900, 930, true)]
+    [InlineData(704, 734, true)]
+    [InlineData(900, 899.2, true)]
+    [InlineData(900, 898.5, false)]
+    [InlineData(900, 779, false)]
+    [InlineData(900, 721, false)]
+    [InlineData(900, double.NaN, false)]
+    [InlineData(900, double.PositiveInfinity, false)]
+    public void TheHeight_IsReachedWhenAtLeastTheRequest(double requested, double actual, bool reached) =>
+        Assert.Equal(reached, QaLayoutProbeAnalysis.HeightReached(requested, actual));
 
     /// <summary>SVA-73: the sidebar is a rail, so empty, only below the breakpoint of the width really measured.</summary>
     [Theory]

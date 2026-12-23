@@ -244,7 +244,10 @@ try {
                 $run.Captures = @(foreach ($capture in $report.Captures) {
                     # A whole number comes back from JSON as an integer and a NaN as the string "NaN".
                     $clientWidth = [double]::NaN
-                    $client = if ($capture.PSObject.Properties['ClientWidthDips'] -and [double]::TryParse([string]$capture.ClientWidthDips, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$clientWidth) -and [double]::IsFinite($clientWidth)) { [math]::Round($clientWidth) } else { '?' }
+                    $clientHeight = [double]::NaN
+                    $width = if ($capture.PSObject.Properties['ClientWidthDips'] -and [double]::TryParse([string]$capture.ClientWidthDips, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$clientWidth) -and [double]::IsFinite($clientWidth)) { [math]::Round($clientWidth) } else { '?' }
+                    $height = if ($capture.PSObject.Properties['ClientHeightDips'] -and [double]::TryParse([string]$capture.ClientHeightDips, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$clientHeight) -and [double]::IsFinite($clientHeight)) { [math]::Round($clientHeight) } else { '?' }
+                    $client = "${width}x${height}"
                     [pscustomobject]@{ Screen = $capture.Screen; Width = $capture.Width; Client = $client; State = $capture.WidthState; Texts = @($capture.Texts).Count }
                 })
                 if ($report.Error) { $run.Error = (@($report.Error -split "`n" | Where-Object { $_ -notmatch '^\s+at ' }) -join '; ') }
@@ -317,7 +320,7 @@ else {
     Write-Output "::warning title=Layout probe incomplete::$headline"
 }
 $lines.Add('')
-$lines.Add("Display: $($display.Note). Widths in the States column are the content widths really measured, in DIPs.")
+$lines.Add("Display: $($display.Note). Sizes in the States column are the content sizes really measured (width x height), in DIPs.")
 $lines.Add("Wall clock: $([math]::Round($watch.Elapsed.TotalSeconds)) s for $($runs.Count) launches ($ParallelLaunches at a time, longest $(($runs | Measure-Object -Property Seconds -Maximum).Maximum) s); $($failed.Count) with an error.")
 $wrongScale = @($runs | Where-Object { $null -ne $_.SeenScale -and [math]::Abs($_.SeenScale - $_.Scale / 100) -ge 0.005 })
 $lines.Add("Launches that saw another text scale than the one set: $($wrongScale.Count).")
