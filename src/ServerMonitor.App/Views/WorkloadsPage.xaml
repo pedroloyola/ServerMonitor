@@ -416,10 +416,12 @@
                                    Visibility="{Binding ShowDockerContainers, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <Border Grid.Row="2" Margin="0,20,0,0" Style="{StaticResource SaDataTableCompactHeaderStyle}"
                                 Visibility="{Binding ShowDockerContainers, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <!-- SVA-73: two equal columns, so at a large text size each header wraps in its half instead of the Auto state
+                                 header taking the row and drawing over the name (one line each at 100 %). -->
                             <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="6" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="WorkloadContainerColumnName" Grid.ColumnSpan="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" />
-                                <TextBlock x:Uid="WorkloadContainerColumnState" Grid.Column="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" />
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Uid="WorkloadContainerColumnName" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="WorkloadContainerColumnState" Grid.Column="1" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" />
                             </Grid>
                         </Border>
                         <Grid Grid.Row="3">
@@ -490,10 +492,12 @@
                                    Visibility="{Binding ShowServicesList, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <Border Grid.Row="2" Margin="0,20,0,0" Style="{StaticResource SaDataTableCompactHeaderStyle}"
                                 Visibility="{Binding ShowServicesList, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <!-- SVA-73: two equal columns, so at a large text size each header wraps in its half instead of the Auto state
+                                 header taking the row and drawing over the name (one line each at 100 %). -->
                             <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="6" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="WorkloadServiceColumnName" Grid.ColumnSpan="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" />
-                                <TextBlock x:Uid="WorkloadServiceColumnState" Grid.Column="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" />
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Uid="WorkloadServiceColumnName" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="WorkloadServiceColumnState" Grid.Column="1" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" />
                             </Grid>
                         </Border>
                         <Grid Grid.Row="3">

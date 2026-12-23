@@ -60,6 +60,28 @@ public sealed class WorkloadsTextScaleTests
     }
 
     [Theory]
+    [InlineData("WorkloadContainerColumnName", "WorkloadContainerColumnState")]
+    [InlineData("WorkloadServiceColumnName", "WorkloadServiceColumnState")]
+    public void TheColumnHeaders_WrapInEqualHalves_InsteadOfTheStateDrawingOverTheName(string nameUid, string stateUid)
+    {
+        var name = Page.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Uid") == nameUid);
+        var state = Page.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Uid") == stateUid);
+        var grid = name.Parent!;
+        Assert.Same(grid, state.Parent);
+        Assert.Equal(["*", "*"], grid.Descendants().Where(e => e.Name.LocalName == "ColumnDefinition").Select(c => Attr(c, "Width")));
+        Assert.Null(name.Attribute("Grid.Column"));
+        Assert.Null(name.Attribute("Grid.ColumnSpan"));
+        Assert.Equal("1", Attr(state, "Grid.Column"));
+        Assert.Equal("Wrap", Attr(name, "TextWrapping"));
+        Assert.Equal("Wrap", Attr(state, "TextWrapping"));
+        Assert.Equal("Right", Attr(state, "HorizontalAlignment"));
+        Assert.Equal("Right", Attr(state, "TextAlignment"));
+        Assert.Null(name.Attribute("TextTrimming"));
+        Assert.Null(state.Attribute("TextTrimming"));
+        Assert.Equal("{StaticResource SaDataTableCompactHeaderStyle}", Attr(grid.Parent!, "Style"));   // MinHeight 28: it grows
+    }
+
+    [Theory]
     [InlineData("ShowDockerContainers", 5, "DockerStateScroll")]
     [InlineData("ShowServicesList", 4, "ServicesStateScroll")]
     public void TheSectionStates_ScrollInsideTheCard_OnlyWhileTheListIsHidden(string listFlag, int states, string name)
