@@ -99,7 +99,9 @@ public sealed class Ui6C2ContractTests
         Assert.Equal("StackPanel", header.Name.LocalName);
         Assert.Null(A(heading.Parent,"Grid.Column"));
         var breadcrumb = header.Elements().Single(e => e.Name.LocalName == "Button");
-        Assert.Equal("22", A(breadcrumb,"Height"));
+        // The back button keeps its 22 as a floor and grows with the Windows text size.
+        Assert.Equal("22", A(breadcrumb,"MinHeight"));
+        Assert.Null(A(breadcrumb,"Height"));
         Assert.StartsWith("{Binding ShowDetailBack,", A(breadcrumb,"Visibility"));
         Assert.Equal("{Binding BackAutomationName}", A(breadcrumb,"AutomationProperties.Name"));
         // In either origin a vertical sibling contributes height only; no horizontal column or margin precedes H1.
