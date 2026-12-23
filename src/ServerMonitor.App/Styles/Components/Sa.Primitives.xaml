@@ -528,14 +528,20 @@
                                 </VisualState>
                             </VisualStateGroup>
                         </VisualStateManager.VisualStateGroups>
-                        <StackPanel x:Name="PART_InfoLayout" Orientation="Horizontal" Spacing="8">
+                        <!-- SVA-73: a Grid, not a horizontal StackPanel, so the message gets the notice's width and wraps
+                             instead of running past the page; one line whenever it fits, as before. -->
+                        <Grid x:Name="PART_InfoLayout" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <primitives:SaIcon Data="{StaticResource SaIconInformationCircleData}" Size="15" VerticalAlignment="Center"
                                                Foreground="{ThemeResource SaTextSecondaryBrush}" />
                             <!-- R1 (Beacon F-4): the notice's own Name already carries title + message; inner text is Raw so it is read once. -->
-                            <TextBlock Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
+                            <TextBlock Grid.Column="1" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
                                        Text="{TemplateBinding Message}" TextWrapping="Wrap" VerticalAlignment="Center"
                                        AutomationProperties.AccessibilityView="Raw" />
-                        </StackPanel>
+                        </Grid>
                         <Border x:Name="PART_ErrorLayout" Visibility="Collapsed" MinHeight="72" Padding="16,12"
                                 Background="{ThemeResource SaInteriorBrush}" BorderBrush="{ThemeResource SaBorderInsetBrush}"
                                 BorderThickness="{StaticResource SaBorderThickness}" CornerRadius="{StaticResource SaRadiusControl}">
@@ -676,14 +682,20 @@
             <Setter.Value>
                 <ControlTemplate TargetType="primitives:SaBreadcrumb">
                     <!-- SVA-73: at least 22 (the Figma height), so a larger text size grows the row instead of cutting it. -->
-                    <StackPanel Orientation="Horizontal" Spacing="8" MinHeight="22">
+                    <!-- The current level wraps in what is left of the width instead of running past a narrow page. -->
+                    <Grid ColumnSpacing="8" MinHeight="22">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <Button x:Name="PART_Parent" Style="{StaticResource SaBreadcrumbParentButtonStyle}" VerticalAlignment="Center"
                                 Content="{TemplateBinding ParentText}" />
-                        <primitives:SaIcon Data="{StaticResource SaIconArrowRight01Data}" Size="14" VerticalAlignment="Center"
+                        <primitives:SaIcon Grid.Column="1" Data="{StaticResource SaIconArrowRight01Data}" Size="14" VerticalAlignment="Center"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" />
-                        <TextBlock Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
-                                   Text="{TemplateBinding CurrentText}" />
-                    </StackPanel>
+                        <TextBlock Grid.Column="2" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextBrush}" VerticalAlignment="Center"
+                                   Text="{TemplateBinding CurrentText}" TextWrapping="Wrap" />
+                    </Grid>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
