@@ -313,3 +313,49 @@ jobs:
           ./tools/release/Assert-DistributionPrivacy.ps1 `
             -Path $candidates[0].FullName `
             -AllowlistPath 'tools/release/distribution-privacy-allowlist.json'
+
+  # Temporary diagnostic for the 1.1.26 text-size crash. Removed before review. Never fails the run.
+  text-scale-live-probe:
+    name: Text scale live probe (diagnostic)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build Debug (head and v1.1.25)
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          git worktree add ../v1125 v1.1.25
+          dotnet build ServerMonitor.slnx -c Debug --no-incremental --disable-build-servers
+          dotnet build ../v1125/ServerMonitor.slnx -c Debug --no-incremental --disable-build-servers
+      - name: ProcDump and dotnet-dump (pinned)
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\pd.zip"
+          Invoke-WebRequest https://download.sysinternals.com/files/Procdump.zip -OutFile $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($hash -ne '5FE68E81632F13188930AFFFF20A9A9910170BAE654360850D3108CEAD708A2D') { throw "ProcDump zip hash changed: $hash" }
+          Expand-Archive $zip "$env:RUNNER_TEMP\pd"
+          $sig = Get-AuthenticodeSignature "$env:RUNNER_TEMP\pd\procdump64.exe"
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw "ProcDump signature: $($sig.Status)" }
+          dotnet tool install dotnet-dump --version 10.0.750501 --tool-path "$env:RUNNER_TEMP\dd"
+      - name: Probe (head, then v1.1.25)
+        timeout-minutes: 12
+        shell: pwsh
+        run: |
+          foreach ($t in @(@{ L = 'head'; R = '.' }, @{ L = 'v1.1.25'; R = '../v1125' })) {
+            $exe = Get-ChildItem "$($t.R)/src/ServerMonitor.App/bin/x64/Debug" -Recurse -Filter ServerMonitor.App.exe |
+              Where-Object { $_.DirectoryName -like '*\win-x64' } | Select-Object -First 1
+            if (-not $exe) { throw "No Debug x64 ServerMonitor.App.exe for $($t.L)." }
+            & tools/qa/Invoke-TextScaleLiveProbe.ps1 -Exe $exe.FullName -Label $t.L -OnDisposableRunner `
+              -ProcDump "$env:RUNNER_TEMP\pd\procdump64.exe" -DotnetDump "$env:RUNNER_TEMP\dd\dotnet-dump.exe"
+          }
