@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using ServerMonitor.App.Services;
 
 namespace ServerMonitor.App.Tests.Services;
@@ -133,6 +134,117 @@ public sealed class ScaledLineHeightTests
         Assert.Equal(50, Volatile.Read(ref finalized.Value));
         Assert.Same(kept, Assert.Single(targets.Snapshot()));
         GC.KeepAlive(kept);
+    }
+
+    [Fact]
+    public void AWinRTText_WhoseWrapperWasCollected_IsStillInTheSnapshot()
+    {
+        // The stale line heights after a live text size change: a WinRT text on screen is held by the native tree, not by
+        // its managed wrapper, so the wrapper can be collected while the text still shows. A set keyed by the wrapper then
+        // never reaches that text again. A real WinRT object stands for it here: only a native reference keeps it alive.
+        var targets = new TextScaleTargets<object>();
+        var native = TrackWinRTObject(targets, out var wrapperHandle);
+        try
+        {
+            Collect();
+            Assert.Null(wrapperHandle.Target); // The wrapper that was tracked is gone, the native object is not.
+
+            var reached = Assert.Single(targets.Snapshot());
+            Assert.True(IsWrapperOf(reached, native)); // A new wrapper for the same native object.
+            Assert.Same(reached, Assert.Single(targets.Snapshot()));
+        }
+        finally
+        {
+            wrapperHandle.Free();
+            Marshal.Release(native);
+        }
+    }
+
+    [Fact]
+    public void AWinRTTextTrackedThroughTwoWrappers_IsInTheSnapshotOnce_AndLeavesWhenItDies()
+    {
+        var targets = new TextScaleTargets<object>();
+        var native = TrackWinRTObject(targets, out var wrapperHandle);
+        wrapperHandle.Free();
+        Collect();
+        TrackNewWrapper(targets, native); // Its style set again on a new wrapper: a second entry for the same object.
+        Assert.Equal(2, targets.Count);
+
+        Assert.Equal(1, SnapshotCount(targets));
+        Assert.Equal(1, targets.Count);
+
+        Marshal.Release(native);
+        Collect();
+        Assert.Equal(0, SnapshotCount(targets));
+        Assert.Equal(0, targets.Count);
+    }
+
+    [Fact]
+    public void DroppedTexts_DoNotMakeTheSetGrow_BetweenTwoChanges()
+    {
+        var targets = new TextScaleTargets<object>();
+        var kept = new object();
+        targets.Track(kept);
+
+        for (var round = 0; round < 100; round++)
+        {
+            TrackDropped(targets, 100);
+            Collect();
+        }
+
+        // 10,000 texts tracked and dropped without a single walk: only what the last prune could not know is dead stays.
+        Assert.InRange(targets.Count, 1, 300);
+        Assert.Same(kept, Assert.Single(targets.Snapshot()));
+        Assert.Equal(1, targets.Count);
+        GC.KeepAlive(kept);
+    }
+
+    // A WinRT object with a native weak reference source, like every XAML element. Returns its IUnknown (one native
+    // reference held by the test) and a weak GC handle to the wrapper that was tracked (a GC handle never makes a new
+    // wrapper, unlike a weak reference).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static IntPtr TrackWinRTObject(TextScaleTargets<object> targets, out GCHandle wrapperHandle)
+    {
+        object wrapper = new Windows.Foundation.Collections.PropertySet();
+        var native = Identity(wrapper);
+        Assert.Equal(0, Marshal.QueryInterface(native, in IWeakReferenceSource, out var source));
+        Marshal.Release(source);
+        targets.Track(wrapper);
+        wrapperHandle = GCHandle.Alloc(wrapper, GCHandleType.Weak);
+        return native;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void TrackNewWrapper(TextScaleTargets<object> targets, IntPtr native) =>
+        targets.Track(WinRT.MarshalInspectable<object>.FromAbi(native));
+
+    // The snapshot's wrappers stay in this frame only, so a Debug build keeps none of them alive for the caller.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int SnapshotCount(TextScaleTargets<object> targets) => targets.Snapshot().Count;
+
+    private static readonly Guid IWeakReferenceSource = new("00000038-0000-0000-C000-000000000046");
+    private static readonly Guid IUnknown = new("00000000-0000-0000-C000-000000000046");
+
+    // The native identity (IUnknown) of a wrapper; the caller owns the reference it returns.
+    private static IntPtr Identity(object wrapper)
+    {
+        Assert.True(ComWrappers.TryGetComInstance(wrapper, out var unknown));
+        try
+        {
+            Assert.Equal(0, Marshal.QueryInterface(unknown, in IUnknown, out var identity));
+            return identity;
+        }
+        finally
+        {
+            Marshal.Release(unknown);
+        }
+    }
+
+    private static bool IsWrapperOf(object wrapper, IntPtr native)
+    {
+        var identity = Identity(wrapper);
+        Marshal.Release(identity);
+        return identity == native;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
