@@ -272,56 +272,56 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- CPU 112:1813: title 14 Medium, value 44 Light + "%" 20, pulse of real samples, caption 12. -->
-                <Border Style="{StaticResource SaGlassSurfaceStyle}" Height="216">
+                <Border Style="{StaticResource SaGlassSurfaceStyle}" MinHeight="216">
                     <StackPanel Spacing="10">
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerMetricsCpuLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" FontWeight="Medium" />
-                        <StackPanel Orientation="Horizontal" Spacing="3" Height="56">
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" Text="{Binding CpuValueText}" Style="{Binding CpuSeverity, Converter={StaticResource DetailMetricValueStyleConverter}}" VerticalAlignment="Center"
+                        <TextBlock x:Uid="ServerMetricsCpuLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" FontWeight="Medium" />
+                        <StackPanel Orientation="Horizontal" Spacing="3" MinHeight="56">
+                            <TextBlock Text="{Binding CpuValueText}" Style="{Binding CpuSeverity, Converter={StaticResource DetailMetricValueStyleConverter}}" VerticalAlignment="Center"
                                        AutomationProperties.Name="{Binding CpuAccessibleName}" />
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerDetailMetricUnit" Style="{StaticResource SaMetricUnitTextStyle}" VerticalAlignment="Center"
+                            <TextBlock x:Uid="ServerDetailMetricUnit" Style="{StaticResource SaMetricUnitTextStyle}" VerticalAlignment="Center"
                                        AutomationProperties.AccessibilityView="Raw"
                                        Visibility="{Binding HasCpuPercent, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         </StackPanel>
                         <primitives:SaPulseBars Samples="{Binding CpuPulseSamples}" Ceiling="{Binding CpuPulseCeiling}" HorizontalAlignment="Stretch" />
                         <!-- M16.1, load average: the caption slot shows the load average and CPU count when the host reports them
                              (the card keeps its fixed height); the plain caption otherwise. Unknown load is never shown as 0. -->
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerDetailCpuCaption" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
+                        <TextBlock x:Uid="ServerDetailCpuCaption" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
                                    Visibility="{Binding HasLoadAverage, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" Text="{Binding LoadAverageText}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
+                        <TextBlock Text="{Binding LoadAverageText}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
                                    TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding HasLoadAverage, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </StackPanel>
                 </Border>
                 <!-- Memória 112:1850: 28 segments (A-4), caption "used de total" when both are known. -->
-                <Border x:Name="MemoryCard" Grid.Column="1" Style="{StaticResource SaGlassSurfaceStyle}" Height="216">
+                <Border x:Name="MemoryCard" Grid.Column="1" Style="{StaticResource SaGlassSurfaceStyle}" MinHeight="216">
                     <StackPanel Spacing="10">
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerMetricsMemoryLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" FontWeight="Medium" />
-                        <StackPanel Orientation="Horizontal" Spacing="3" Height="56">
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" Text="{Binding MemoryValueText}" Style="{Binding MemorySeverity, Converter={StaticResource DetailMetricValueStyleConverter}}" VerticalAlignment="Center"
+                        <TextBlock x:Uid="ServerMetricsMemoryLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" FontWeight="Medium" />
+                        <StackPanel Orientation="Horizontal" Spacing="3" MinHeight="56">
+                            <TextBlock Text="{Binding MemoryValueText}" Style="{Binding MemorySeverity, Converter={StaticResource DetailMetricValueStyleConverter}}" VerticalAlignment="Center"
                                        AutomationProperties.Name="{Binding MemoryAccessibleName}" />
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerDetailMetricUnit" Style="{StaticResource SaMetricUnitTextStyle}" VerticalAlignment="Center"
+                            <TextBlock x:Uid="ServerDetailMetricUnit" Style="{StaticResource SaMetricUnitTextStyle}" VerticalAlignment="Center"
                                        AutomationProperties.AccessibilityView="Raw"
                                        Visibility="{Binding HasMemoryPercent, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         </StackPanel>
                         <primitives:SaSegmentMeter Metric="Memory" SegmentCount="28" SegmentHeight="29" SegmentSpacing="4" HorizontalAlignment="Stretch"
                                                    SegmentCornerRadius="{StaticResource SaRadiusMiniBar}" LitCount="{Binding MemoryLitCount}" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" Text="{Binding MemoryLegend}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
+                        <TextBlock Text="{Binding MemoryLegend}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
                     </StackPanel>
                 </Border>
                 <!-- Disco 112:1885: 14 segments 18 high r5 gap 5 (A-4). -->
-                <Border x:Name="DiskCard" Grid.Column="2" Style="{StaticResource SaGlassSurfaceStyle}" Height="216">
+                <Border x:Name="DiskCard" Grid.Column="2" Style="{StaticResource SaGlassSurfaceStyle}" MinHeight="216">
                     <StackPanel Spacing="10">
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerMetricsDiskLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" FontWeight="Medium" />
-                        <StackPanel Orientation="Horizontal" Spacing="3" Height="56">
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" Text="{Binding DiskValueText}" Style="{Binding DiskSeverity, Converter={StaticResource DetailMetricValueStyleConverter}}" VerticalAlignment="Center"
+                        <TextBlock x:Uid="ServerMetricsDiskLabel" Style="{StaticResource SaPrimaryBodyTextStyle}" FontWeight="Medium" />
+                        <StackPanel Orientation="Horizontal" Spacing="3" MinHeight="56">
+                            <TextBlock Text="{Binding DiskValueText}" Style="{Binding DiskSeverity, Converter={StaticResource DetailMetricValueStyleConverter}}" VerticalAlignment="Center"
                                        AutomationProperties.Name="{Binding DiskAccessibleName}" />
-                            <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="ServerDetailMetricUnit" Style="{StaticResource SaMetricUnitTextStyle}" VerticalAlignment="Center"
+                            <TextBlock x:Uid="ServerDetailMetricUnit" Style="{StaticResource SaMetricUnitTextStyle}" VerticalAlignment="Center"
                                        AutomationProperties.AccessibilityView="Raw"
                                        Visibility="{Binding HasDiskPercent, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         </StackPanel>
                         <primitives:SaSegmentMeter Metric="Disk" SegmentCount="14" SegmentHeight="18" SegmentSpacing="5" HorizontalAlignment="Stretch"
                                                    SegmentCornerRadius="{StaticResource SaRadiusDiskSegment}" LitCount="{Binding DiskLitCount}" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" Text="{Binding DiskLegend}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
+                        <TextBlock Text="{Binding DiskLegend}" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" />
                     </StackPanel>
                 </Border>
             </Grid>
