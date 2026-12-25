@@ -5,6 +5,32 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Definições
+
+- **Mudar o tamanho do texto do Windows com a app aberta acerta todas as linhas.** Na 1.1.27, depois de mudar o
+  tamanho do texto em Definições do Windows › Acessibilidade, parte dos textos do painel geral e das Definições
+  ficava com a altura de linha antiga até reiniciar a app: com texto maior, as linhas sobrepunham-se; com texto
+  menor, ficavam espaços a mais. A app perdia o rasto de alguns textos ainda visíveis. Passa a encontrá-los todos,
+  incluindo os de ecrãs já visitados e de janelas abertas.
+
+### Widget
+
+- **O widget deixa de mostrar um nome antigo depois de um fecho inesperado.** A lista de servidores é guardada antes
+  do resumo do widget. Se a app fechasse entre as duas gravações, ou se a gravação do widget falhasse, o widget
+  podia continuar a mostrar o nome antigo de um servidor renomeado, ou um servidor ocultado ou removido, até à
+  primeira leitura do arranque seguinte. Agora, ao arrancar, a app compara o último resumo com a lista guardada e
+  corrige-o logo: tira os servidores ocultados ou removidos e põe os nomes atuais. As leituras e a hora delas ficam
+  como estavam, e o arranque não espera pela rede. Tudo fica neste PC: a app só lê o ficheiro `widget-state.json`
+  que ela própria escreveu.
+
+## [1.1.27] — 2026-12-25
+
+### Definições
+
+- **Mudar o tamanho do texto do Windows já não fecha a app.** Na 1.1.26, com a app aberta e depois de abrir as
+  Definições, mudar o tamanho do texto em Definições do Windows › Acessibilidade podia fechar a app sem aviso. Ao
+  ajustar a altura das linhas, a app ainda encontrava textos de um ecrã já fechado. Passa a ignorá-los.
+
 ## [1.1.26] — 2026-12-23
 
 ### Definições
