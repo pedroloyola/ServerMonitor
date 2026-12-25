@@ -5,6 +5,14 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Definições
+
+- **Mudar o tamanho do texto do Windows com a app aberta acerta todas as linhas.** Na 1.1.27, depois de mudar o
+  tamanho do texto em Definições do Windows › Acessibilidade, parte dos textos do painel geral e das Definições
+  ficava com a altura de linha antiga até reiniciar a app: com texto maior, as linhas sobrepunham-se; com texto
+  menor, ficavam espaços a mais. A app perdia o rasto de alguns textos ainda visíveis. Passa a encontrá-los todos,
+  incluindo os de ecrãs já visitados e de janelas abertas.
+
 ### Widget
 
 - **O widget deixa de mostrar um nome antigo depois de um fecho inesperado.** A lista de servidores é guardada antes
