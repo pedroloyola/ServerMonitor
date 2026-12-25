@@ -1,3 +1,3 @@
-# Monotonic floor: above the published Store 1.1.25.0 (earlier Store 1.1.24.0, 1.1.21.0 and 1.1.9.0; Developer 1.1.2.2, local QA 1.1.3.0 through 1.1.6.0).
-# Release candidate 1.1.27 (1.1.26 did not reach the Store; the Store is live at 1.1.25).
-1.1.27.0
+# Monotonic floor: above the published Store 1.1.27.0 (earlier Store 1.1.25.0, 1.1.24.0, 1.1.21.0 and 1.1.9.0; Developer 1.1.2.2, local QA 1.1.3.0 through 1.1.6.0).
+# Release candidate 1.1.28 (the Store is live at 1.1.27).
+1.1.28.0

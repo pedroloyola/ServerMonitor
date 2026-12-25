@@ -1,0 +1,76 @@
+{
+  "version": "1.1.28",
+  "date": "2026-12-25",
+  "en": {
+    "title": "Large text across the whole app",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "The whole app now follows a large Windows text size, not only Settings. Cards, rows and buttons grow, and columns move below each other when they no longer fit.",
+          "Changing the Windows text size while the app is open now adjusts every line. Before, some lines could overlap or leave large gaps until you restarted the app.",
+          "In the compact window with large text, CPU, RAM and disk move above their values so the percentages stay readable.",
+          "The widget no longer keeps an old server name, or a hidden or removed server, after the app closes unexpectedly."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: with a large Windows text size, some names still end with an ellipsis, and two texts in Settings can be cut off in a very narrow window. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Texto grande em toda a aplicação",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Toda a aplicação acompanha agora o texto grande do Windows, e não só as Definições. Os cartões, as linhas e os botões crescem, e as colunas passam para baixo umas das outras quando já não cabem.",
+          "Mudar o tamanho do texto do Windows com a aplicação aberta ajusta agora todas as linhas. Antes, algumas podiam sobrepor-se ou ficar com espaços a mais até reiniciar a aplicação.",
+          "Na janela compacta com texto grande, CPU, RAM e disco passam para cima dos valores, para as percentagens continuarem legíveis.",
+          "O widget já não mantém um nome antigo, nem um servidor ocultado ou removido, depois de a aplicação se fechar inesperadamente."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes ainda terminam com reticências e dois textos das Definições podem ficar cortados numa janela muito estreita. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Texto grande em todo o aplicativo",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Todo o aplicativo agora acompanha o texto grande do Windows, e não só as Configurações. Os cartões, as linhas e os botões crescem, e as colunas passam para baixo umas das outras quando não cabem mais.",
+          "Mudar o tamanho do texto do Windows com o aplicativo aberto agora ajusta todas as linhas. Antes, algumas podiam se sobrepor ou ficar com espaços a mais até reiniciar o aplicativo.",
+          "Na janela compacta com texto grande, CPU, RAM e disco passam para cima dos valores, para que as porcentagens continuem legíveis.",
+          "O widget não mantém mais um nome antigo, nem um servidor oculto ou removido, depois que o aplicativo fecha inesperadamente."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes ainda terminam com reticências e dois textos das Configurações podem ficar cortados em uma janela muito estreita. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo."
+      }
+    ]
+  },
+  "es": {
+    "title": "Texto grande en toda la aplicación",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Toda la aplicación se adapta ahora al texto grande de Windows, no solo Settings. Las tarjetas, las filas y los botones crecen, y las columnas pasan a estar una debajo de otra cuando ya no caben.",
+          "Cambiar el tamaño del texto de Windows con la aplicación abierta ajusta ahora todas las líneas. Antes, algunas podían superponerse o dejar espacios de más hasta reiniciar la aplicación.",
+          "En la ventana compacta con texto grande, CPU, RAM y disco pasan encima de sus valores para que los porcentajes sigan siendo legibles.",
+          "El widget ya no conserva un nombre antiguo, ni un servidor oculto o eliminado, después de que la aplicación se cierre de forma inesperada."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto grande en Windows, algunos nombres todavía terminan en puntos suspensivos y dos textos de Settings pueden cortarse en una ventana muy estrecha. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación."
+      }
+    ]
+  }
+}

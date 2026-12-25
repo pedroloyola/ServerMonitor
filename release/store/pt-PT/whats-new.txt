@@ -1,13 +1,11 @@
-O ServerAlyzer 1.1.27 corrige a utilização do disco mostrada nos Macs e melhora os alertas, a remoção de servidores e as Definições com texto grande.
+O ServerAlyzer 1.1.28 torna toda a aplicação mais fácil de usar com texto grande no Windows e corrige nomes antigos no widget.
 
-Os Macs mostram agora a utilização real do disco. As versões anteriores contavam só o pequeno volume do sistema, por isso um Mac podia mostrar 7% com o disco 60% cheio. A percentagem sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e podem aparecer alertas de disco que faltavam.
+O texto grande funciona agora fora das Definições. A visão geral, a lista de servidores, os detalhes do servidor, os contentores e serviços, o histórico, os ecrãs de boas-vindas e a janela compacta acompanham o tamanho do texto do Windows: os cartões, as linhas e os botões ficam mais altos, e as colunas passam para baixo umas das outras quando já não cabem.
 
-Um servidor que já está em baixo ou crítico quando a aplicação arranca passa a gerar um alerta. O mesmo problema não volta a alertar depois de reiniciar a aplicação.
+Mudar o tamanho do texto do Windows com a aplicação aberta ajusta agora todas as linhas. Antes, algumas podiam sobrepor-se ou ficar com espaços a mais até reiniciar a aplicação.
 
-Remover um servidor apaga também o histórico de métricas dele neste PC, e a confirmação passa a dizê-lo.
+Na janela compacta com texto grande, CPU, RAM e disco passam para cima dos valores, para as percentagens continuarem legíveis.
 
-As Definições adaptam-se ao texto grande do Windows: os controlos passam para baixo do texto e as linhas deixam de ficar apertadas.
+O texto que ainda aparece encurtado na barra lateral e nas listas de contentores e serviços mostra-se completo ao passar o rato.
 
-Novo nas Definições, no cartão Sobre: Licenças de terceiros, com os avisos do software que a aplicação usa.
-
-A política de privacidade inclui agora o novo registo de alertas, guardado só no seu PC, e a eliminação do histórico de um servidor.
+O widget já não mantém um nome antigo, nem um servidor ocultado ou removido, depois de a aplicação se fechar inesperadamente. É corrigido quando a aplicação arranca.
