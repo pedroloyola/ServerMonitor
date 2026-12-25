@@ -168,7 +168,9 @@ public sealed class SharedTypographyContractTests
         Assert.Contains("text.ClearValue(text is TextBlock ? TextBlock.LineHeightProperty : ContentPresenter.LineHeightProperty);", code, StringComparison.Ordinal);
 
         var targets = AppSourceTree.CodeWithoutComments("Services/ScaledLineHeight.cs");
-        Assert.Contains("ConditionalWeakTable<T, object>", targets, StringComparison.Ordinal);
+        Assert.Contains("ConditionalWeakTable<T, WeakReference<T>>", targets, StringComparison.Ordinal);
+        Assert.Contains("if (pair.Value.TryGetTarget(out var target)) live.Add(target);", targets, StringComparison.Ordinal);
+        Assert.DoesNotContain("pair.Key", targets, StringComparison.Ordinal);
         Assert.Contains("scalesWithText ? token * TextScaleSource.Normalize(scale) : token", targets, StringComparison.Ordinal);
     }
 
