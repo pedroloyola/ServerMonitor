@@ -343,4 +343,121 @@ public sealed class WidgetSnapshotMapperTests
 
         Assert.True(WidgetStateValidator.Validate(snapshot, Now).IsValid);
     }
+
+    // ---- SVA-4: correcting the last snapshot against the saved fleet ---------------------------------
+
+    private static WidgetServerState Written(Guid id, string name, WidgetHealth health) => new()
+    {
+        Id = id,
+        DisplayName = name,
+        Health = health,
+        CpuUsagePercent = 42,
+        DiskUsedGb = 100,
+        UptimeSeconds = 3600,
+        LastUpdatedUtc = Success,
+        AttentionMetric = health is WidgetHealth.Warning ? WidgetAttentionMetrics.Cpu : null,
+        StaleAfterSeconds = 90
+    };
+
+    private static WidgetStateSnapshot LastWritten(params WidgetServerState[] servers) => new()
+    {
+        SchemaVersion = WidgetSchema.CurrentVersion,
+        GeneratedAtUtc = Success,
+        OverallHealth = WidgetHealthPrecedence.Worst(servers.Select(s => s.Health)),
+        Servers = servers
+    };
+
+    [Fact]
+    public void Reconcile_returns_null_when_the_file_already_matches_the_fleet()
+    {
+        var home = NewServer("Home");
+        var nas = NewServer("NAS");
+
+        Assert.Null(WidgetSnapshotMapper.ReconcileFleet(
+            LastWritten(Written(home.Id, "Home", WidgetHealth.Healthy), Written(nas.Id, "NAS", WidgetHealth.Healthy)),
+            [home, nas]));
+    }
+
+    [Fact]
+    public void Reconcile_renames_and_keeps_every_reading_and_timestamp()
+    {
+        var home = NewServer("Garage");
+        var before = Written(home.Id, "Home", WidgetHealth.Warning);
+
+        var corrected = WidgetSnapshotMapper.ReconcileFleet(LastWritten(before), [home]);
+
+        var entry = Assert.Single(corrected!.Servers);
+        Assert.Equal(before with { DisplayName = "Garage" }, entry); // only the name changed
+        Assert.Equal(Success, corrected.GeneratedAtUtc);            // never fresher than it was
+        Assert.Equal(WidgetHealth.Warning, corrected.OverallHealth);
+        Assert.True(WidgetStateValidator.Validate(corrected, Now).IsValid);
+    }
+
+    [Fact]
+    public void Reconcile_applies_the_sanitized_name_never_the_raw_one()
+    {
+        var home = NewServer("  Garage\a  ");
+
+        var corrected = WidgetSnapshotMapper.ReconcileFleet(
+            LastWritten(Written(home.Id, "Home", WidgetHealth.Healthy)), [home]);
+
+        var name = Assert.Single(corrected!.Servers).DisplayName;
+        Assert.Equal(WidgetDisplayName.Sanitize(home.Name), name);
+        Assert.True(WidgetDisplayName.IsSanitized(name));
+    }
+
+    [Fact]
+    public void Reconcile_drops_hidden_and_deleted_servers_and_recomputes_the_overall()
+    {
+        var hidden = NewServer("Old build", hidden: true);
+        var kept = NewServer("NAS");
+        var deletedId = Guid.NewGuid();
+
+        var corrected = WidgetSnapshotMapper.ReconcileFleet(
+            LastWritten(
+                Written(hidden.Id, "Old build", WidgetHealth.Critical),
+                Written(deletedId, "Gone", WidgetHealth.Warning),
+                Written(kept.Id, "NAS", WidgetHealth.Healthy)),
+            [hidden, kept]);
+
+        Assert.Equal([kept.Id], corrected!.Servers.Select(s => s.Id));
+        Assert.Equal(WidgetHealth.Healthy, corrected.OverallHealth);
+    }
+
+    [Fact]
+    public void Reconcile_with_no_visible_server_left_gives_the_valid_empty_snapshot()
+    {
+        var onlyOne = NewServer("Home", hidden: true);
+
+        var corrected = WidgetSnapshotMapper.ReconcileFleet(
+            LastWritten(Written(onlyOne.Id, "Home", WidgetHealth.Healthy)), [onlyOne]);
+
+        Assert.Empty(corrected!.Servers);
+        Assert.Equal(Map([], _ => State(ServerHealth.Unknown), _ => null).OverallHealth, corrected.OverallHealth);
+        Assert.True(WidgetStateValidator.Validate(corrected, Now).IsValid);
+    }
+
+    [Fact]
+    public void Reconcile_never_adds_a_server_the_file_did_not_have()
+    {
+        // L-1: an added server would only appear as "no data"; the first cycle adds it with real readings.
+        var home = NewServer("Home");
+        var added = NewServer("New");
+
+        Assert.Null(WidgetSnapshotMapper.ReconcileFleet(
+            LastWritten(Written(home.Id, "Home", WidgetHealth.Healthy)), [home, added]));
+    }
+
+    [Fact]
+    public void Reconcile_keeps_the_order_of_the_file()
+    {
+        var a = NewServer("A2");
+        var b = NewServer("B");
+
+        var corrected = WidgetSnapshotMapper.ReconcileFleet(
+            LastWritten(Written(b.Id, "B", WidgetHealth.Healthy), Written(a.Id, "A", WidgetHealth.Healthy)),
+            [a, b]);
+
+        Assert.Equal(["B", "A2"], corrected!.Servers.Select(s => s.DisplayName));
+    }
 }

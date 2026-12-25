@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using ServerMonitor.Core.Interfaces;
+using ServerMonitor.Core.Models;
 using ServerMonitor.Core.Monitoring;
 using ServerMonitor.WidgetContract;
 
@@ -48,6 +49,12 @@ namespace ServerMonitor.App.Services;
 /// persisted and is authoritative, exactly as the dashboard treats it (<c>_configurationChanged</c>). A
 /// corrupt/locked configuration with no change in this session reads as an empty list that is NOT the
 /// truth, so nothing is written and the last-known-good snapshot ages into Stale instead.
+/// </para>
+/// <para>
+/// <b>Correcting the last file at startup (SVA-4).</b> The server list is saved before the widget file, so
+/// a crash or a failed write between the two leaves a renamed, hidden or deleted server in it. With servers
+/// present, the startup request reads the last file back and rewrites it only to drop those servers and
+/// apply current names, keeping every reading and timestamp (L-1 still holds).
 /// </para>
 /// Every failure is isolated and swallowed (§16): building or writing the snapshot can never throw into
 /// the cycle. Shutdown is bounded (§30): the drain is cancelled and awaited with a timeout so closing
@@ -320,8 +327,9 @@ public sealed class WidgetSnapshotRecorder : IMonitoringCycleObserver, IAsyncDis
         if (startupOnly && servers.Count > 0)
         {
             // Cortex L-1: the first cycle completion writes real readings within seconds; writing now would
-            // only replace the last session's readings with "no data".
-            _logger.LogDebug("Widget startup write skipped: the first cycle completion will write.");
+            // only replace the last session's readings with "no data". SVA-4: but the file may still name a
+            // server renamed, hidden or deleted before a crash or a failed write, so correct only that.
+            await CorrectLastWrittenFleetAsync(servers, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -348,6 +356,40 @@ public sealed class WidgetSnapshotRecorder : IMonitoringCycleObserver, IAsyncDis
 
         await _writer.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
         _logger.LogDebug("Widget state snapshot updated ({Count} server(s)).", snapshot.Servers.Count);
+    }
+
+    /// <summary>
+    /// SVA-4: the server list is saved before <c>widget-state.json</c>, so a crash between the two, or a
+    /// failed widget write before the app closed, leaves an old name, or a hidden or deleted server, in the
+    /// file. At startup, with servers present, this reads the last file back (local, small, on the drain,
+    /// never on the startup thread), validates it as untrusted, and writes it again only when
+    /// <see cref="WidgetSnapshotMapper.ReconcileFleet"/> finds something to correct. Readings and timestamps
+    /// are kept as they were, so L-1 still holds and an ordinary start writes nothing.
+    /// </summary>
+    private async Task CorrectLastWrittenFleetAsync(IReadOnlyList<Server> servers, CancellationToken cancellationToken)
+    {
+        if (_writer is not IWidgetStateReadBack readBack)
+        {
+            _logger.LogDebug("Widget startup write skipped: the first cycle completion will write.");
+            return;
+        }
+
+        var lastWritten = await readBack.TryReadLastWrittenAsync(cancellationToken).ConfigureAwait(false);
+        if (lastWritten is null || !WidgetStateValidator.Validate(lastWritten, _timeProvider.GetUtcNow()).IsValid)
+        {
+            _logger.LogDebug("Widget startup write skipped: no valid snapshot to correct.");
+            return;
+        }
+
+        var corrected = WidgetSnapshotMapper.ReconcileFleet(lastWritten, servers);
+        if (corrected is null)
+        {
+            _logger.LogDebug("Widget startup write skipped: the first cycle completion will write.");
+            return;
+        }
+
+        await _writer.WriteAsync(corrected, cancellationToken).ConfigureAwait(false);
+        _logger.LogDebug("Widget snapshot corrected at startup ({Count} server(s)).", corrected.Servers.Count);
     }
 
     private void LogFailure(Exception exception)

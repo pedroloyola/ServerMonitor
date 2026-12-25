@@ -1,4 +1,4 @@
-O ServerAlyzer 1.1.26 corrige o uso do disco mostrado nos Macs e melhora os alertas, a remoção de servidores e as Configurações com texto grande.
+O ServerAlyzer 1.1.27 corrige o uso do disco mostrado nos Macs e melhora os alertas, a remoção de servidores e as Configurações com texto grande.
 
 Os Macs agora mostram o uso real do disco. As versões anteriores contavam só o pequeno volume do sistema, então um Mac podia mostrar 7% com o disco 60% cheio. A porcentagem sobe para o valor real, o gráfico do histórico mostra um degrau nesse momento e podem aparecer alertas de disco que faltavam.
 
