@@ -166,7 +166,15 @@ public sealed class SharedTypographyContractTests
         Assert.Contains("text.ClearValue(text is TextBlock ? TextBlock.LineHeightProperty : ContentPresenter.LineHeightProperty);", code, StringComparison.Ordinal);
 
         var targets = AppSourceTree.CodeWithoutComments("Services/ScaledLineHeight.cs");
-        Assert.Contains("ConditionalWeakTable<T, object>", targets, StringComparison.Ordinal);
+        // The texts are walked through their own short weak references, never through the keys of a table: a key is the
+        // managed wrapper, which can be collected while the text is on screen, and a finalized one must not be walked.
+        Assert.Contains("private readonly HashSet<WeakReference<T>> _targets = [];", targets, StringComparison.Ordinal);
+        Assert.Contains("if (!reference.TryGetTarget(out var target) || !seen.Add(target)) return true;", targets, StringComparison.Ordinal);
+        Assert.Contains("new HashSet<T>(ReferenceEqualityComparer.Instance)", targets, StringComparison.Ordinal);
+        Assert.DoesNotContain("foreach (var pair in", targets, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Key", targets, StringComparison.Ordinal);
+        Assert.DoesNotContain("trackResurrection", targets, StringComparison.Ordinal);
+        Assert.DoesNotContain("WeakTrackResurrection", targets, StringComparison.Ordinal);
         Assert.Contains("scalesWithText ? token * TextScaleSource.Normalize(scale) : token", targets, StringComparison.Ordinal);
     }
 
