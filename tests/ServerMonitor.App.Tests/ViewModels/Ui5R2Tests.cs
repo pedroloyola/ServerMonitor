@@ -460,7 +460,8 @@ public sealed class Ui5R2Tests
 
         Assert.Equal(2, firstReading.Count); // the collecting card and the info strip card
         Assert.All(firstReading, card => Assert.Equal("{StaticResource SaSolidSurfaceStyle}", (string?)card.Attribute("Style")));
-        Assert.Equal("216", (string?)firstReading[0].Attribute("Height"));
+        Assert.Equal("216", (string?)firstReading[0].Attribute("MinHeight")); // SVA-73: grows with the text size
+        Assert.Null(firstReading[0].Attribute("Height"));
         Assert.Equal("86", (string?)firstReading[1].Attribute("MinHeight"));
         var strip = page.Descendants().Single(e => e.Name.LocalName == "Grid" && (string?)e.Attribute("Margin") == "4,0");
         Assert.Equal("86", (string?)strip.Attribute("MinHeight"));

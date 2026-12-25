@@ -25,6 +25,8 @@ public sealed class SaKeyValueRow : Control
         nameof(Orientation), typeof(SaKeyValueOrientation), typeof(SaKeyValueRow),
         new PropertyMetadata(SaKeyValueOrientation.Stacked, (d, _) => ((SaKeyValueRow)d).Update()));
 
+    private TextBlock? _value;
+
     public SaKeyValueRow()
     {
         DefaultStyleKey = typeof(SaKeyValueRow);
@@ -52,6 +54,17 @@ public sealed class SaKeyValueRow : Control
     protected override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        if (_value is not null)
+        {
+            _value.IsTextTrimmedChanged -= OnValueTrimmedChanged;
+        }
+
+        _value = GetTemplateChild("PART_Value") as TextBlock;
+        if (_value is not null)
+        {
+            _value.IsTextTrimmedChanged += OnValueTrimmedChanged;
+        }
+
         Update();
     }
 
@@ -59,5 +72,17 @@ public sealed class SaKeyValueRow : Control
     {
         AutomationProperties.SetName(this, $"{Key}: {Value}");
         VisualStateManager.GoToState(this, Orientation == SaKeyValueOrientation.Inline ? "Inline" : "Stacked", useTransitions: false);
+        UpdateValueToolTip();
+    }
+
+    private void OnValueTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs args) => UpdateValueToolTip();
+
+    // SVA-73: the inline value stops at 2 lines; when that cuts it, the whole value is the tooltip.
+    private void UpdateValueToolTip()
+    {
+        if (_value is not null)
+        {
+            ToolTipService.SetToolTip(_value, SaTrimmedTextRules.ToolTipFor(_value.IsTextTrimmed, Value));
+        }
     }
 }
