@@ -61,6 +61,9 @@ if ($refusal) { throw "Layout probe refused: $refusal" }
 if ($GuardOnly) { 'ALLOWED'; return }
 if (-not $Exe) { throw 'Layout probe: -Exe is required.' }
 if (@($Scales | Where-Object { $_ -lt 100 -or $_ -gt 225 }).Count -gt 0) { throw 'Layout probe: each scale must be within 100..225 (the range Windows offers).' }
+# SVA-73: the budget counts from here, before the type compilations and the display change, so it is the whole step's
+# time (the CI step's limit is well above it) and not only the launches'.
+$watch = [Diagnostics.Stopwatch]::StartNew()
 
 Add-Type -Namespace LayoutProbe -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
@@ -143,7 +146,6 @@ function Confirm-QaLaunch([string]$launcherPath, [string]$exePath) {
 }
 $qaRoot = Join-Path ([IO.Path]::GetTempPath()) 'ServerMonitor-QA\isolated'
 $runs = [System.Collections.Generic.List[object]]::new()
-$watch = [Diagnostics.Stopwatch]::StartNew()
 $launchFunction = ${function:Invoke-QaLaunch}.ToString()
 # What a crashed launch left: its exit code in hex, the app's crash record and the Windows Error Reporting event. No text.
 function Get-CrashNote([int]$attempt, [int]$code, [bool]$hasReport, [string]$directory, [int]$processId, [datetime]$since) {

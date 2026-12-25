@@ -15,7 +15,10 @@ namespace ServerMonitor.App.Qa;
 /// <param name="RequiredWidth">The width the text needs on one line when it does not wrap (NaN for a wrapping text, whose
 /// width is the room it was given).</param>
 /// <param name="ClipX">Bounds of the nearest ancestor that clips the text or has a fixed size (Width, Height, MaxWidth,
-/// MaxHeight or a Clip), in the same coordinates; NaN when there is none below the page or its scroller.</param>
+/// MaxHeight or a Clip), in the same coordinates; NaN when there is none below the page or its scroller. SVA-73: a Canvas
+/// with no Clip does not count, since it never cuts what it draws (see <see cref="QaLayoutProbeAnalysis.CuttingAncestor"/>).</param>
+/// <param name="BehindModal">SVA-73. The text is in a page made inert by a modal layer drawn over it (an inert
+/// SaInertHost): the layer covers it by design, so the two are never compared for overlap.</param>
 public sealed record QaLayoutText(
     string Path,
     double X,
@@ -35,7 +38,8 @@ public sealed record QaLayoutText(
     double ClipWidth = double.NaN,
     double ClipHeight = double.NaN,
     string? ClipPath = null,
-    QaLayoutArea? Area = null);
+    QaLayoutArea? Area = null,
+    bool BehindModal = false);
 
 /// <summary>
 /// SVA-73. The part of the screen a text can show in: the screen's own bounds cut by the viewport of every scroller around
@@ -44,6 +48,9 @@ public sealed record QaLayoutText(
 /// <param name="ScrollsAcross">A scroller around the text moves it sideways, so being past the area's side is not a cut.</param>
 /// <param name="ScrollsDown">The same up and down.</param>
 /// <param name="ScrollerPath">The nearest scroller around the text (element names only); null when there is none.</param>
+/// <param name="ScrollerShows">How tall the nearest scroller that moves the text down shows (see
+/// <see cref="QaLayoutProbeAnalysis.ScrollerShows"/>); NaN when the probe did not record it, and then the area's own height
+/// is used.</param>
 public sealed record QaLayoutArea(
     double X,
     double Y,
@@ -51,7 +58,19 @@ public sealed record QaLayoutArea(
     double Height,
     bool ScrollsAcross,
     bool ScrollsDown,
-    string? ScrollerPath);
+    string? ScrollerPath,
+    double ScrollerShows = double.NaN);
+
+/// <summary>SVA-73. One scroller around a text, innermost first: its viewport's top and height, in the texts' coordinates,
+/// and whether it moves its content up and down.</summary>
+public sealed record QaLayoutScroller(double Top, double ViewportHeight, bool ScrollsDown);
+
+/// <summary>SVA-73. One ancestor of a text, innermost first, as far as cutting it goes.</summary>
+/// <param name="IsScroller">A ScrollViewer or its presenter: what it holds scrolls, it is not cut.</param>
+/// <param name="IsCanvas">A Canvas, which draws its children wherever they are placed, inside its bounds or not.</param>
+/// <param name="HasClip">A Clip geometry is set.</param>
+/// <param name="HasFixedSize">Width, Height, MaxWidth or MaxHeight is set.</param>
+public sealed record QaLayoutAncestor(bool IsScroller, bool IsCanvas, bool HasClip, bool HasFixedSize);
 
 /// <summary>One screen at one window width: its WidthStates state and every visible text.</summary>
 /// <param name="VisibleLeft">SVA-21 PR B. Left edge of the page's visible area (its scroller's viewport), in the texts'
@@ -308,14 +327,77 @@ public static class QaLayoutProbeAnalysis
         if (text.Area is not { } area || !double.IsFinite(area.Y) || !double.IsFinite(area.Height)) return null;
         if (area.ScrollsDown)
         {
+            // SVA-73: the scroller's own viewport, not the area: a list whose scrolling is off (it grows and moves with the
+            // page) can sit below the page's fold, where the area is empty, and still be scrolled into view.
+            var shows = double.IsFinite(area.ScrollerShows) ? area.ScrollerShows : area.Height;
             var line = Math.Min(text.Height, text.NaturalLineHeight);
-            return area.Height + Tolerance < line ? $"scroller shows {F(Math.Max(0, area.Height))}, one line needs {F(line)}" : null;
+            return shows + Tolerance < line ? $"scroller shows {F(Math.Max(0, shows))}, one line needs {F(line)}" : null;
         }
 
         var sides = new List<string>();
         Side(sides, "top", area.Y - text.Y);
         Side(sides, "bottom", text.Y + text.Height - (area.Y + Math.Max(0, area.Height)));
         return sides.Count == 0 ? null : $"{string.Join(", ", sides)} of the visible height {F(Math.Max(0, area.Height))}";
+    }
+
+    /// <summary>
+    /// SVA-73. How tall the nearest scroller that moves the text down shows: its viewport, cut by the scrollers outside it
+    /// up to the next one that also scrolls down (which can bring it into view, so it cuts nothing), and by the page's
+    /// height when none does. A scroller inside it whose scrolling is off is part of what it scrolls, so where it sits does
+    /// not count (below the fold it can still be scrolled to), only its own height: squeezed, it still hides the text.
+    /// NaN when no scroller moves the text down.
+    /// </summary>
+    public static double ScrollerShows(IReadOnlyList<QaLayoutScroller> innerToOuter, double pageHeight)
+    {
+        ArgumentNullException.ThrowIfNull(innerToOuter);
+        var nearest = -1;
+        var inner = double.PositiveInfinity;
+        for (var i = 0; i < innerToOuter.Count && nearest < 0; i++)
+        {
+            if (innerToOuter[i].ScrollsDown) nearest = i;
+            else inner = Math.Min(inner, innerToOuter[i].ViewportHeight);
+        }
+
+        if (nearest < 0) return double.NaN;
+        var (top, bottom) = (innerToOuter[nearest].Top, innerToOuter[nearest].Top + innerToOuter[nearest].ViewportHeight);
+        var outerScrolls = false;
+        for (var i = nearest + 1; i < innerToOuter.Count; i++)
+        {
+            if (innerToOuter[i].ScrollsDown)
+            {
+                outerScrolls = true;
+                break;
+            }
+
+            top = Math.Max(top, innerToOuter[i].Top);
+            bottom = Math.Min(bottom, innerToOuter[i].Top + innerToOuter[i].ViewportHeight);
+        }
+
+        if (!outerScrolls)
+        {
+            top = Math.Max(top, 0);
+            bottom = Math.Min(bottom, pageHeight);
+        }
+
+        return Math.Min(bottom - top, inner);
+    }
+
+    /// <summary>
+    /// SVA-73. Which ancestor (innermost first) cuts what sticks out of a text: the nearest with a Clip, or with a fixed size
+    /// unless it is a Canvas, which draws its children past its bounds (a chart's axis label centred on the base line).
+    /// A scroller ends the search. -1 when none does.
+    /// </summary>
+    public static int CuttingAncestor(IReadOnlyList<QaLayoutAncestor> innerToOuter)
+    {
+        ArgumentNullException.ThrowIfNull(innerToOuter);
+        for (var i = 0; i < innerToOuter.Count; i++)
+        {
+            var ancestor = innerToOuter[i];
+            if (ancestor.IsScroller) return -1;
+            if (ancestor.HasClip || (ancestor.HasFixedSize && !ancestor.IsCanvas)) return i;
+        }
+
+        return -1;
     }
 
     private static void Side(List<string> sides, string name, double overflow)
@@ -325,12 +407,15 @@ public static class QaLayoutProbeAnalysis
 
     /// <summary>
     /// Both rectangles share more than <see cref="Tolerance"/> DIPs on each axis. SVA-73: two texts in different scrollers
-    /// (or one in none) are compared by the part of each that shows, since what is scrolled away covers nothing.
+    /// (or one in none) are compared by the part of each that shows, since what is scrolled away covers nothing. A text
+    /// behind a modal layer and one that is not never overlap: the layer is drawn over the inert page by design. Two texts
+    /// on the same side of it are still compared.
     /// </summary>
     public static bool Overlaps(QaLayoutText a, QaLayoutText b)
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
+        if (a.BehindModal != b.BehindModal) return false;
         var clip = a.Area is not null && b.Area is not null && !string.Equals(a.Area.ScrollerPath, b.Area.ScrollerPath, StringComparison.Ordinal);
         var (first, second) = (Box(a, clip), Box(b, clip));
         var x = Math.Min(first.Right, second.Right) - Math.Max(first.Left, second.Left);

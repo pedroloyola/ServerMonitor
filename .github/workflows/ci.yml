@@ -70,11 +70,12 @@ jobs:
 
       # SVA-21 / SVA-73 (informational): every screen the probe knows at text scale 100/150/200/225 % in three languages,
       # on the Debug build above, several launches at a time. It changes the session text scale, which is why it runs only
-      # here, on a disposable GitHub-hosted runner (the script refuses anywhere else). Never fails the job; bounded to 3 minutes.
+      # here, on a disposable GitHub-hosted runner (the script refuses anywhere else). Never fails the job; bounded to 4
+      # minutes, over a minute above the script's own budget.
       - name: Layout probe (informational)
         if: ${{ success() }}
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $exe = Get-ChildItem -Path src/ServerMonitor.App/bin/x64/Debug -Recurse -Filter ServerMonitor.App.exe |
