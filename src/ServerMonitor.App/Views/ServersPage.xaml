@@ -261,15 +261,17 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <VisualStateManager.VisualStateGroups>
+            <!-- SVA-73: the width compared is divided by the Windows text size, so a larger text gets the narrower
+                 layout (Mid, then the stacked rows) before the table's fixed columns run into each other. 100 % unchanged. -->
             <VisualStateGroup x:Name="WidthStates">
                 <VisualState x:Name="Wide">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="1040" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" ScalesWithText="True" MinWidth="1040" />
                     </VisualState.StateTriggers>
                 </VisualState>
                 <VisualState x:Name="Mid">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="900" MaxWidth="1040" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" ScalesWithText="True" MinWidth="900" MaxWidth="1040" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="ServersRepeater.ItemTemplate" Value="{StaticResource ServerRowMidTemplate}" />
@@ -280,7 +282,7 @@
                 </VisualState>
                 <VisualState x:Name="Stacked">
                     <VisualState.StateTriggers>
-                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="640" MaxWidth="900" />
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" ScalesWithText="True" MinWidth="640" MaxWidth="900" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="ServersRepeater.ItemTemplate" Value="{StaticResource ServerRowStackedTemplate}" />
@@ -289,12 +291,27 @@
                 </VisualState>
                 <VisualState x:Name="StackedCompact">
                     <VisualState.StateTriggers>
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" ScalesWithText="True" MinWidth="0" MaxWidth="640" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="ServersRepeater.ItemTemplate" Value="{StaticResource ServerRowStackedTemplate}" />
+                        <Setter Target="TableHeader.Visibility" Value="Collapsed" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+            <!-- SVA-73: the page margins follow the real width, as in Settings: a larger text size changes the rows, not the margins. -->
+            <VisualStateGroup x:Name="MarginStates">
+                <VisualState x:Name="WideMargins">
+                    <VisualState.StateTriggers>
+                        <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="640" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+                <VisualState x:Name="CompactMargins">
+                    <VisualState.StateTriggers>
                         <primitives:SaContentWidthTrigger Source="{Binding ElementName=PageViewport}" MinWidth="0" MaxWidth="640" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="PageRoot.Padding" Value="{StaticResource SaScrollPagePaddingCompact}" />
-                        <Setter Target="ServersRepeater.ItemTemplate" Value="{StaticResource ServerRowStackedTemplate}" />
-                        <Setter Target="TableHeader.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>

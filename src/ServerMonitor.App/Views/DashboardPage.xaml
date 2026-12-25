@@ -405,11 +405,11 @@
                         <!-- 156 high (B6): label 20 · count row 47 · chips 23, gap 8, inside pad 24 + border. -->
                         <Border Style="{StaticResource SaGlassSurfaceStyle}" MinHeight="156">
                             <StackPanel Spacing="{StaticResource SaSpace8}" AutomationProperties.AccessibilityView="Raw">
-                                <StackPanel Orientation="Horizontal" Spacing="7" Height="20">
+                                <StackPanel Orientation="Horizontal" Spacing="7" MinHeight="20">
                                     <!-- 112:1012: neutral #A6A6A6 in both themes (B4); decorative, never a state. -->
                                     <Ellipse Width="{StaticResource SaStatusDotSize}" Height="{StaticResource SaStatusDotSize}"
                                              VerticalAlignment="Center" Fill="{ThemeResource SaHealthLabelDotBrush}" />
-                                    <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="OverviewHealthLabel" Style="{StaticResource SaPageSubtitleTextStyle}" VerticalAlignment="Center" />
+                                    <TextBlock x:Uid="OverviewHealthLabel" Style="{StaticResource SaPageSubtitleTextStyle}" VerticalAlignment="Center" />
                                 </StackPanel>
                                 <!-- 112:1014: "4" + 8 + "de 6 saudáveis" + 8 + spacer + 8 + the 213 bar (B5). UI.10 F05 (H02, Figma 112:1017
                                      Fill): the spacer takes the free width, so the bar ends at the card's right padding instead of
@@ -446,9 +446,11 @@
                                         </ItemsRepeater.Layout>
                                     </ItemsRepeater>
                                 </Grid>
+                                <!-- SVA-73: one line of chips as before; a larger Windows text size starts a second line
+                                     instead of running past the card (and under the priority card next to it). -->
                                 <ItemsRepeater MinHeight="23" ItemsSource="{x:Bind ViewModel.HealthChips, Mode=OneWay}" ItemTemplate="{StaticResource HealthChipTemplate}">
                                     <ItemsRepeater.Layout>
-                                        <StackLayout Orientation="Horizontal" Spacing="{StaticResource SaSpace20}" />
+                                        <primitives:SaWrapLayout Spacing="{StaticResource SaSpace20}" LineSpacing="{StaticResource SaSpace8}" />
                                     </ItemsRepeater.Layout>
                                 </ItemsRepeater>
                             </StackPanel>

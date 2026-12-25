@@ -28,7 +28,7 @@ public sealed class Ui6C2ContractTests
         var track = HistoryPage.RangeTrackWidth(usable, 1);
         Assert.True(track <= usable);
         Assert.True((track - 8 - 4 * 4) / 5 >= 74);
-        Assert.Contains("RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right, SystemTextScale.Shared.Scale)",AppSourceTree.CodeWithoutComments("Views/HistoryPage.xaml.cs"));
+        Assert.Contains("RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right, scale)",AppSourceTree.CodeWithoutComments("Views/HistoryPage.xaml.cs"));
     }
 
     [Theory]
@@ -74,6 +74,19 @@ public sealed class Ui6C2ContractTests
         Assert.Contains("SystemTextScale.Shared.Subscribe(this);", code, StringComparison.Ordinal);
         Assert.Contains("Unloaded += (_, _) => SystemTextScale.Shared.Unsubscribe(this);", code, StringComparison.Ordinal);
         Assert.Contains("void ITextScaleListener.OnTextScaleChanged(double scale) => UpdateRangeTrackWidth();", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // SVA-73: the range items keep the Figma 16 of side padding at 100 %, use 12 above it and 4 from 200 % (the probe
+    // found "30 days" cut at 225 % in a narrow window with 12).
+    [InlineData(1, 16)] [InlineData(0.5, 16)] [InlineData(double.NaN, 16)] [InlineData(1.5, 12)] [InlineData(1.99, 12)]
+    [InlineData(2, 4)] [InlineData(2.25, 4)]
+    public void History_RangeItems_UseLessSidePadding_AboveOneHundredPercent(double scale, double expected)
+    {
+        Assert.Equal(expected, HistoryPage.RangeItemSidePadding(scale));
+        var code = AppSourceTree.CodeWithoutComments("Views/HistoryPage.xaml.cs");
+        Assert.Contains("foreach (var item in RangeItems.Children.OfType<RadioButton>())", code, StringComparison.Ordinal);
+        Assert.Contains("item.Padding = new Thickness(side, item.Padding.Top, side, item.Padding.Bottom);", code, StringComparison.Ordinal);
     }
 
     [Fact]

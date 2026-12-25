@@ -35,8 +35,26 @@ public sealed partial class HistoryPage : Page, ServerMonitor.App.Services.IHist
 
     void ITextScaleListener.OnTextScaleChanged(double scale) => UpdateRangeTrackWidth();
 
-    private void UpdateRangeTrackWidth() =>
-        RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right, SystemTextScale.Shared.Scale);
+    /// <summary>
+    /// SVA-73: the 16 of side padding each range item has at 100 % (Figma) goes down to 12 above 100 % and to 4 from
+    /// 200 %, so the longest label ("30 days") keeps whole inside its item when the track is held to a narrow content
+    /// width at 225 %. The labels are centred, so the smaller padding only shows where a label fills its item.
+    /// </summary>
+    internal static double RangeItemSidePadding(double textScale) => TextScaleSource.Normalize(textScale) switch
+    {
+        >= 2 => 4,
+        > 1 => 12,
+        _ => 16,
+    };
+
+    private void UpdateRangeTrackWidth()
+    {
+        var scale = SystemTextScale.Shared.Scale;
+        RangeTrack.Width = RangeTrackWidth(ActualWidth - PageRoot.Padding.Left - PageRoot.Padding.Right, scale);
+        var side = RangeItemSidePadding(scale);
+        foreach (var item in RangeItems.Children.OfType<RadioButton>())
+            item.Padding = new Thickness(side, item.Padding.Top, side, item.Padding.Bottom);
+    }
 
     public HistoryViewModel ViewModel { get; }
 

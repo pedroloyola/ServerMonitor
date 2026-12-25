@@ -250,12 +250,21 @@
                               ZoomMode="Disabled"
                               IsTabStop="False"
                               AutomationProperties.AccessibilityView="Raw" />
+                <!-- SVA-73: a long hint at a large Windows text size wraps onto a second line inside the field (the style's
+                     MinHeight lets the field grow); the ellipsis only remains for one word wider than the field. -->
                 <ContentControl x:Name="PlaceholderTextContentPresenter"
                                 VerticalAlignment="Center"
+                                HorizontalContentAlignment="Stretch"
                                 Content="{TemplateBinding PlaceholderText}"
                                 Foreground="{ThemeResource SaTextSecondaryBrush}"
                                 IsHitTestVisible="False"
-                                IsTabStop="False" />
+                                IsTabStop="False">
+                    <ContentControl.ContentTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextWrapping="WrapWholeWords" TextTrimming="CharacterEllipsis" />
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
             </Grid>
             <!-- Final c1 (Prism F-3): the ring's brush comes from the style (SaFieldChrome) - an error style keeps the danger edge. -->
             <Border x:Name="FocusRing"
@@ -324,7 +333,9 @@
     <Style x:Key="SaPasswordBoxStyle" TargetType="PasswordBox">
         <Setter Property="Template" Value="{StaticResource SaPasswordBoxTemplate}" />
         <Setter Property="primitives:SaFieldChrome.FocusRingBrush" Value="{ThemeResource SaFocusRingBrush}" />
-        <Setter Property="Height" Value="40" />
+        <!-- SVA-73: MinHeight, not Height, so a hint that wraps at a large Windows text size stays inside the field. One
+             line is never taller than 40 (the text fields' height), so a field with a one-line hint keeps 40 at every size. -->
+        <Setter Property="MinHeight" Value="40" />
         <Setter Property="Padding" Value="14,0,44,0" />
         <Setter Property="CornerRadius" Value="{StaticResource SaRadiusControl}" />
         <Setter Property="Background" Value="{ThemeResource SaInputFillBrush}" />

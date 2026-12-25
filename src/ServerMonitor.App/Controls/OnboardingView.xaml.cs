@@ -61,7 +61,8 @@ public sealed partial class OnboardingView : UserControl
         BackButton.IsTabStop = BackButton.IsHitTestVisible = step != 1;
         AutomationProperties.SetAccessibilityView(BackButton, step == 1 ? AccessibilityView.Raw : AccessibilityView.Content);
         NextButton.Content = Text(step == 1 ? "OnboardingStart.Content" : step == 2 ? "OnboardingContinue.Content" : "OnboardingExplore.Content");
-        NextButton.Style = (Style)Application.Current.Resources[step == 3 ? "SaOnboardingSecondaryButtonStyle" : "SaOnboardingPrimaryButtonStyle"];
+        // SVA-73: the view's own growing variants (44 as the minimum), never the app's fixed-height ones.
+        NextButton.Style = (Style)Resources[step == 3 ? "OnboardingGrowingSecondaryButtonStyle" : "OnboardingGrowingPrimaryButtonStyle"];
         var dots = new[] { Dot1, Dot2, Dot3 };
         UpdateDots(dots, step, animate: stepChanged && IsLoaded && !MotionPolicy.IsReduced);
         ProgressText.Text = string.Format(Text("OnboardingProgressFormat"), step);
