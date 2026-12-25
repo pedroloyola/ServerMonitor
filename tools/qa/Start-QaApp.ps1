@@ -69,11 +69,11 @@ function Get-QaLaunchRefusal([string[]]$arguments) {
     $reduced = @($qa | Where-Object { Test-IsFlagOccurrence $_ '--qa-reduced-motion' })
     if (@($reduced | Where-Object { $_ -cne '--qa-reduced-motion' }).Count -gt 0) { return "--qa-reduced-motion takes no value and must be written exactly '--qa-reduced-motion'." }
     if ($reduced.Count -gt 1) { return '--qa-reduced-motion may be given at most once.' }
-    # SVA-21 QaLayoutProbePolicy: no value, at most once, only with --qa-overview and --qa-start=settings (mirrors the app's exit-3 refusal).
+    # SVA-21 / SVA-73 QaLayoutProbePolicy: no value, at most once, only on a launch the probe has screens for (mirrors the app's exit-3 refusal).
     $probe = @($qa | Where-Object { Test-IsFlagOccurrence $_ '--qa-layout-probe' })
     if (@($probe | Where-Object { $_ -cne '--qa-layout-probe' }).Count -gt 0) { return "--qa-layout-probe takes no value and must be written exactly '--qa-layout-probe'." }
     if ($probe.Count -gt 1) { return '--qa-layout-probe may be given at most once.' }
-    if ($probe.Count -eq 1 -and (($arguments -cnotcontains '--qa-overview') -or @($arguments | Where-Object { Test-IsFlagOccurrence $_ '--qa-start' }).Count -ne 1 -or ($arguments -cnotcontains '--qa-start=settings'))) { return '--qa-layout-probe only applies to --qa-overview with --qa-start=settings.' }
+    if ($probe.Count -eq 1 -and -not (Test-IsLayoutProbeLaunch $arguments)) { return '--qa-layout-probe only applies to one of --qa-overview (with --qa-start=settings, or with --qa-overview-scenario=first-run and no --qa-start), --qa-editor (with its --qa-start), --qa-history, --qa-workloads or --qa-compact (with no --qa-start).' }
     # REL.0D QaSystemCulturePolicy: one culture-shaped value, at most once (mirrors the app's exit-3 refusal).
     $systemCulture = Get-QaCompactValue $arguments '--qa-system-culture'
     if ($systemCulture.Refusal) { return $systemCulture.Refusal }
@@ -84,6 +84,22 @@ function Get-QaLaunchRefusal([string[]]$arguments) {
 }
 
 function Test-IsFlagOccurrence([string]$a, [string]$flag) { $a -ceq $flag -or $a.StartsWith("$flag=", [StringComparison]::Ordinal) }
+
+# QaLayoutProbePolicy.Tour: exactly one of the five harnesses, with the start that one needs.
+function Test-IsLayoutProbeLaunch([string[]]$arguments) {
+    $harness = @('--qa-overview', '--qa-editor', '--qa-history', '--qa-workloads', '--qa-compact' | Where-Object { $arguments -ccontains $_ })
+    if ($harness.Count -ne 1) { return $false }
+    $starts = @($arguments | Where-Object { Test-IsFlagOccurrence $_ '--qa-start' })
+    switch ($harness[0]) {
+        '--qa-overview' {
+            if ($starts.Count -eq 1) { return $starts[0] -ceq '--qa-start=settings' }
+            $scenarios = @($arguments | Where-Object { Test-IsFlagOccurrence $_ '--qa-overview-scenario' })
+            return $starts.Count -eq 0 -and $scenarios.Count -eq 1 -and $scenarios[0] -ceq '--qa-overview-scenario=first-run'
+        }
+        '--qa-editor' { return $starts.Count -eq 1 -and $starts[0].StartsWith('--qa-start=editor-', [StringComparison]::Ordinal) }
+        default { return $starts.Count -eq 0 }
+    }
+}
 
 # QaCompactComposition.TryValue: at most once; 'flag value' (the next argument, not itself a switch) or 'flag=value'.
 function Get-QaCompactValue([string[]]$arguments, [string]$flag) {

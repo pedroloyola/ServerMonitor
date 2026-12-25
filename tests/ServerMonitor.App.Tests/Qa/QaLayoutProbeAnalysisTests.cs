@@ -234,10 +234,64 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Empty(Analyze(wide)); // a capture without the page edge (the default)
     }
 
+    // SVA-73: a page 600 x 400 with a scroller at y 100 that moves its content down.
+    private static readonly QaLayoutArea Page = new(0, 0, 600, 400, ScrollsAcross: false, ScrollsDown: false, ScrollerPath: null);
+    private static readonly QaLayoutArea Scroller = new(0, 100, 600, 300, ScrollsAcross: false, ScrollsDown: true, ScrollerPath: "P/ScrollViewer#S");
+
+    private static string[] KindsIn(QaLayoutArea area, QaLayoutText text) => [.. Analyze(text with { Area = area }).Select(f => f.Kind)];
+
+    [Theory]
+    [InlineData(380, false)]
+    [InlineData(381, false)] // within the tolerance
+    [InlineData(390, true)]
+    [InlineData(-10, true)]
+    public void ATextOutsideTheVisibleHeight_IsPastTheBottom_WhenNothingScrollsToIt(double y, bool past)
+    {
+        Assert.Equal(past ? ["past-bottom"] : [], KindsIn(Page, Text(y: y)));
+        Assert.Empty(KindsIn(Scroller, Text(y: y)));
+    }
+
+    [Fact]
+    public void AScrollerSqueezedUnderOneLine_HidesItsText()
+    {
+        Assert.Empty(KindsIn(Scroller with { Height = 19 }, Text(y: 900)));
+        Assert.Equal(["past-bottom"], KindsIn(Scroller with { Height = 8 }, Text(y: 900)));
+        Assert.Equal("scroller shows 0, one line needs 19", QaLayoutProbeAnalysis.PastBottom(Text() with { Area = Scroller with { Height = -30 } }));
+    }
+
+    [Fact]
+    public void ATextPastTheSide_IsJudgedByItsOwnArea_UnlessAScrollerMovesItAcross()
+    {
+        var text = Text(x: 580, y: 120, width: 100);
+
+        Assert.Equal(["past-page"], KindsIn(Scroller, text));
+        Assert.Empty(KindsIn(Scroller with { ScrollsAcross = true }, text));
+    }
+
+    [Fact]
+    public void TextsInDifferentScrollers_OverlapOnlyWhereBothShow()
+    {
+        var header = Text("header", y: 60, height: 30) with { Area = Page };
+        var scrolledUnder = Text("row", y: 70) with { Area = Scroller };
+        var shown = Text("tall", y: 90, height: 30) with { Area = Page };
+
+        Assert.Empty(Analyze(header, scrolledUnder));
+        Assert.Single(Analyze(shown, Text("row", y: 105) with { Area = Scroller }), f => f.Kind == "overlap");
+        // In the same scroller two boxes are compared whole, on screen or not.
+        Assert.Single(Analyze(Text("a", y: 900) with { Area = Scroller }, Text("b", y: 905) with { Area = Scroller }), f => f.Kind == "overlap");
+    }
+
+    [Fact]
+    public void AFinding_NamesItsScreen()
+    {
+        var finding = Assert.Single(QaLayoutProbeAnalysis.Analyze([new QaLayoutCapture("wide", 1280, null, [Text(trimmed: true)], Screen: "Servers")]));
+        Assert.Equal("Servers", finding.Screen);
+    }
+
     [Fact]
     public void TheReportSchema_NamesTheNewKind()
     {
-        Assert.Equal("serveralyzer.qa.layout-probe/3", QaLayoutProbeReport.SchemaId);
+        Assert.Equal("serveralyzer.qa.layout-probe/4", QaLayoutProbeReport.SchemaId);
     }
 
     /// <summary>The first hosted run of the parent check: a NaN field made the serializer throw, so no report at all.</summary>
@@ -255,5 +309,88 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.True(double.IsNaN(read.ClipX));
         Assert.Null(read.ClipPath);
         Assert.True(double.IsNaN(Assert.Single(back.Captures).VisibleLeft));
+    }
+    /// <summary>SVA-73: the width decides the layout state, so it must match within 1 DIP, wider or narrower.</summary>
+    [Theory]
+    [InlineData(1280, 1280, true)]
+    [InlineData(1280, 1280.6, true)]
+    [InlineData(1280, 1279.2, true)]
+    [InlineData(1280, 1008, false)]
+    [InlineData(640, 642, false)]
+    [InlineData(1280, double.NaN, false)]
+    public void TheWidth_IsReachedOnlyWithinTheTolerance(double requested, double actual, bool reached) =>
+        Assert.Equal(reached, QaLayoutProbeAnalysis.WidthReached(requested, actual));
+
+    /// <summary>
+    /// SVA-73: run 51360420163 had 640x930 for 640x900 (the caption band, content in the title bar). Taller passes and is
+    /// recorded; shorter (a window cut down by the display, 779 in run 51357245336) is an error.
+    /// </summary>
+    [Theory]
+    [InlineData(900, 900, true)]
+    [InlineData(900, 930, true)]
+    [InlineData(704, 734, true)]
+    [InlineData(900, 899.2, true)]
+    [InlineData(900, 898.5, false)]
+    [InlineData(900, 779, false)]
+    [InlineData(900, 721, false)]
+    [InlineData(900, double.NaN, false)]
+    [InlineData(900, double.PositiveInfinity, false)]
+    public void TheHeight_IsReachedWhenAtLeastTheRequest(double requested, double actual, bool reached) =>
+        Assert.Equal(reached, QaLayoutProbeAnalysis.HeightReached(requested, actual));
+
+    /// <summary>SVA-73: the sidebar is a rail, so empty, only below the breakpoint of the width really measured.</summary>
+    [Theory]
+    [InlineData(true, 640, true)]
+    [InlineData(true, 1039, true)]
+    [InlineData(true, 1040, false)]
+    [InlineData(true, 1280, false)]
+    [InlineData(true, double.NaN, false)]
+    [InlineData(false, 640, false)]
+    public void NoText_IsAcceptedOnlyForTheRail_BelowTheBreakpoint(bool rail, double width, bool accepted) =>
+        Assert.Equal(accepted, QaLayoutProbeAnalysis.AcceptsNoText(rail, width, 1040));
+
+    [Fact]
+    public void ACrash_KeepsTypeHResultAndFrames_NeverTheMessage()
+    {
+        Exception thrown;
+        try
+        {
+            try
+            {
+                throw new InvalidOperationException("Servidor casa-01 at 10.0.0.5");
+            }
+            catch (Exception inner)
+            {
+                throw new System.Runtime.InteropServices.COMException("Painel Visão geral", inner);
+            }
+        }
+        catch (Exception outer)
+        {
+            thrown = outer;
+        }
+
+        var crash = QaLayoutProbeCrash.From(thrown, "xaml", "FirstRun.2 Wide", "2026-01-01T00:00:00Z");
+        var json = System.Text.Json.JsonSerializer.Serialize(crash, QaLayoutProbeReport.JsonOptions);
+
+        Assert.Equal(QaLayoutProbeCrash.SchemaId, crash.Schema);
+        Assert.Equal(2, crash.Exceptions.Count);
+        Assert.Equal("System.Runtime.InteropServices.COMException", crash.Exceptions[0].Type);
+        Assert.Equal("0x80004005", crash.Exceptions[0].HResult);
+        Assert.Equal("System.InvalidOperationException", crash.Exceptions[1].Type);
+        Assert.Equal("0x80131509", crash.Exceptions[1].HResult);
+        Assert.NotEmpty(crash.Exceptions[0].Frames);
+        Assert.All(crash.Exceptions.SelectMany(e => e.Frames), frame => Assert.StartsWith("at ", frame, StringComparison.Ordinal));
+        Assert.DoesNotContain("casa-01", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("10.0.0.5", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Painel", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACrashWithNoException_StillNamesItsSourceAndStage()
+    {
+        var crash = QaLayoutProbeCrash.From(null, "appdomain", null, "2026-01-01T00:00:00Z");
+        Assert.Empty(crash.Exceptions);
+        Assert.Equal("appdomain", crash.Source);
+        Assert.Equal("0xC000027B", QaLayoutProbeCrashException.Hex(unchecked((int)0xC000027B)));
     }
 }

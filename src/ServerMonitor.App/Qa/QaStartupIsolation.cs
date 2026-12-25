@@ -139,7 +139,7 @@ internal static partial class QaStartupIsolation
         // REL.0D: --qa-system-culture takes one culture-shaped value, at most once (never a silent default).
         if (QaSystemCulturePolicy.Refusal(commandLineArgs) is { } systemCultureRefusal) return systemCultureRefusal;
 
-        // SVA-21 PR 0: --qa-layout-probe takes no value, at most once, only with --qa-overview and --qa-start=settings.
+        // SVA-21 / SVA-73: --qa-layout-probe takes no value, at most once, only on a launch the probe has screens for.
         if (QaLayoutProbePolicy.Refusal(commandLineArgs) is { } layoutProbeRefusal) return layoutProbeRefusal;
 
         // UI.7 B-23: the editor harness's own modifiers - exact values, only next to --qa-editor, which needs --qa-backup.

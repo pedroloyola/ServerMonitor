@@ -288,8 +288,8 @@ public sealed partial class StartQaAppScriptTests
     }
 
     /// <summary>
-    /// SVA-21 PR 0: --qa-layout-probe is decided by the launcher exactly as by the app - no value, at most once, only on the
-    /// overview harness started on Settings. Every pair of tokens on the overview launch (one --qa-start at most: the
+    /// SVA-21 PR 0, SVA-73: --qa-layout-probe is decided by the launcher exactly as by the app - no value, at most once, only
+    /// on a launch the probe has screens for. Every pair of tokens on the overview launch (one --qa-start at most: the
     /// launcher leaves the other shell-modifier rules to the app), and each probe form next to another harness.
     /// </summary>
     [Fact]
@@ -313,6 +313,16 @@ public sealed partial class StartQaAppScriptTests
             {
                 corpus.Add(["--qa-health", first]);
                 corpus.Add(["--qa-history", first, "--qa-ui-language=en-US"]);
+                corpus.Add(["--qa-workloads", first]);
+                corpus.Add(["--qa-compact", first]);
+                corpus.Add(["--qa-history", "--qa-workloads", first]);
+                corpus.Add(["--qa-compact", "--qa-start=settings", first]);
+                corpus.Add(["--qa-editor", "--qa-backup=ok", first]);
+                corpus.Add(["--qa-editor", "--qa-backup=ok", "--qa-start=editor-add", first]);
+                corpus.Add(["--qa-editor", "--qa-backup=ok", "--qa-editor-seed=direct", "--qa-start=editor-edit:1", first]);
+                corpus.Add(["--qa-overview", "--qa-backup=ok", "--qa-overview-scenario=first-run", first]);
+                corpus.Add(["--qa-overview", "--qa-backup=ok", "--qa-overview-scenario=detail", first]);
+                corpus.Add(["--qa-overview", "--qa-backup=ok", "--qa-overview-scenario=detail", "--qa-start=settings", first]);
             }
         }
 

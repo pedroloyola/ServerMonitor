@@ -34,22 +34,46 @@ public sealed record QaLayoutText(
     double ClipY = double.NaN,
     double ClipWidth = double.NaN,
     double ClipHeight = double.NaN,
-    string? ClipPath = null);
+    string? ClipPath = null,
+    QaLayoutArea? Area = null);
 
-/// <summary>One window width: the page's WidthStates state and every visible text.</summary>
+/// <summary>
+/// SVA-73. The part of the screen a text can show in: the screen's own bounds cut by the viewport of every scroller around
+/// the text, in the texts' coordinates.
+/// </summary>
+/// <param name="ScrollsAcross">A scroller around the text moves it sideways, so being past the area's side is not a cut.</param>
+/// <param name="ScrollsDown">The same up and down.</param>
+/// <param name="ScrollerPath">The nearest scroller around the text (element names only); null when there is none.</param>
+public sealed record QaLayoutArea(
+    double X,
+    double Y,
+    double Width,
+    double Height,
+    bool ScrollsAcross,
+    bool ScrollsDown,
+    string? ScrollerPath);
+
+/// <summary>One screen at one window width: its WidthStates state and every visible text.</summary>
 /// <param name="VisibleLeft">SVA-21 PR B. Left edge of the page's visible area (its scroller's viewport), in the texts'
 /// coordinates; NaN when the probe could not find it.</param>
 /// <param name="VisibleWidth">Width of that area. Horizontal scrolling is off, so whatever ends past it is cut.</param>
+/// <param name="ClientWidthDips">SVA-73. The window content's real width when the screen was measured: a window larger than
+/// the display is cut down by Windows, so <paramref name="WindowWidthDips"/> is only what was asked for.</param>
+/// <param name="ClientHeightDips">The same for the height.</param>
 public sealed record QaLayoutCapture(
     string Width,
     double WindowWidthDips,
     string? WidthState,
     IReadOnlyList<QaLayoutText> Texts,
     double VisibleLeft = double.NaN,
-    double VisibleWidth = double.NaN);
+    double VisibleWidth = double.NaN,
+    string Screen = "",
+    double ClientWidthDips = double.NaN,
+    double ClientHeightDips = double.NaN);
 
-/// <summary>One finding. Kinds: trimmed, clipped-vertically, clipped-by-parent, cramped-line, overlap, past-page.</summary>
-public sealed record QaLayoutFinding(string Width, string Kind, string Path, string Detail);
+/// <summary>One finding. Kinds: trimmed, clipped-vertically, clipped-by-parent, cramped-line, overlap, past-page,
+/// past-bottom (SVA-73).</summary>
+public sealed record QaLayoutFinding(string Width, string Kind, string Path, string Detail, string Screen = "");
 
 /// <summary>The --qa-layout-probe report (layout-probe.json).</summary>
 public sealed record QaLayoutProbeReport(
@@ -61,7 +85,7 @@ public sealed record QaLayoutProbeReport(
     IReadOnlyList<QaLayoutFinding> Findings,
     string? Error)
 {
-    public const string SchemaId = "serveralyzer.qa.layout-probe/3";
+    public const string SchemaId = "serveralyzer.qa.layout-probe/4";
 
     /// <summary>How the report is written: indented, and a NaN (a text with no clipping ancestor, or one that wraps) is
     /// written as "NaN" instead of failing the whole report.</summary>
@@ -70,6 +94,53 @@ public sealed record QaLayoutProbeReport(
         WriteIndented = true,
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
+}
+
+/// <summary>
+/// SVA-73. What the probe records when the app dies of an unhandled exception (layout-probe-crash.json, next to where the
+/// report would have gone): the screen and width being measured, and each exception's type, HRESULT and stack frames.
+/// Never a message: one can carry interface text.
+/// </summary>
+public sealed record QaLayoutProbeCrash(
+    string Schema,
+    string GeneratedAtUtc,
+    string Source,
+    string? Stage,
+    IReadOnlyList<QaLayoutProbeCrashException> Exceptions)
+{
+    public const string SchemaId = "serveralyzer.qa.layout-probe-crash/1";
+    public const string FileName = "layout-probe-crash.json";
+
+    /// <summary>How deep the inner exceptions are followed.</summary>
+    public const int MaxDepth = 8;
+
+    public static QaLayoutProbeCrash From(Exception? exception, string source, string? stage, string generatedAtUtc)
+    {
+        var chain = new List<QaLayoutProbeCrashException>();
+        for (var current = exception; current is not null && chain.Count < MaxDepth; current = current.InnerException)
+        {
+            chain.Add(QaLayoutProbeCrashException.From(current));
+        }
+
+        return new(SchemaId, generatedAtUtc, source, stage, chain);
+    }
+}
+
+/// <summary>One exception of a crash: its type, its HRESULT as 0x and eight hex digits, and the "at ..." frames only.</summary>
+public sealed record QaLayoutProbeCrashException(string Type, string HResult, IReadOnlyList<string> Frames)
+{
+    public static QaLayoutProbeCrashException From(Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        var frames = (exception.StackTrace ?? string.Empty)
+            .Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.StartsWith("at ", StringComparison.Ordinal))
+            .ToList();
+        return new(exception.GetType().FullName ?? exception.GetType().Name, Hex(exception.HResult), frames);
+    }
+
+    public static string Hex(int code) => "0x" + code.ToString("X8", CultureInfo.InvariantCulture);
 }
 
 /// <summary>
@@ -105,39 +176,69 @@ public static class QaLayoutProbeAnalysis
         return text.RequiredHeightAtTightWidth > text.Height + Tolerance && text.RequiredHeight <= text.Height + Tolerance;
     }
 
+    /// <summary>
+    /// SVA-73. The content really has the width the probe asked for (within <see cref="Tolerance"/>): the width decides the
+    /// layout state. A display smaller than the window makes Windows cut it down; a screen measured at another width is an
+    /// error, never a result.
+    /// </summary>
+    public static bool WidthReached(double requestedDips, double actualDips) =>
+        double.IsFinite(actualDips) && Math.Abs(actualDips - requestedDips) <= Tolerance;
+
+    /// <summary>
+    /// SVA-73. The content is at least as tall as asked (within <see cref="Tolerance"/>). Taller is accepted, since the
+    /// report records the real height; shorter is a window cut down by the display, an error.
+    /// </summary>
+    public static bool HeightReached(double requestedDips, double actualDips) =>
+        double.IsFinite(actualDips) && actualDips >= requestedDips - Tolerance;
+
+    /// <summary>
+    /// SVA-73. A screen with no text is accepted only for the sidebar's icon rail, and only at the width really measured:
+    /// under <paramref name="railBreakpoint"/>. At any wider window no text is still an error.
+    /// </summary>
+    public static bool AcceptsNoText(bool iconRailWhenNarrow, double clientWidthDips, double railBreakpoint) =>
+        iconRailWhenNarrow && double.IsFinite(clientWidthDips) && clientWidthDips < railBreakpoint;
+
     public static IReadOnlyList<QaLayoutFinding> Analyze(IReadOnlyList<QaLayoutCapture> captures)
     {
         ArgumentNullException.ThrowIfNull(captures);
         var findings = new List<QaLayoutFinding>();
         foreach (var capture in captures)
         {
+            void Add(string kind, string path, string detail) => findings.Add(new(capture.Width, kind, path, detail, capture.Screen));
+
             var texts = capture.Texts.Where(IsMeasurable).ToList();
             foreach (var text in texts)
             {
                 if (text.IsTextTrimmed)
                 {
-                    findings.Add(new(capture.Width, "trimmed", text.Path, $"width {F(text.Width)}"));
+                    Add("trimmed", text.Path, $"width {F(text.Width)}");
                 }
 
                 // A MaxLines text is meant to stop growing; its cut is the 'trimmed' finding above, not a clip.
                 if (text.MaxLines == 0 && text.RequiredHeight > text.Height + Tolerance)
                 {
-                    findings.Add(new(capture.Width, "clipped-vertically", text.Path, $"needs {F(text.RequiredHeight)}, has {F(text.Height)}"));
+                    Add("clipped-vertically", text.Path, $"needs {F(text.RequiredHeight)}, has {F(text.Height)}");
                 }
 
                 if (OutsideParent(text) is { } outside)
                 {
-                    findings.Add(new(capture.Width, "clipped-by-parent", text.Path, $"{outside} of {text.ClipPath}"));
+                    Add("clipped-by-parent", text.Path, $"{outside} of {text.ClipPath}");
                 }
 
                 if (text.LineHeight > 0 && text.LineHeight < text.NaturalLineHeight * CrampedRatio)
                 {
-                    findings.Add(new(capture.Width, "cramped-line", text.Path, $"line {F(text.LineHeight)}, natural {F(text.NaturalLineHeight)}"));
+                    Add("cramped-line", text.Path, $"line {F(text.LineHeight)}, natural {F(text.NaturalLineHeight)}");
                 }
 
-                if (PastPage(text, capture.VisibleLeft, capture.VisibleWidth) is { } past)
+                var (left, across) = text.Area is { } area ? (area.X, area.Width) : (capture.VisibleLeft, capture.VisibleWidth);
+                if (text.Area is not { ScrollsAcross: true } && PastPage(text, left, across) is { } past)
                 {
-                    findings.Add(new(capture.Width, "past-page", text.Path, $"{past} of the visible width {F(capture.VisibleWidth)}"));
+                    Add("past-page", text.Path, $"{past} of the visible width {F(across)}");
+                }
+
+                if (PastBottom(text) is { } below)
+                {
+                    Add("past-bottom", text.Path, below);
                 }
             }
 
@@ -147,7 +248,7 @@ public static class QaLayoutProbeAnalysis
                 {
                     if (Overlaps(texts[i], texts[j]))
                     {
-                        findings.Add(new(capture.Width, "overlap", texts[i].Path, texts[j].Path));
+                        Add("overlap", texts[i].Path, texts[j].Path);
                     }
                 }
             }
@@ -196,19 +297,53 @@ public static class QaLayoutProbeAnalysis
         return sides.Count == 0 ? null : string.Join(", ", sides);
     }
 
+    /// <summary>
+    /// SVA-73. A text nobody can bring into view up and down: with no scroller moving it, its box sticks out of the visible
+    /// area by more than <see cref="Tolerance"/>; inside a scroller, the viewport itself is lower than one line of the text
+    /// (the rows around it took the room). Null when it can be read or the area is unknown.
+    /// </summary>
+    public static string? PastBottom(QaLayoutText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (text.Area is not { } area || !double.IsFinite(area.Y) || !double.IsFinite(area.Height)) return null;
+        if (area.ScrollsDown)
+        {
+            var line = Math.Min(text.Height, text.NaturalLineHeight);
+            return area.Height + Tolerance < line ? $"scroller shows {F(Math.Max(0, area.Height))}, one line needs {F(line)}" : null;
+        }
+
+        var sides = new List<string>();
+        Side(sides, "top", area.Y - text.Y);
+        Side(sides, "bottom", text.Y + text.Height - (area.Y + Math.Max(0, area.Height)));
+        return sides.Count == 0 ? null : $"{string.Join(", ", sides)} of the visible height {F(Math.Max(0, area.Height))}";
+    }
+
     private static void Side(List<string> sides, string name, double overflow)
     {
         if (overflow > Tolerance) sides.Add($"{name} +{F(overflow)}");
     }
 
-    /// <summary>Both rectangles share more than <see cref="Tolerance"/> DIPs on each axis.</summary>
+    /// <summary>
+    /// Both rectangles share more than <see cref="Tolerance"/> DIPs on each axis. SVA-73: two texts in different scrollers
+    /// (or one in none) are compared by the part of each that shows, since what is scrolled away covers nothing.
+    /// </summary>
     public static bool Overlaps(QaLayoutText a, QaLayoutText b)
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(b);
-        var x = Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X);
-        var y = Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y);
+        var clip = a.Area is not null && b.Area is not null && !string.Equals(a.Area.ScrollerPath, b.Area.ScrollerPath, StringComparison.Ordinal);
+        var (first, second) = (Box(a, clip), Box(b, clip));
+        var x = Math.Min(first.Right, second.Right) - Math.Max(first.Left, second.Left);
+        var y = Math.Min(first.Bottom, second.Bottom) - Math.Max(first.Top, second.Top);
         return x > Tolerance && y > Tolerance;
+    }
+
+    private static (double Left, double Top, double Right, double Bottom) Box(QaLayoutText text, bool clip)
+    {
+        var (left, top, right, bottom) = (text.X, text.Y, text.X + text.Width, text.Y + text.Height);
+        return clip && text.Area is { } area
+            ? (Math.Max(left, area.X), Math.Max(top, area.Y), Math.Min(right, area.X + area.Width), Math.Min(bottom, area.Y + area.Height))
+            : (left, top, right, bottom);
     }
 
     private static bool IsMeasurable(QaLayoutText text) =>
