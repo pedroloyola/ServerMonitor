@@ -6,8 +6,9 @@ using ServerMonitor.App.Views;
 namespace ServerMonitor.App.Tests.Architecture;
 
 /// <summary>
-/// UI.8 fix round c1 (Prism c1 P-1..P-4). P-1: the row is 80 tall (padding 10 + status 18 + gap 8 + metric column FIXED 34
-/// + 10) and the list steps by 88 - computed from the XAML and the tokens, not asserted as a magic number. P-2: where and
+/// UI.8 fix round c1 (Prism c1 P-1..P-4). P-1: the row is 80 tall at 100 % (padding 10 + status 18 + gap 8 + metric
+/// column 34 + 10) and the list steps by 88 - computed from the XAML and the tokens, not asserted as a magic number.
+/// SVA-73: 18, 22 and 34 are minimums, so a larger text size grows the row instead of cramping it. P-2: where and
 /// how focus lands on entering Compact (pure decision + the window's wiring). P-3: the state actions are at least 188 wide,
 /// "Expandir" still hugs. P-4: the name tooltip only when the name is trimmed.
 /// </summary>
@@ -26,9 +27,21 @@ public sealed class Ui8CompactC1Tests
         var metrics = parts[1];
         var columns = metrics.Elements().Where(e => e.Name.LocalName == "StackPanel").ToList();
 
+        Assert.Equal("SaCompactMetrics", metrics.Name.LocalName);
+        Assert.Equal("{StaticResource SaSpace16}", (string?)metrics.Attribute("ColumnSpacing"));
+        Assert.Equal("{StaticResource SaSpace8}", (string?)metrics.Attribute("NarrowColumnSpacing"));
         Assert.Equal(3, columns.Count);
-        Assert.All(columns, column => Assert.Equal("34", (string?)column.Attribute("Height")));
-        Assert.Equal("18", (string?)status.Attribute("Height"));
+        Assert.All(columns, column =>
+        {
+            Assert.Null(column.Attribute("Height"));
+            Assert.Equal("34", (string?)column.Attribute("MinHeight"));
+            Assert.Equal("6", (string?)column.Attribute("Spacing"));
+            var line = Assert.Single(column.Elements(), e => e.Name.LocalName == "SaCompactMetricLine");
+            Assert.Null(line.Attribute("Height"));
+            Assert.Equal("22", (string?)line.Attribute("MinHeight"));
+        });
+        Assert.Null(status.Attribute("Height"));
+        Assert.Equal("18", (string?)status.Attribute("MinHeight"));
         Assert.Equal("{StaticResource SaSpace8}", (string?)content.Attribute("Spacing"));
 
         var vertical = VerticalPadding("SaCompactRowButtonStyle");

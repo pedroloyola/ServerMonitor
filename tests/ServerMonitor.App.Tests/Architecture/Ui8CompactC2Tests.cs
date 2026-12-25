@@ -93,7 +93,7 @@ public sealed partial class Ui8CompactC2Tests
     public void EachMetricColumn_ShowsItsOwnMetric_AndItsBarKnowsUnknownFromZero(int column, string label, string metric)
     {
         var columns = RowButton().Descendants()
-            .Where(e => e.Name.LocalName == "StackPanel" && (string?)e.Attribute("Height") == "34")
+            .Where(e => e.Name.LocalName == "StackPanel" && (string?)e.Attribute("MinHeight") == "34")
             .ToList();
         var cell = Assert.Single(columns, e => ((string?)e.Attribute("Grid.Column") ?? "0") == column.ToString(System.Globalization.CultureInfo.InvariantCulture));
         var texts = cell.Descendants().Where(e => e.Name.LocalName == "TextBlock").ToList();

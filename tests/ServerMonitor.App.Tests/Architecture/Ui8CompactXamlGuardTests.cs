@@ -110,7 +110,10 @@ public sealed partial class Ui8CompactXamlGuardTests
         var drag = Named(window, "CompactDragRegion");
         var expand = Named(window, "CompactExpandButton");
 
-        Assert.Equal("{StaticResource SaCompactButtonStyle}", (string?)expand.Attribute("Style"));
+        // SVA-73: the 36 tier as a minimum (a local style BasedOn it, Height Auto + MinHeight 36 - the F06 rule).
+        Assert.Equal("{StaticResource CompactExpandGrowingButtonStyle}", (string?)expand.Attribute("Style"));
+        var growing = window.Descendants().Single(e => e.Name.LocalName == "Style" && (string?)e.Attribute(AppSourceTree.Xaml + "Key") == "CompactExpandGrowingButtonStyle");
+        Assert.Equal("{StaticResource SaCompactButtonStyle}", (string?)growing.Attribute("BasedOn"));
         Assert.Equal("CompactExpandButton", (string?)expand.Attribute(AppSourceTree.Xaml + "Uid")); // accessible name + tooltip
         Assert.Equal("1", (string?)expand.Attribute("Grid.Column"));                             // outside the drag rectangle
         Assert.Null(drag.Attribute("Grid.Column"));

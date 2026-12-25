@@ -96,7 +96,9 @@ internal sealed class QaCompactCatalog
         Engine(0, "production-postgresql-primary-eu-west-1a.internal.example", 24, 62, 48),
         Engine(1, "kubernetes-worker-node-with-an-unreasonably-long-hostname-07", 46, 71, 88),
         Offline(2, "backup-storage-array-in-the-basement-rack-number-twelve"),
-        Engine(3, "x", 100, 100, 0)
+        Engine(3, "x", 100, 100, 0),
+        // SVA-73: the widest values in all three columns, so the layout probe sees "100%" never cut at 320 and 225 %.
+        Engine(4, "full-01", 100, 100, 100)
     ];
 
     // Eight states in rotation: Healthy, Warning, Critical, Offline (retained), Stale, Unknown, Refreshing, Partial.

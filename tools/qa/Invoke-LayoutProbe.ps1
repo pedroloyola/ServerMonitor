@@ -139,7 +139,7 @@ function Invoke-QaLaunch([string]$launcherPath, [string]$exePath, [string[]]$lau
 }
 # One launch per harness (and per editor start): the app walks that harness's screens by itself. Each launch line below
 # spells its whole combination, so QaLaunchRefusalTests checks every one of them; only the language is added after it.
-$tours = @('overview', 'first-run', 'editor-add', 'editor-import', 'editor-edit', 'history', 'workloads', 'compact')
+$tours = @('overview', 'first-run', 'editor-add', 'editor-import', 'editor-edit', 'history', 'workloads', 'compact', 'compact-long-names')
 function Confirm-QaLaunch([string]$launcherPath, [string]$exePath) {
     Set-StrictMode -Off
     & $launcherPath -Exe $exePath -Arguments '--qa-history' -ValidateOnly
@@ -212,6 +212,8 @@ try {
                     'history'       { $arguments = @('--qa-history', '--qa-layout-probe', '--qa-reduced-motion') }
                     'workloads'     { $arguments = @('--qa-workloads', '--qa-layout-probe', '--qa-reduced-motion') }
                     'compact'       { $arguments = @('--qa-compact', '--qa-layout-probe', '--qa-reduced-motion') }
+                    # SVA-73: the long names and the 100 % row (CPU, RAM and DISCO at 100), reported as Compact.long-names.
+                    'compact-long-names' { $arguments = @('--qa-compact', '--qa-compact-scenario=long-names', '--qa-layout-probe', '--qa-reduced-motion') }
                     default         { throw "NOT MEASURED: unknown tour $($launch.Tour)" }
                 }
                 $arguments += "--qa-ui-language=$($launch.Language)"

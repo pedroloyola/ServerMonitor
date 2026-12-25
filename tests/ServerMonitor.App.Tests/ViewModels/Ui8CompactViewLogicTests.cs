@@ -14,34 +14,38 @@ namespace ServerMonitor.App.Tests.ViewModels;
 /// </summary>
 public sealed class Ui8CompactViewLogicTests
 {
-    // ---- R-3 title strip: measured, priority captions > Expandir > mark > wordmark ----
+    // ---- R-3 title strip: measured; SVA-73 (373:474): the wordmark gives way first, then the button's padding, its text ----
 
     private const double Mark = 23;
     private const double Wordmark = 90;
     private const double ButtonWithText = 100;
 
     [Theory]
-    [InlineData(274, true, true, true)]     // = 23 + 12 + 90 + 12 + 100 + 37 spare: text + mark + wordmark
-    [InlineData(237, true, true, true)]     // exactly the threshold
-    [InlineData(236, false, true, true)]    // one DIP under: icon-only button, everything else stays
-    [InlineData(123, false, true, true)]    // icon 36: mark 23 + 12 + 12 + 36 + wordmark 40
-    [InlineData(122, false, true, false)]   // the wordmark goes first (below its minimum)
-    [InlineData(71, false, true, false)]    // mark + 12 + icon
-    [InlineData(70, false, false, false)]   // the mark goes before the button
-    [InlineData(36, false, false, false)]   // the button itself is never hidden
-    public void TheTitleStrip_YieldsInTheDecidedOrder(double available, bool text, bool mark, bool wordmark)
+    [InlineData(274, true, true, true, false)]    // = 23 + 12 + 90 + 12 + 100 + 37 spare: everything at full size
+    [InlineData(237, true, true, true, false)]    // the full wordmark exactly
+    [InlineData(236, true, true, true, false)]    // one DIP under: the wordmark trims (ellipsis), the button keeps its text
+    [InlineData(187, true, true, true, false)]    // = 23 + 12 + wordmark 40 + 12 + 100: the wordmark at its minimum
+    [InlineData(186, true, true, true, true)]     // then the button narrows its padding (14 to 8: 88 wide)
+    [InlineData(175, true, true, true, true)]     // = 23 + 12 + 40 + 12 + 88
+    [InlineData(174, false, true, true, false)]   // then icon-only 36, and the wordmark has room again
+    [InlineData(123, false, true, true, false)]   // icon 36: mark 23 + 12 + 12 + 36 + wordmark 40
+    [InlineData(122, false, true, false, false)]  // the wordmark collapses below its minimum
+    [InlineData(71, false, true, false, false)]   // mark + 12 + icon
+    [InlineData(70, false, false, false, false)]  // the mark goes before the button
+    [InlineData(36, false, false, false, false)]  // the button itself is never hidden
+    public void TheTitleStrip_YieldsInTheDecidedOrder(double available, bool text, bool mark, bool wordmark, bool narrow)
     {
         var decision = CompactTitleLayout.Decide(available, Mark, Wordmark, ButtonWithText);
 
-        Assert.Equal(new CompactTitleLayout.Decision(text, mark, wordmark), decision);
+        Assert.Equal(new CompactTitleLayout.Decision(text, mark, wordmark, narrow), decision);
     }
 
     [Fact]
     public void TheThreshold_FollowsTheMeasuredText_NotAFixedPixel()
     {
         // A longer translation of "Expandir" (or a larger text scale) moves the threshold with it.
-        Assert.True(CompactTitleLayout.Decide(240, Mark, Wordmark, 100).ShowExpandText);
-        Assert.False(CompactTitleLayout.Decide(240, Mark, Wordmark, 110).ShowExpandText);
+        Assert.True(CompactTitleLayout.Decide(175, Mark, Wordmark, 100).ShowExpandText);
+        Assert.False(CompactTitleLayout.Decide(175, Mark, Wordmark, 110).ShowExpandText);
     }
 
     /// <summary>

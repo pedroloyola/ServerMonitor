@@ -191,9 +191,14 @@ internal static class QaLayoutProbe
             QaLayoutProbeTour.Editor => [new(EditorScreen(), node => node is ServerEditorPage)],
             QaLayoutProbeTour.History => [History("History.data", "Figma"), History("History.unavailable", "DB unavailable")],
             QaLayoutProbeTour.Workloads => [Workloads("Workloads.problems", "Figma (problems)"), Workloads("Workloads.refused", "Docker: permission denied")],
-            _ => [new("Compact", node => node is FrameworkElement { Name: "CompactRoot" })],
+            _ => [new(CompactScreen(), node => node is FrameworkElement { Name: "CompactRoot" })],
         };
     }
+
+    // SVA-73: the Figma scenario is reported as "Compact" (comparable with earlier runs), any other as "Compact.<scenario>".
+    private static string CompactScreen() =>
+        QaShellStartup.Value(Environment.GetCommandLineArgs(), QaCompactComposition.ScenarioFlag) is { } scenario
+            && scenario != QaCompactCatalog.DefaultScenario ? "Compact." + scenario : "Compact";
 
     // "editor-edit:1" is reported as "Editor.edit".
     private static string EditorScreen() =>
@@ -253,8 +258,37 @@ internal static class QaLayoutProbe
 
     private static string? WidthState(FrameworkElement root)
     {
+        if (root.Name == "CompactRoot") return CompactRows(root);
         var content = root is UserControl { Content: FrameworkElement child } ? child : root;
         return VisualStateManager.GetVisualStateGroups(content).FirstOrDefault(g => g.Name == "WidthStates")?.CurrentState?.Name;
+    }
+
+    /// <summary>
+    /// SVA-73: Compact has no WidthStates; its state is the first server row's height and how many rows the list shows
+    /// (its viewport over the row plus the list's 8 step), e.g. "row 80, 6.6 in view".
+    /// </summary>
+    private static string? CompactRows(FrameworkElement root)
+    {
+        if (Find(root, node => node is ScrollViewer { Name: "ListScroller" }) is not ScrollViewer scroller
+            || Find(scroller, node => node is ItemsRepeater { Name: "CompactRepeater" }) is not ItemsRepeater repeater)
+        {
+            return null;
+        }
+
+        FrameworkElement? first = null;
+        var count = VisualTreeHelper.GetChildrenCount(repeater);
+        for (var i = 0; i < count; i++)
+        {
+            if (VisualTreeHelper.GetChild(repeater, i) is not FrameworkElement row || row.ActualHeight <= 0) continue;
+            var y = row.TransformToVisual(repeater).TransformPoint(new Point(0, 0)).Y;
+            if (y < ParkedAt) continue;
+            if (first is null || y < first.TransformToVisual(repeater).TransformPoint(new Point(0, 0)).Y) first = row;
+        }
+
+        if (first is null || scroller.ViewportHeight <= 0) return null;
+        const double Step = 8;
+        var inView = (scroller.ViewportHeight + Step) / (first.ActualHeight + Step);
+        return FormattableString.Invariant($"row {first.ActualHeight:0.#}, {inView:0.0} in view");
     }
 
     // Two settle rounds after the screen is loaded (the resize, then the VisualState setters it triggers), then until three

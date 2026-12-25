@@ -44,7 +44,7 @@ $ModifierFlags = @('--qa-ssh-config', '--qa-ui-language', '--qa-backup', '--qa-p
 $GalleryFlags = @('--qa-components', '--qa-tokens')
 # UI.8 (Atlas c1 A-4): the compact harness's value rules, mirrored from QaCompactComposition / QaShellStartup so the launcher
 # refuses what the app refuses (exit 3) instead of starting it. 'scenario=visible servers', as QaCompactCatalog (tested).
-$CompactScenarios = @('empty=0', 'one=1', 'many=12', 'mixed=8', 'figma=6', 'offline=3', 'stale=3', 'loading=0', 'all-hidden=0', 'config-unavailable=0', 'long-names=4', 'n20=20', 'n100=100', 'n200=200')
+$CompactScenarios = @('empty=0', 'one=1', 'many=12', 'mixed=8', 'figma=6', 'offline=3', 'stale=3', 'loading=0', 'all-hidden=0', 'config-unavailable=0', 'long-names=5', 'n20=20', 'n100=100', 'n200=200')
 $CompactModifiers = @('--qa-compact-scenario', '--qa-compact-start', '--qa-compact-ticker')
 
 function Test-IsHarness([string]$a) { $HarnessFlags -ccontains $a }

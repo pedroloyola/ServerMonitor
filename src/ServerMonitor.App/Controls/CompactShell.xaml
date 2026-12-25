@@ -19,13 +19,16 @@
             </StackPanel>
         </DataTemplate>
         <!-- Row 112:9439: status line 18 (dot 6 · g7 · name * · state Auto min 91 = Figma x277) · g8 · metrics 34 (3 × *, g16)
-             · optional stale cue (R-7). Rows are recycled: no element state, everything bound. -->
+             · optional stale cue (R-7). Rows are recycled: no element state, everything bound. SVA-73: 18, 22 and 34 are
+             MINIMUMS (row 80, step 88 at 100 %); a larger text size grows the lines and the row instead of cramping them.
+             Large text (Figma 05 sec. 15b, 373:474; row 373:521 at 200 %, 373:677 / 373:874 at 225 %, 373:1071 at 320 wide):
+             when a line no longer fits, the three columns put the label above the value (g2), then g6 and the 3 px bar. -->
         <DataTemplate x:Key="CompactServerRowTemplate" x:DataType="vm:CompactServerRowViewModel">
             <controls:ServerTableRowButton Style="{StaticResource SaCompactRowButtonStyle}" Click="OnRowClick"
                                            CommandParameter="{x:Bind ServerId}"
                                            AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
                 <StackPanel Spacing="{StaticResource SaSpace8}">
-                    <Grid Height="18" ColumnSpacing="7">
+                    <Grid MinHeight="18" ColumnSpacing="7">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -34,60 +37,56 @@
                         <primitives:SaStatusIndicator Style="{StaticResource SaStatusDotOnlyStyle}" VerticalAlignment="Center"
                                                       Status="{x:Bind converters:CompactRowStyles.StatusKind(Health), Mode=OneWay}"
                                                       Label="{x:Bind StatusText, Mode=OneWay}" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaControlTextStyle}"
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaControlTextStyle}"
                                    Foreground="{ThemeResource SaTextBrush}" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis"
                                    TextWrapping="NoWrap" MaxLines="1" AutomationProperties.AccessibilityView="Raw"
                                    IsTextTrimmedChanged="OnNameTrimmedChanged" Loaded="OnNameLoaded" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind StatusText, Mode=OneWay}"
+                        <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind StatusText, Mode=OneWay}"
                                    Style="{x:Bind converters:CompactRowStyles.Status(Health), Mode=OneWay}"
                                    TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
-                    <Grid ColumnSpacing="{StaticResource SaSpace16}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <!-- R-4: label column 50 while it fits (value at x54, aligned across the three), then it yields to the
-                             value, which never truncates ("100%" always fits). -->
-                        <!-- Prism c1 P-1: the column is FIXED 34 (112:9445; track at y28, 3 below) - row 80, step 88. -->
-                        <StackPanel Height="34" Spacing="6">
-                            <Grid Height="22" ColumnSpacing="4">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="50" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="CompactMetricCpuLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
-                                           TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind CpuText, Mode=OneWay}" TextWrapping="NoWrap"
+                    <!-- R-4: label slot 50 while it fits (value at x54, aligned across the three), then it yields to the value,
+                         which never truncates ("100%" always fits; the line is measured against it, SaCompactMetricLine).
+                         SVA-73: the band switches the three lines together and narrows g16 to g8 only when 16 does not fit. -->
+                    <!-- Prism c1 P-1: the column is at least 34 (112:9445; track at y28, 3 below) - row 80, step 88 at 100 %. -->
+                    <primitives:SaCompactMetrics ColumnSpacing="{StaticResource SaSpace16}" NarrowColumnSpacing="{StaticResource SaSpace8}">
+                        <StackPanel MinHeight="34" Spacing="6">
+                            <primitives:SaCompactMetricLine MinHeight="22">
+                                <TextBlock x:Uid="CompactMetricCpuLabel" Style="{StaticResource SaCompactMetricLabelTextStyle}" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind CpuText, Mode=OneWay}" TextWrapping="NoWrap"
                                            Style="{x:Bind converters:CompactRowStyles.Value(IsCpuKnown, CpuSeverity, ShowsStaleCue), Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
-                            </Grid>
+                            </primitives:SaCompactMetricLine>
                             <primitives:SaCompactMetricBar Value="{x:Bind converters:CompactRowStyles.BarValue(IsCpuKnown, CpuBarValue), Mode=OneWay}"
                                                            Tone="{x:Bind converters:CompactRowStyles.Tone(IsCpuKnown, CpuSeverity), Mode=OneWay}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Height="34" Spacing="6">
-                            <Grid Height="22" ColumnSpacing="4">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="50" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="CompactMetricMemoryLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
-                                           TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind MemoryText, Mode=OneWay}" TextWrapping="NoWrap"
+                        <StackPanel Grid.Column="1" MinHeight="34" Spacing="6">
+                            <primitives:SaCompactMetricLine MinHeight="22">
+                                <TextBlock x:Uid="CompactMetricMemoryLabel" Style="{StaticResource SaCompactMetricLabelTextStyle}" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind MemoryText, Mode=OneWay}" TextWrapping="NoWrap"
                                            Style="{x:Bind converters:CompactRowStyles.Value(IsMemoryKnown, MemorySeverity, ShowsStaleCue), Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
-                            </Grid>
+                            </primitives:SaCompactMetricLine>
                             <primitives:SaCompactMetricBar Value="{x:Bind converters:CompactRowStyles.BarValue(IsMemoryKnown, MemoryBarValue), Mode=OneWay}"
                                                            Tone="{x:Bind converters:CompactRowStyles.Tone(IsMemoryKnown, MemorySeverity), Mode=OneWay}" />
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Height="34" Spacing="6">
-                            <Grid Height="22" ColumnSpacing="4">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="50" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock primitives:SaTextScale.FixedSlot="True" x:Uid="CompactMetricDiskLabel" VerticalAlignment="Center" Style="{StaticResource SaCompactMetricLabelTextStyle}"
-                                           TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind DiskText, Mode=OneWay}" TextWrapping="NoWrap"
+                        <StackPanel Grid.Column="2" MinHeight="34" Spacing="6">
+                            <primitives:SaCompactMetricLine MinHeight="22">
+                                <TextBlock x:Uid="CompactMetricDiskLabel" Style="{StaticResource SaCompactMetricLabelTextStyle}" TextWrapping="NoWrap"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind DiskText, Mode=OneWay}" TextWrapping="NoWrap"
                                            Style="{x:Bind converters:CompactRowStyles.Value(IsDiskKnown, DiskSeverity, ShowsStaleCue), Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
-                            </Grid>
+                            </primitives:SaCompactMetricLine>
                             <primitives:SaCompactMetricBar Value="{x:Bind converters:CompactRowStyles.BarValue(IsDiskKnown, DiskBarValue), Mode=OneWay}"
                                                            Tone="{x:Bind converters:CompactRowStyles.Tone(IsDiskKnown, DiskSeverity), Mode=OneWay}" />
                         </StackPanel>
-                    </Grid>
+                    </primitives:SaCompactMetrics>
                     <!-- R-7 stale, not offline: clock 12 + "Última atualização há N min" in attention (never colour alone). -->
                     <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind ShowsStaleCue, Mode=OneWay}">
                         <primitives:SaIcon Data="{StaticResource SaIconClock01Data}" Size="12" VerticalAlignment="Center"
@@ -108,17 +107,17 @@
         </Grid.RowDefinitions>
 
         <!-- Fleet summary 112:9434: "6 servidores" Medium 12 · fill · "Atualizado há 8 s" 11 secondary; only with the list. -->
-        <Grid x:Name="SummaryRow" Height="32" Visibility="{x:Bind Presentation.ShowsSummary, Mode=OneWay, FallbackValue=Collapsed}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock primitives:SaTextScale.FixedSlot="True" VerticalAlignment="Center" Style="{StaticResource SaLabelTextStyle}" Foreground="{ThemeResource SaTextBrush}"
-                       Text="{x:Bind Presentation.ServerCountDisplay, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-            <TextBlock primitives:SaTextScale.FixedSlot="True" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource SaHelperTextStyle}"
+        <!-- SVA-73 (373:474): at least 32; one line while both texts fit, else the update time goes under the count (g2). -->
+        <primitives:SaSplitLinePanel x:Name="SummaryRow" MinHeight="32" Spacing="{StaticResource SaSpace12}" LineSpacing="2"
+                                     Visibility="{x:Bind Presentation.ShowsSummary, Mode=OneWay, FallbackValue=Collapsed}">
+            <TextBlock Style="{StaticResource SaLabelTextStyle}" Foreground="{ThemeResource SaTextBrush}"
+                       Text="{x:Bind Presentation.ServerCountDisplay, Mode=OneWay}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                       MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True" />
+            <TextBlock Style="{StaticResource SaHelperTextStyle}"
                        Foreground="{ThemeResource SaTextSecondaryBrush}" Text="{x:Bind Presentation.UpdatedAgoDisplay, Mode=OneWay}"
+                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True"
                        Visibility="{x:Bind Presentation.HasUpdatedAgo, Mode=OneWay, FallbackValue=Collapsed}" />
-        </Grid>
+        </primitives:SaSplitLinePanel>
 
         <!-- R-11: overlay scrollbar, no right gutter; StackLayout spacing 8 (no trailing gap before the footer). -->
         <ScrollViewer x:Name="ListScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled"
