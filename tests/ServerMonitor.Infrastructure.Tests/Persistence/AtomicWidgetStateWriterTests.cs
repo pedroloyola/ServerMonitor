@@ -260,4 +260,111 @@ public sealed class AtomicWidgetStateWriterTests : IDisposable
         Assert.True(File.Exists(_path));
         Assert.Empty(TempFiles());
     }
+
+    // ---- SVA-4: reading back what was last committed --------------------------------------------------
+
+    private byte[] Padded(long length)
+    {
+        Directory.CreateDirectory(_directory);
+        var valid = WidgetStateSerializer.SerializeToUtf8Bytes(Snapshot(WidgetHealth.Healthy, "Home"));
+        var padded = new byte[length];
+        Array.Fill(padded, (byte)' '); // trailing whitespace keeps it valid JSON
+        valid.CopyTo(padded, 0);
+        return padded;
+    }
+
+    [Fact]
+    public async Task Read_back_of_a_missing_file_is_null()
+    {
+        Assert.Null(await NewWriter().TryReadLastWrittenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Read_back_returns_what_was_last_written()
+    {
+        var writer = NewWriter();
+        await writer.WriteAsync(Snapshot(WidgetHealth.Healthy, "Home"), CancellationToken.None);
+        var last = Snapshot(WidgetHealth.Warning, "Garage");
+        await writer.WriteAsync(last, CancellationToken.None);
+
+        var read = await writer.TryReadLastWrittenAsync(CancellationToken.None);
+
+        Assert.NotNull(read);
+        Assert.Equal(last.GeneratedAtUtc, read!.GeneratedAtUtc);
+        Assert.Equal(last.OverallHealth, read.OverallHealth);
+        Assert.Equal(Assert.Single(last.Servers), Assert.Single(read.Servers));
+    }
+
+    [Fact]
+    public async Task Read_back_of_a_corrupt_file_is_null_and_does_not_throw()
+    {
+        Directory.CreateDirectory(_directory);
+        await File.WriteAllTextAsync(_path, "{ not json");
+
+        Assert.Null(await NewWriter().TryReadLastWrittenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Read_back_of_an_oversized_file_is_null()
+    {
+        // Valid JSON padded past the cap: only the cap can turn it away.
+        await File.WriteAllBytesAsync(_path, Padded(WidgetStateLocation.MaxFileBytes + 1));
+
+        Assert.Null(await NewWriter().TryReadLastWrittenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Read_back_at_exactly_the_cap_is_attempted()
+    {
+        // The cap is inclusive, as the provider's reader, so the boundary is pinned on both sides.
+        await File.WriteAllBytesAsync(_path, Padded(WidgetStateLocation.MaxFileBytes));
+
+        Assert.NotNull(await NewWriter().TryReadLastWrittenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Read_back_does_not_follow_a_reparse_point()
+    {
+        Directory.CreateDirectory(_directory);
+        var target = Path.Combine(_directory, "elsewhere.json");
+        await File.WriteAllBytesAsync(
+            target, WidgetStateSerializer.SerializeToUtf8Bytes(Snapshot(WidgetHealth.Healthy, "Home")));
+        try
+        {
+            File.CreateSymbolicLink(_path, target);
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            return; // this machine can't create symlinks without elevation; nothing to check here
+        }
+
+        Assert.Null(await NewWriter().TryReadLastWrittenAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Read_back_does_not_block_and_is_not_blocked_by_a_replace()
+    {
+        var writer = NewWriter();
+        await writer.WriteAsync(Snapshot(WidgetHealth.Healthy, "Home"), CancellationToken.None);
+
+        // A reader holding the file open (as the provider may) must not stop the next commit.
+        await using (new FileStream(_path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        {
+            Assert.NotNull(await writer.TryReadLastWrittenAsync(CancellationToken.None));
+        }
+
+        await writer.WriteAsync(Snapshot(WidgetHealth.Warning, "Garage"), CancellationToken.None);
+        Assert.Equal("Garage", Assert.Single((await writer.TryReadLastWrittenAsync(CancellationToken.None))!.Servers).DisplayName);
+    }
+
+    [Fact]
+    public async Task Read_back_honours_cancellation()
+    {
+        var writer = NewWriter();
+        await writer.WriteAsync(Snapshot(WidgetHealth.Healthy, "Home"), CancellationToken.None);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.TryReadLastWrittenAsync(cancelled.Token));
+    }
 }

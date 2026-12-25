@@ -1,0 +1,64 @@
+{
+  "version": "1.1.27",
+  "date": "2026-12-25",
+  "en": {
+    "title": "Fix for a crash when the Windows text size changes",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "ServerAlyzer no longer closes by itself when the Windows text size changes while it is open. The problem was new in 1.1.26."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: with a large Windows text size, some text, such as in the compact window, the server cards and the container and service lists, can still be cut off or sit too close together. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Correção de uma falha ao mudar o tamanho do texto do Windows",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "O ServerAlyzer já não se fecha sozinho quando o tamanho do texto do Windows muda com a aplicação aberta. O problema era novo na 1.1.26."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, algum texto, como na janela compacta, nos cartões do servidor e nas listas de contentores e serviços, ainda pode ficar cortado ou apertado. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Correção de uma falha ao mudar o tamanho do texto do Windows",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "O ServerAlyzer não fecha mais sozinho quando o tamanho do texto do Windows muda com o aplicativo aberto. O problema era novo na 1.1.26."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns textos, como na janela compacta, nos cartões do servidor e nas listas de contêineres e serviços, ainda podem ficar cortados ou apertados. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo."
+      }
+    ]
+  },
+  "es": {
+    "title": "Corrección de un cierre al cambiar el tamaño del texto de Windows",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "ServerAlyzer ya no se cierra solo cuando cambia el tamaño del texto de Windows con la aplicación abierta. El problema era nuevo en la 1.1.26."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto grande en Windows, parte del texto, como en la ventana compacta, las tarjetas del servidor y las listas de contenedores y servicios, todavía puede cortarse o quedar apretado. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación."
+      }
+    ]
+  }
+}
