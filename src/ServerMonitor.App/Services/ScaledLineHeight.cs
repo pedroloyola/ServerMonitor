@@ -24,17 +24,19 @@ public static class ScaledLineHeight
 /// <summary>
 /// SVA-21 PR B. The texts whose line height follows the scale, held weakly: a text that is dropped is collected without
 /// leaving anything behind, and there is no subscription per text (one listener walks this set on a change). UI thread.
+/// The table still lists a dropped text after its finalizer ran, until it is really collected; a WinRT text is disposed
+/// by then. So each text maps to a short weak reference to itself, cleared before finalizers run, and only a text it
+/// still reaches is walked.
 /// </summary>
 public sealed class TextScaleTargets<T>
     where T : class
 {
-    private static readonly object Marker = new();
-    private readonly ConditionalWeakTable<T, object> _targets = new();
+    private readonly ConditionalWeakTable<T, WeakReference<T>> _targets = new();
 
     public void Track(T target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        _targets.AddOrUpdate(target, Marker);
+        _ = _targets.GetValue(target, static key => new WeakReference<T>(key));
     }
 
     public void Forget(T target)
@@ -44,5 +46,14 @@ public sealed class TextScaleTargets<T>
     }
 
     /// <summary>The live targets now, as a copy (applying to one never changes the set being walked).</summary>
-    public IReadOnlyList<T> Snapshot() => _targets.Select(pair => pair.Key).ToList();
+    public IReadOnlyList<T> Snapshot()
+    {
+        var live = new List<T>();
+        foreach (var pair in _targets)
+        {
+            if (pair.Value.TryGetTarget(out var target)) live.Add(target);
+        }
+
+        return live;
+    }
 }

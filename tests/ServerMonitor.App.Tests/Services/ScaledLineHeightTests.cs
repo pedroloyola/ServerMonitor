@@ -114,6 +114,47 @@ public sealed class ScaledLineHeightTests
         GC.KeepAlive(kept);
     }
 
+    [Fact]
+    public void AFinalizedText_IsNotInTheSnapshot_BeforeItIsCollected()
+    {
+        // The 1.1.26 text size crash: a dropped WinRT text is finalized (its native reference disposed) one collection
+        // before it is really collected, and a table that tracks resurrection still lists it in between. Walking it
+        // then threw ObjectDisposedException out of the dispatcher callback. One collection with its finalizers, and
+        // no second one, leaves the dropped texts exactly in that state.
+        var targets = new TextScaleTargets<object>();
+        var kept = new object();
+        targets.Track(kept);
+        var finalized = new FinalizedCount();
+        TrackFinalizable(targets, 50, finalized);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+
+        Assert.Equal(50, Volatile.Read(ref finalized.Value));
+        Assert.Same(kept, Assert.Single(targets.Snapshot()));
+        GC.KeepAlive(kept);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void TrackFinalizable(TextScaleTargets<object> targets, int count, FinalizedCount finalized)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            targets.Track(new FinalizableText(finalized));
+        }
+    }
+
+    private sealed class FinalizedCount
+    {
+        public int Value;
+    }
+
+    // Stands for a WinRT wrapper, whose finalizer releases its native reference.
+    private sealed class FinalizableText(FinalizedCount finalized)
+    {
+        ~FinalizableText() => Interlocked.Increment(ref finalized.Value);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference<object>[] TrackDropped(TextScaleTargets<object> targets, int count)
     {
