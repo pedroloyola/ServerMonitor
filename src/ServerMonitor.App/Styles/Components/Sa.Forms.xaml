@@ -456,9 +456,9 @@
             </Grid.ColumnDefinitions>
             <primitives:SaIcon Data="{StaticResource SaIconServerStack01Data}" Size="{StaticResource SaIconSizeMedium}" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Name}" Style="{StaticResource SaButtonTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                <TextBlock Text="{Binding Name}" Style="{StaticResource SaButtonTextStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True" />
                 <TextBlock Text="{Binding Subtitle}" Style="{StaticResource SaHelperTextStyle}"
-                           Foreground="{ThemeResource SaTextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                           Foreground="{ThemeResource SaTextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" primitives:SaTrimmedToolTip.IsEnabled="True" />
             </StackPanel>
         </Grid>
     </DataTemplate>
@@ -467,8 +467,11 @@
          tokens); content = ServerStack01 20 + name 14 Medium + subtitle 11 muted, gap 12 / 2. The chevron stays the
          Fluent glyph (same accepted deviation as SaSelectorFieldStyle). Reuse: History server selector now,
          Overview/Servers (UI.4) and Settings later (Prism inventory 6.2). -->
+    <!-- SVA-73: MinHeight 52, not Height (and the field style's 40 lifted): the name and the address under it grow with
+         the Windows text size. -->
     <Style x:Key="SaSelectorRichStyle" TargetType="ComboBox" BasedOn="{StaticResource SaSelectorFieldStyle}">
-        <Setter Property="Height" Value="52" />
+        <Setter Property="Height" Value="NaN" />
+        <Setter Property="MinHeight" Value="52" />
         <Setter Property="MinWidth" Value="240" />
         <Setter Property="Padding" Value="16,0,0,0" />
         <Setter Property="CornerRadius" Value="{StaticResource SaRadiusSelector}" />

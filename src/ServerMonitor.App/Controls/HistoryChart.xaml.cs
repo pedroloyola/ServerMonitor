@@ -183,8 +183,16 @@ public sealed partial class HistoryChart : UserControl
             return;
         }
 
+        // SVA-73: when the labels no longer fit the plot (large text size), only the first and last stay.
+        var labelHeight = yBlocks.Count == 0 ? 0 : yBlocks.Max(block => block.DesiredSize.Height);
+        var allFit = HistoryChartAxisLayout.YLabelsFit(yBlocks.Count, labelHeight, height);
         for (var i = 0; i < yBlocks.Count; i++)
         {
+            if (!allFit && i != 0 && i != yBlocks.Count - 1)
+            {
+                continue;
+            }
+
             Canvas.SetTop(yBlocks[i], HistoryChartAxisLayout.YLabelTop(i, yBlocks.Count, yBlocks[i].DesiredSize.Height, height));
             YAxisCanvas.Children.Add(yBlocks[i]);
         }

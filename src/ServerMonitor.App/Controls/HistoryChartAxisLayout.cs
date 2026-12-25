@@ -25,6 +25,25 @@ public static class HistoryChartAxisLayout
         return Math.Clamp(left, 0, Math.Max(0, plotWidth - labelWidth));
     }
 
+    /// <summary>
+    /// SVA-73: whether the <paramref name="count"/> Y labels, each <paramref name="labelHeight"/> tall and placed by
+    /// <see cref="YLabelTop"/>, keep apart in <paramref name="plotHeight"/>. At a large Windows text size the labels grow
+    /// but the plot keeps its Figma 98, so the chart then shows only the first and last label ("100" and "0") instead of
+    /// drawing "50" over them.
+    /// </summary>
+    public static bool YLabelsFit(int count, double labelHeight, double plotHeight)
+    {
+        for (var i = 1; i < count; i++)
+        {
+            if (YLabelTop(i, count, labelHeight, plotHeight) < YLabelTop(i - 1, count, labelHeight, plotHeight) + labelHeight)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>Top of Y label <paramref name="index"/> of <paramref name="count"/>, vertically centred on its grid line.</summary>
     public static double YLabelTop(int index, int count, double labelHeight, double plotHeight)
     {

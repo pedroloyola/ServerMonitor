@@ -34,6 +34,17 @@ public sealed class HistoryChartAxisLayoutTests
     }
 
     [Fact]
+    public void YLabels_FitAtTheFigmaSize_AndNotOnceTheyOutgrowThePlot()
+    {
+        Assert.True(HistoryChartAxisLayout.YLabelsFit(3, 14, 98));    // 100 %: 0-14, 42-56, 91-105
+        Assert.True(HistoryChartAxisLayout.YLabelsFit(3, 32, 98));    // 0-32, 33-65, 82-114: still apart
+        Assert.False(HistoryChartAxisLayout.YLabelsFit(3, 34, 98));   // ~225 %: "50" (32-66) would sit on "100" (0-34)
+        Assert.True(HistoryChartAxisLayout.YLabelsFit(2, 34, 98));    // only two labels: they keep apart
+        Assert.True(HistoryChartAxisLayout.YLabelsFit(1, 34, 98));
+        Assert.True(HistoryChartAxisLayout.YLabelsFit(0, 34, 98));
+    }
+
+    [Fact]
     public void CompactLabels_OnlyBelowTheThreshold_AndOnlyWhenProvided()
     {
         IReadOnlyList<string> full = ["a", "b", "c", "d", "e"];
