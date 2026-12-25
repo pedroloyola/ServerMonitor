@@ -42,11 +42,13 @@ Store listing.
 
 ## Current contents
 
-Notes for **1.1.26** (package 1.1.26.0, tag `v1.1.26`). The Store is live at 1.1.25, so these notes cover only
+Notes for **1.1.27** (package 1.1.27.0, tag `v1.1.27`). The Store is live at 1.1.25 (1.1.26 did not reach it), so these notes cover only
 what changes for someone coming from 1.1.25: the real disk usage on Macs, the alert for a server that is already
 offline or critical at startup, the history deleted with a removed server, Settings with a large text size, the
 third-party licences dialog, and the matching privacy policy changes. Do not suggest that an AI client can be
 connected in this version.
 
-Known issues that are **not** fixed in 1.1.26 (large text size outside Settings, switching between two high
-contrast themes) are listed in `docs/release/1.1.26-known-issues.md`. Do not describe them as fixed here.
+The text size crash fixed in 1.1.27 was only in 1.1.26, so the Store notes do not mention it.
+
+Known issues that are **not** fixed in 1.1.27 (large text size, switching between two high
+contrast themes) are listed in `docs/release/1.1.27-known-issues.md`. Do not describe them as fixed here.

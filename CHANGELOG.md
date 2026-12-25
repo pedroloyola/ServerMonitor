@@ -5,6 +5,14 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.27] — 2026-12-25
+
+### Definições
+
+- **Mudar o tamanho do texto do Windows já não fecha a app.** Na 1.1.26, com a app aberta e depois de abrir as
+  Definições, mudar o tamanho do texto em Definições do Windows › Acessibilidade podia fechar a app sem aviso. Ao
+  ajustar a altura das linhas, a app ainda encontrava textos de um ecrã já fechado. Passa a ignorá-los.
+
 ## [1.1.26] — 2026-12-23
 
 ### Definições
