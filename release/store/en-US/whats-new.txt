@@ -1,4 +1,4 @@
-ServerAlyzer 1.1.26 corrects the disk usage shown for Macs and improves alerts, server removal and Settings with large text.
+ServerAlyzer 1.1.27 corrects the disk usage shown for Macs and improves alerts, server removal and Settings with large text.
 
 Macs now show their real disk usage. Earlier versions counted only the small system volume, so a Mac could show 7% with the disk 60% full. The percentage goes up to the real value, the history chart shows a step at that moment, and disk alerts that were missing may appear.
 
