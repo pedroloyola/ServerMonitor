@@ -93,6 +93,61 @@ public static class WidgetSnapshotMapper
         };
     }
 
+    /// <summary>
+    /// SVA-4: corrects a snapshot left by an earlier session against the fleet that was saved since. The list
+    /// is saved before the widget file, so a crash or a failed widget write between the two leaves names the
+    /// user renamed, hid or deleted. This keeps every reading, health and timestamp exactly as they were
+    /// (Cortex L-1: never "no data", never fresher than it is), drops each entry whose server is gone or
+    /// hidden (§34), and gives the rest their current sanitized name. Entries keep their order, and a
+    /// server the old file never had is left for the first cycle to add. Returns <c>null</c> when nothing
+    /// needs correcting, so an ordinary start writes nothing. Pure, no I/O.
+    /// </summary>
+    public static WidgetStateSnapshot? ReconcileFleet(WidgetStateSnapshot lastWritten, IReadOnlyList<Server> servers)
+    {
+        ArgumentNullException.ThrowIfNull(lastWritten);
+        ArgumentNullException.ThrowIfNull(servers);
+
+        var visible = new Dictionary<Guid, string>(servers.Count);
+        foreach (var server in servers)
+        {
+            if (!server.IsHidden)
+            {
+                visible.TryAdd(server.Id, WidgetDisplayName.Sanitize(server.Name));
+            }
+        }
+
+        var kept = new List<WidgetServerState>(lastWritten.Servers.Count);
+        var changed = false;
+        foreach (var entry in lastWritten.Servers)
+        {
+            if (!visible.TryGetValue(entry.Id, out var name))
+            {
+                changed = true; // deleted or hidden since it was written
+                continue;
+            }
+
+            if (!string.Equals(entry.DisplayName, name, StringComparison.Ordinal))
+            {
+                changed = true;
+                kept.Add(entry with { DisplayName = name });
+                continue;
+            }
+
+            kept.Add(entry);
+        }
+
+        if (!changed)
+        {
+            return null;
+        }
+
+        return lastWritten with
+        {
+            OverallHealth = WidgetHealthPrecedence.Worst(SelectHealth(kept)),
+            Servers = kept
+        };
+    }
+
     /// <summary>Maps domain health to wire health 1:1 — the single source of truth stays the engine.</summary>
     public static WidgetHealth MapHealth(ServerHealth health) => health switch
     {

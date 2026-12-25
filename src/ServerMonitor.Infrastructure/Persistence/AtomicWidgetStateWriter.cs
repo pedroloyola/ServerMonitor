@@ -10,8 +10,14 @@ namespace ServerMonitor.Infrastructure.Persistence;
 /// write leaves the previous last-known-good intact (§13). Single-writer by construction — its only
 /// caller (<c>WidgetSnapshotRecorder</c>) serializes writes — so no cross-process/thread file lock is
 /// needed. Best-effort: on failure it removes the temp file and rethrows for the caller to isolate (§16).
+/// <para>
+/// SVA-4: it also reads back what it last committed (<see cref="IWidgetStateReadBack"/>), with the same
+/// defenses as the provider's reader: size cap before reading, a share mode that never blocks a replace,
+/// and a structural deserialize. It never throws, except to honour cancellation; the caller validates
+/// the result.
+/// </para>
 /// </summary>
-public sealed class AtomicWidgetStateWriter : IWidgetStateWriter
+public sealed class AtomicWidgetStateWriter : IWidgetStateWriter, IWidgetStateReadBack
 {
     private const int WriteBufferSize = 4096;
 
@@ -110,6 +116,51 @@ public sealed class AtomicWidgetStateWriter : IWidgetStateWriter
             }
 
             throw;
+        }
+    }
+
+    public async Task<WidgetStateSnapshot?> TryReadLastWrittenAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var path = _options.SnapshotPath;
+            var info = new FileInfo(path);
+
+            // Missing: the provider shows "unavailable", so there is no old name to correct. A reparse point
+            // is not a file we wrote (Vigil S2 L-2). Over the cap: never pulled into memory.
+            if (!info.Exists ||
+                info.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                info.Length > WidgetStateLocation.MaxFileBytes)
+            {
+                return null;
+            }
+
+            var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete,
+                WriteBufferSize,
+                FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                var length = stream.Length;
+                if (length > WidgetStateLocation.MaxFileBytes)
+                {
+                    return null;
+                }
+
+                var bytes = new byte[length];
+                await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+                return WidgetStateSerializer.TryDeserialize(bytes);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Widget snapshot read-back failed. Error: {Type}.", exception.GetType().Name);
+            return null;
         }
     }
 
