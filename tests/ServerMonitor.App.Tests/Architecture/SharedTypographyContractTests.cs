@@ -127,7 +127,6 @@ public sealed class SharedTypographyContractTests
                 ["Controls/SaSidebar.xaml"] = 1,
                 ["MainWindow.xaml"] = 1,
                 ["Views/DashboardPage.xaml"] = 1,
-                ["Views/WorkloadsPage.xaml"] = 4,
             },
             expected);
     }

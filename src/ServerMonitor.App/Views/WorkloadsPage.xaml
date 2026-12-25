@@ -17,7 +17,9 @@
         <converters:WorkloadSeverityToSaTextStyleConverter x:Key="WorkloadSeverityToSaTextStyleConverter" />
 
         <!-- Container row 112:2650 / problem 112:2666: dot 6 · name 13 Medium + image 11 muted (w250) · state 12 Medium +
-             health 11 right-aligned; no dividers; h64 (SaDataTableCompactRowStyle). -->
+             health 11 right-aligned; no dividers; min h64 (SaDataTableCompactRowStyle). SVA-73: the name and the image are
+             server data, so each wraps to at most 2 lines with an ellipsis and its whole text as the tooltip when cut; the
+             text block is at least 40, so a larger text size grows the row instead of cutting it. -->
         <DataTemplate x:Key="ContainerRowTemplate" x:DataType="vm:ContainerRowViewModel">
             <primitives:SaDataTableRow AutomationProperties.Name="{x:Bind DisplayAutomationName}">
                 <Grid ColumnSpacing="10">
@@ -31,11 +33,11 @@
                         VerticalAlignment="Center"
                         Status="{x:Bind Severity, Converter={StaticResource WorkloadSeverityToStatusKindConverter}}"
                         Label="{x:Bind StateText}" />
-                    <StackPanel Grid.Column="1" Height="40" VerticalAlignment="Center" Spacing="4">
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaControlTextStyle}" Foreground="{ThemeResource SaTextBrush}"
-                                   Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaWorkloadDetailTextStyle}"
-                                   Text="{x:Bind Image}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <StackPanel Grid.Column="1" MinHeight="40" VerticalAlignment="Center" Spacing="4">
+                        <TextBlock AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaControlTextStyle}" Foreground="{ThemeResource SaTextBrush}"
+                                   Text="{x:Bind Name}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" primitives:SaTrimmedToolTip.IsEnabled="True" />
+                        <TextBlock AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaWorkloadDetailTextStyle}"
+                                   Text="{x:Bind Image}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" primitives:SaTrimmedToolTip.IsEnabled="True" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="4">
                         <TextBlock AutomationProperties.AccessibilityView="Raw" HorizontalAlignment="Right"
@@ -49,7 +51,8 @@
             </primitives:SaDataTableRow>
         </DataTemplate>
 
-        <!-- Service row 112:2708 / problem 112:2740 / static 112:2748: name + description · state + startup (D-UI3-6). -->
+        <!-- Service row 112:2708 / problem 112:2740 / static 112:2748: name + description · state + startup (D-UI3-6).
+             SVA-73: the same 2-line cap and tooltip as the container row. -->
         <DataTemplate x:Key="ServiceRowTemplate" x:DataType="vm:ServiceRowViewModel">
             <primitives:SaDataTableRow AutomationProperties.Name="{x:Bind DisplayAutomationName}">
                 <Grid ColumnSpacing="10">
@@ -63,11 +66,11 @@
                         VerticalAlignment="Center"
                         Status="{x:Bind Severity, Converter={StaticResource WorkloadSeverityToStatusKindConverter}}"
                         Label="{x:Bind StateDisplay}" />
-                    <StackPanel Grid.Column="1" Height="40" VerticalAlignment="Center" Spacing="4">
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaControlTextStyle}" Foreground="{ThemeResource SaTextBrush}"
-                                   Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                        <TextBlock primitives:SaTextScale.FixedSlot="True" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaWorkloadDetailTextStyle}"
-                                   Text="{x:Bind Description}" TextTrimming="CharacterEllipsis" MaxLines="1"
+                    <StackPanel Grid.Column="1" MinHeight="40" VerticalAlignment="Center" Spacing="4">
+                        <TextBlock AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaControlTextStyle}" Foreground="{ThemeResource SaTextBrush}"
+                                   Text="{x:Bind Name}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" primitives:SaTrimmedToolTip.IsEnabled="True" />
+                        <TextBlock AutomationProperties.AccessibilityView="Raw" Style="{StaticResource SaWorkloadDetailTextStyle}"
+                                   Text="{x:Bind Description}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" primitives:SaTrimmedToolTip.IsEnabled="True"
                                    Visibility="{x:Bind HasDescription, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Spacing="4">
@@ -113,6 +116,11 @@
                         <Setter Target="ContainersScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollMode" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <!-- SVA-73: the section state scrollers follow the lists: the page scrolls here, never a nested one. -->
+                        <Setter Target="DockerStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="DockerStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="CardsRow1.Height" Value="Auto" />
                         <Setter Target="CardsRow2.Height" Value="Auto" />
                         <Setter Target="CardsGrid.ColumnSpacing" Value="0" />
@@ -152,6 +160,11 @@
                         <Setter Target="ContainersScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollMode" Value="Disabled" />
                         <Setter Target="ServicesScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <!-- SVA-73: the section state scrollers follow the lists: the page scrolls here, never a nested one. -->
+                        <Setter Target="DockerStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="DockerStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollMode" Value="Disabled" />
+                        <Setter Target="ServicesStateScroll.VerticalScrollBarVisibility" Value="Disabled" />
                         <Setter Target="CardsRow1.Height" Value="Auto" />
                         <Setter Target="CardsRow2.Height" Value="Auto" />
                         <Setter Target="CardsGrid.ColumnSpacing" Value="0" />
@@ -385,10 +398,16 @@
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Grid>
+                        <!-- SVA-73: title and badge in their own columns, so a larger text size wraps the title instead of
+                             drawing it under the badge. -->
+                        <Grid ColumnSpacing="{StaticResource SaSpace12}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock x:Uid="WorkloadDockerSectionTitle" AutomationProperties.HeadingLevel="Level2"
-                                       Style="{StaticResource SaSectionHeaderTextStyle}" VerticalAlignment="Center" />
-                            <TextBlock HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource SaStatusBadgeTextStyle}"
+                                       Style="{StaticResource SaSectionHeaderTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource SaStatusBadgeTextStyle}"
                                        Text="{Binding DockerProblemBadge}"
                                        Visibility="{Binding HasDockerProblems, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         </Grid>
@@ -397,10 +416,12 @@
                                    Visibility="{Binding ShowDockerContainers, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <Border Grid.Row="2" Margin="0,20,0,0" Style="{StaticResource SaDataTableCompactHeaderStyle}"
                                 Visibility="{Binding ShowDockerContainers, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <!-- SVA-73: two equal columns, so at a large text size each header wraps in its half instead of the Auto state
+                                 header taking the row and drawing over the name (one line each at 100 %). -->
                             <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="6" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="WorkloadContainerColumnName" Grid.ColumnSpan="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" />
-                                <TextBlock x:Uid="WorkloadContainerColumnState" Grid.Column="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" />
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Uid="WorkloadContainerColumnName" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="WorkloadContainerColumnState" Grid.Column="1" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" />
                             </Grid>
                         </Border>
                         <Grid Grid.Row="3">
@@ -415,16 +436,28 @@
                                        Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
                                        Visibility="{Binding ShowDockerSectionNoResults, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <!-- Independent section states (§38): compact empty state inside the card. -->
-                            <primitives:SaEmptyState x:Name="DockerNotInstalledState" x:Uid="WorkloadDockerNotInstalledState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
-                                                     Visibility="{Binding ShowDockerNotInstalled, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="DockerPermissionState" x:Uid="WorkloadDockerPermissionState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconLockPasswordData}"
-                                                     Visibility="{Binding ShowDockerPermissionDenied, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="DockerUnavailableState" x:Uid="WorkloadDockerUnavailableState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
-                                                     Visibility="{Binding ShowDockerUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="DockerErrorState" x:Uid="WorkloadDockerErrorState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
-                                                     Visibility="{Binding ShowDockerError, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="DockerEmptyState" x:Uid="WorkloadDockerEmptyState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
-                                                     Visibility="{Binding ShowDockerEmpty, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <!-- SVA-73: when a section state is taller than its card (large text, wide layout: the cards do not grow),
+                                 it scrolls inside the card instead of drawing over what is below; centred as before when it fits.
+                                 Collapsed while the list shows, so it never sits over the rows. Raw: a layout wrapper, so it takes
+                                 no name from an action inside (Beacon L2); the state in it names itself. Never a tab stop (the
+                                 state's own button is). Medium/Narrow turn its scrolling off like the lists', so the wheel and
+                                 the keyboard scroll the page there. -->
+                            <ScrollViewer x:Name="DockerStateScroll" IsTabStop="False" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled"
+                                          AutomationProperties.AccessibilityView="Raw"
+                                          Visibility="{Binding ShowDockerContainers, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}">
+                                <Grid>
+                                    <primitives:SaEmptyState x:Name="DockerNotInstalledState" x:Uid="WorkloadDockerNotInstalledState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
+                                                             Visibility="{Binding ShowDockerNotInstalled, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="DockerPermissionState" x:Uid="WorkloadDockerPermissionState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconLockPasswordData}"
+                                                             Visibility="{Binding ShowDockerPermissionDenied, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="DockerUnavailableState" x:Uid="WorkloadDockerUnavailableState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
+                                                             Visibility="{Binding ShowDockerUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="DockerErrorState" x:Uid="WorkloadDockerErrorState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
+                                                             Visibility="{Binding ShowDockerError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="DockerEmptyState" x:Uid="WorkloadDockerEmptyState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
+                                                             Visibility="{Binding ShowDockerEmpty, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </Grid>
+                            </ScrollViewer>
                         </Grid>
                         <primitives:SaInlineNotice Grid.Row="4" Margin="0,12,0,0" x:Uid="WorkloadTruncatedDocker" Severity="Info"
                                                    Visibility="{Binding ShowDockerTruncatedNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -441,10 +474,16 @@
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Grid>
+                        <!-- SVA-73: title and badge in their own columns, so a larger text size wraps the title instead of
+                             drawing it under the badge. -->
+                        <Grid ColumnSpacing="{StaticResource SaSpace12}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <TextBlock x:Uid="WorkloadServicesSectionTitle" AutomationProperties.HeadingLevel="Level2"
-                                       Style="{StaticResource SaSectionHeaderTextStyle}" VerticalAlignment="Center" />
-                            <TextBlock HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource SaStatusBadgeTextStyle}"
+                                       Style="{StaticResource SaSectionHeaderTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Style="{StaticResource SaStatusBadgeTextStyle}"
                                        Text="{Binding ServicesProblemBadge}"
                                        Visibility="{Binding HasServicesProblems, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         </Grid>
@@ -453,10 +492,12 @@
                                    Visibility="{Binding ShowServicesList, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <Border Grid.Row="2" Margin="0,20,0,0" Style="{StaticResource SaDataTableCompactHeaderStyle}"
                                 Visibility="{Binding ShowServicesList, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <!-- SVA-73: two equal columns, so at a large text size each header wraps in its half instead of the Auto state
+                                 header taking the row and drawing over the name (one line each at 100 %). -->
                             <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="6" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <TextBlock x:Uid="WorkloadServiceColumnName" Grid.ColumnSpan="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" />
-                                <TextBlock x:Uid="WorkloadServiceColumnState" Grid.Column="2" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" />
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <TextBlock x:Uid="WorkloadServiceColumnName" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" TextWrapping="Wrap" />
+                                <TextBlock x:Uid="WorkloadServiceColumnState" Grid.Column="1" Style="{StaticResource SaTableHeaderRegularTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" TextAlignment="Right" TextWrapping="Wrap" />
                             </Grid>
                         </Border>
                         <Grid Grid.Row="3">
@@ -470,14 +511,26 @@
                             <TextBlock x:Name="ServicesNoResultsText" x:Uid="WorkloadServicesNoResults" HorizontalAlignment="Center" VerticalAlignment="Center"
                                        Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}"
                                        Visibility="{Binding ShowServicesSectionNoResults, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="ServicesUnsupportedState" x:Uid="WorkloadServicesUnsupportedState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
-                                                     Visibility="{Binding ShowServicesUnsupported, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="ServicesUnavailableState" x:Uid="WorkloadServicesUnavailableState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
-                                                     Visibility="{Binding ShowServicesUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="ServicesErrorState" x:Uid="WorkloadServicesErrorState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
-                                                     Visibility="{Binding ShowServicesError, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <primitives:SaEmptyState x:Name="ServicesEmptyState" x:Uid="WorkloadServicesEmptyState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
-                                                     Visibility="{Binding ShowServicesEmpty, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                            <!-- SVA-73: when a section state is taller than its card (large text, wide layout: the cards do not grow),
+                                 it scrolls inside the card instead of drawing over what is below; centred as before when it fits.
+                                 Collapsed while the list shows, so it never sits over the rows. Raw: a layout wrapper, so it takes
+                                 no name from an action inside (Beacon L2); the state in it names itself. Never a tab stop (the
+                                 state's own button is). Medium/Narrow turn its scrolling off like the lists', so the wheel and
+                                 the keyboard scroll the page there. -->
+                            <ScrollViewer x:Name="ServicesStateScroll" IsTabStop="False" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Center" HorizontalScrollBarVisibility="Disabled"
+                                          AutomationProperties.AccessibilityView="Raw"
+                                          Visibility="{Binding ShowServicesList, Converter={StaticResource BooleanToVisibilityConverter}, ConverterParameter=Invert}">
+                                <Grid>
+                                    <primitives:SaEmptyState x:Name="ServicesUnsupportedState" x:Uid="WorkloadServicesUnsupportedState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
+                                                             Visibility="{Binding ShowServicesUnsupported, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="ServicesUnavailableState" x:Uid="WorkloadServicesUnavailableState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
+                                                             Visibility="{Binding ShowServicesUnavailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="ServicesErrorState" x:Uid="WorkloadServicesErrorState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconAlert02Data}"
+                                                             Visibility="{Binding ShowServicesError, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <primitives:SaEmptyState x:Name="ServicesEmptyState" x:Uid="WorkloadServicesEmptyState" TitleHeadingLevel="Level3" VerticalAlignment="Center" IconData="{StaticResource SaIconPackageData}"
+                                                             Visibility="{Binding ShowServicesEmpty, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                </Grid>
+                            </ScrollViewer>
                         </Grid>
                         <primitives:SaInlineNotice Grid.Row="4" Margin="0,12,0,0" x:Uid="WorkloadTruncatedServices" Severity="Info"
                                                    Visibility="{Binding ShowServicesTruncatedNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />

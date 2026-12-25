@@ -96,7 +96,7 @@ public sealed partial class XamlContractAndResourceGuardTests
         ["Views/ThirdPartyLicensesDialog.xaml"] = ["NoticesSurface", "NoticesPanel", "UnavailableText"],
         // UI.3: adaptive VisualState setters reflow these (no code-behind dependency).
         ["Views/HistoryPage.xaml"] = ["PageViewport", "ControlsFirstColumn", "RangeItems", "RangeLast30Days", "UnavailableState", "EmptyState", "PageRoot", "ControlsRow", "ServerSelector", "RangeTrack", "CpuChart", "MemoryChart", "DiskChart", "RetentionText"],
-        ["Views/WorkloadsPage.xaml"] = ["PageViewport", "PageHost", "PageScroll", "PageRoot", "QueryRow", "SearchBox", "FilterTrack", "ServicesCard", "CardsGrid", "CardsColumn2", "CardsRow1", "CardsRow2", "ContainersScroll", "ServicesScroll",
+        ["Views/WorkloadsPage.xaml"] = ["PageViewport", "PageHost", "PageScroll", "PageRoot", "QueryRow", "SearchBox", "FilterTrack", "ServicesCard", "CardsGrid", "CardsColumn2", "CardsRow1", "CardsRow2", "ContainersScroll", "ServicesScroll", "DockerStateScroll", "ServicesStateScroll",
             "DockerNoResultsText", "DockerNotInstalledState", "DockerPermissionState", "DockerUnavailableState", "DockerErrorState", "DockerEmptyState",
             "ServicesNoResultsText", "ServicesUnsupportedState", "ServicesUnavailableState", "ServicesErrorState", "ServicesEmptyState",
             "UnavailableState", "NothingState", "NoResultsState"],

@@ -24,9 +24,16 @@ public sealed class ServerDetailTextScaleTests
     [Fact]
     public void TheBreadcrumb_HasAMinimumHeight_NotAFixedOne()
     {
-        var row = Template("SaBreadcrumb").Descendants().Single(e => e.Name.LocalName == "StackPanel");
+        // A Grid, not a horizontal StackPanel: the current page's name gets the width that is left and wraps in it.
+        var template = Template("SaBreadcrumb");
+        Assert.DoesNotContain(template.Descendants(), e => e.Name.LocalName == "StackPanel");
+        var row = template.Descendants().Single(e => e.Name.LocalName == "Grid");
         Assert.Equal("22", (string?)row.Attribute("MinHeight"));
         Assert.Null(row.Attribute("Height"));
+        Assert.Equal(["Auto", "Auto", "*"], row.Descendants().Where(e => e.Name.LocalName == "ColumnDefinition").Select(c => (string?)c.Attribute("Width")));
+        var current = row.Elements().Single(e => e.Name.LocalName == "TextBlock");
+        Assert.Equal("2", (string?)current.Attribute("Grid.Column"));
+        Assert.Equal("Wrap", (string?)current.Attribute("TextWrapping"));
     }
 
     [Fact]
