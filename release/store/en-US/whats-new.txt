@@ -1,13 +1,11 @@
-ServerAlyzer 1.1.27 corrects the disk usage shown for Macs and improves alerts, server removal and Settings with large text.
+ServerAlyzer 1.1.28 makes the whole app easier to use with a large Windows text size and fixes old names in the widget.
 
-Macs now show their real disk usage. Earlier versions counted only the small system volume, so a Mac could show 7% with the disk 60% full. The percentage goes up to the real value, the history chart shows a step at that moment, and disk alerts that were missing may appear.
+Large text now works beyond Settings. The overview, server list, server details, containers and services, history, first-run screens and compact window grow with the Windows text size: cards, rows and buttons get taller, and columns move below each other when they no longer fit.
 
-A server that is already offline or critical when the app starts now alerts you. The same ongoing problem does not alert again after a restart.
+Changing the Windows text size while the app is open now adjusts every line. Before, some lines could overlap or leave large gaps until you restarted the app.
 
-Removing a server now also deletes its metrics history from this PC, and the confirmation says so.
+In the compact window with large text, CPU, RAM and disk move above their values so the percentages stay readable.
 
-Settings adapts to a large Windows text size: controls move below their text and lines no longer crowd each other.
+Text that is still shortened in the sidebar and in the container and service lists shows in full when you point at it.
 
-New in Settings, in the About card: Third-party licenses, with the notices of the software the app uses.
-
-The privacy policy now covers the new alert record, kept only on your PC, and the removal of a server's history.
+The widget no longer keeps an old server name, or a hidden or removed server, after the app closes unexpectedly. It is corrected when the app starts.

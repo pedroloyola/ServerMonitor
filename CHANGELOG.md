@@ -5,6 +5,18 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.28] — 2026-12-25
+
+### Texto grande
+
+- **Os outros ecrãs também se adaptam ao texto grande do Windows.** Com o tamanho do texto do Windows acima de 100 %,
+  o painel geral, a lista de servidores, o detalhe do servidor, os contentores e serviços, o histórico, as boas-vindas,
+  a barra lateral e o modo compacto deixam de ter linhas de altura fixa: os cartões, as linhas e os botões crescem com
+  o texto e as colunas reorganizam-se quando já não cabem. No modo compacto, CPU, RAM e DISCO passam para cima dos
+  valores quando não cabem na mesma linha. Os nomes que ainda ficam cortados na barra lateral, no histórico e nas
+  listas de contentores e serviços terminam com reticências e aparecem completos ao passar o rato. A 100 % o aspeto
+  mantém-se.
+
 ### Definições
 
 - **Mudar o tamanho do texto do Windows com a app aberta acerta todas as linhas.** Na 1.1.27, depois de mudar o
