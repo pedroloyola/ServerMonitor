@@ -1,4 +1,4 @@
-O ServerAlyzer 1.1.28 deixa todo o aplicativo mais fácil de usar com texto grande no Windows e corrige nomes antigos no widget.
+O ServerAlyzer 1.1.29 deixa todo o aplicativo mais fácil de usar com texto grande no Windows e corrige nomes antigos no widget.
 
 O texto grande agora funciona fora das Configurações. A visão geral, a lista de servidores, os detalhes do servidor, os contêineres e serviços, o histórico, as telas de boas-vindas e a janela compacta acompanham o tamanho do texto do Windows: os cartões, as linhas e os botões ficam mais altos, e as colunas passam para baixo umas das outras quando não cabem mais.
 

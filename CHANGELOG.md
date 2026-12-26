@@ -5,6 +5,14 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.29] — 2026-12-26
+
+### Versão
+
+- **O mesmo código da app que a 1.1.28.** A 1.1.28 não chegou à Microsoft Store, que continua na 1.1.27. A 1.1.29
+  não muda nada na app em relação à 1.1.28: o número da versão sobe para que o pacote da Microsoft Store possa
+  levar uma correção no arranque. As novidades desde a 1.1.27 estão na 1.1.28, abaixo.
+
 ## [1.1.28] — 2026-12-25
 
 ### Texto grande
