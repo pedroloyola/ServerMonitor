@@ -1,0 +1,64 @@
+{
+  "version": "1.1.29",
+  "date": "2026-12-26",
+  "en": {
+    "title": "Same app as 1.1.28",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "This version has the same app code as 1.1.28, which did not reach the Microsoft Store. Its changes are listed under 1.1.28."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: with a large Windows text size, some names still end with an ellipsis, and two texts in Settings can be cut off in a very narrow window. In History, at 225 % with the window at its narrowest and the app in Portuguese, \"30 dias\" loses its last letter and the date loses the last digit of the year. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "A mesma aplicação que a 1.1.28",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Esta versão tem o mesmo código da aplicação que a 1.1.28, que não chegou à Microsoft Store. As novidades estão na 1.1.28."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes ainda terminam com reticências e dois textos das Definições podem ficar cortados numa janela muito estreita. No histórico, a 225 % com a janela na largura mínima, \"30 dias\" perde a última letra e a data perde o último algarismo do ano. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "O mesmo aplicativo da 1.1.28",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Esta versão tem o mesmo código do aplicativo da 1.1.28, que não chegou à Microsoft Store. As novidades estão na 1.1.28."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes ainda terminam com reticências e dois textos das Configurações podem ficar cortados em uma janela muito estreita. No histórico, a 225 % com a janela na largura mínima, \"30 dias\" perde a última letra e a data perde o último dígito do ano. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo."
+      }
+    ]
+  },
+  "es": {
+    "title": "La misma aplicación que la 1.1.28",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Esta versión tiene el mismo código de la aplicación que la 1.1.28, que no llegó a Microsoft Store. Las novedades están en la 1.1.28."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto grande en Windows, algunos nombres todavía terminan en puntos suspensivos y dos textos de Settings pueden cortarse en una ventana muy estrecha. En el historial, al 225 % con la ventana en su ancho mínimo y la aplicación en portugués, \"30 dias\" pierde su última letra y la fecha pierde el último dígito del año. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación."
+      }
+    ]
+  }
+}
