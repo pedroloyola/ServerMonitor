@@ -5,6 +5,13 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Texto grande
+
+- **O histórico já não corta letras com o texto do Windows a 225 % numa janela estreita.** Com a janela na largura
+  mínima, o botão **30 dias** perdia a última letra e a data do período perdia o último algarismo do ano. Agora os
+  botões mais curtos cedem o espaço que não usam ao mais longo, e a data passa para a linha seguinte quando não cabe.
+  A 100 % o aspeto mantém-se.
+
 ## [1.1.29] — 2026-12-26
 
 ### Versão
