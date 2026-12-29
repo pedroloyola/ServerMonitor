@@ -1,11 +1,3 @@
-ServerAlyzer 1.1.30 makes the whole app easier to use with a large Windows text size and fixes old names in the widget.
+ServerAlyzer 1.1.30 fixes History with a large Windows text size.
 
-Large text now works beyond Settings. The overview, server list, server details, containers and services, history, first-run screens and compact window grow with the Windows text size: cards, rows and buttons get taller, and columns move below each other when they no longer fit.
-
-Changing the Windows text size while the app is open now adjusts every line. Before, some lines could overlap or leave large gaps until you restarted the app.
-
-In the compact window with large text, CPU, RAM and disk move above their values so the percentages stay readable.
-
-Text that is still shortened in the sidebar and in the container and service lists shows in full when you point at it.
-
-The widget no longer keeps an old server name, or a hidden or removed server, after the app closes unexpectedly. It is corrected when the app starts.
+With a large text size and a narrow window, the range buttons in History could lose their last letter and the date could lose the end of the year. Now the buttons share the space better, and the date moves to the next line when it does not fit.

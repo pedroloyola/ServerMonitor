@@ -275,10 +275,10 @@
          DisplayVersion = 1.1.29. A release candidate, not a release: NÃO criar tag v1.1.29 sem
          aprovação humana.
 
-         Release candidate 1.1.30 (human-approved 2026-12-29). The Store is live at 1.1.27; 1.1.28
-         and 1.1.29 did not reach it. This candidate keeps History's range buttons and dates whole
-         with a large text size in a narrow window. Its Store notes still cover the changes since
-         1.1.27. The floor moves to 1.1.30.0.
+         Release candidate 1.1.30 (human-approved 2026-12-29). The Store is live at 1.1.29. This
+         candidate keeps History's range buttons and dates whole with a large text size in a
+         narrow window. Its Store notes cover only that change since 1.1.29. The floor moves to
+         1.1.30.0.
          Concept map now:
            Package/Identity Version : 1.1.30.0  (Store-valid; Revision 0; = floor)
            FileVersion              : 1.1.30.0  (tracks the package build)

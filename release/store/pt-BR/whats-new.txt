@@ -1,11 +1,3 @@
-O ServerAlyzer 1.1.30 deixa todo o aplicativo mais fácil de usar com texto grande no Windows e corrige nomes antigos no widget.
+O ServerAlyzer 1.1.30 corrige o Histórico com texto grande no Windows.
 
-O texto grande agora funciona fora das Configurações. A visão geral, a lista de servidores, os detalhes do servidor, os contêineres e serviços, o histórico, as telas de boas-vindas e a janela compacta acompanham o tamanho do texto do Windows: os cartões, as linhas e os botões ficam mais altos, e as colunas passam para baixo umas das outras quando não cabem mais.
-
-Mudar o tamanho do texto do Windows com o aplicativo aberto agora ajusta todas as linhas. Antes, algumas podiam se sobrepor ou ficar com espaços a mais até reiniciar o aplicativo.
-
-Na janela compacta com texto grande, CPU, RAM e disco passam para cima dos valores, para que as porcentagens continuem legíveis.
-
-O texto que ainda aparece encurtado na barra lateral e nas listas de contêineres e serviços é mostrado por completo ao passar o mouse.
-
-O widget não mantém mais um nome antigo, nem um servidor oculto ou removido, depois que o aplicativo fecha inesperadamente. Ele é corrigido quando o aplicativo inicia.
+Com texto grande e a janela estreita, os botões de período do Histórico podiam perder a última letra e a data podia perder o fim do ano. Agora os botões dividem melhor o espaço, e a data passa para a linha de baixo quando não cabe.
