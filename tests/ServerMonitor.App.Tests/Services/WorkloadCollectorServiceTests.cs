@@ -539,6 +539,80 @@ public sealed class WorkloadCollectorServiceTests
     }
 
     [Fact]
+    public async Task Collection_ServerAddedAfterTheLastAppliedList_AndTheCheckReadFails_KeepsItsResult()
+    {
+        // SVA-85: the last applied list is older than the server, because the list read for the change that added it
+        // failed. The collection found the server in a newer list, so the older one must not drop its result.
+        var existing = TestData.LinuxServer() with { Id = Guid.Parse("20000000-0000-0000-0000-000000000001") };
+        var added = TestData.LinuxServer() with { Id = Guid.Parse("20000000-0000-0000-0000-000000000002") };
+        var collector = new FakeWorkloadCollector();
+        var (service, servers, store, _) = New(collector, existing);
+        Task<IReadOnlyList<Server>> FailOnce()
+        {
+            servers.GetAllOverride = null;
+            return Task.FromException<IReadOnlyList<Server>>(new IOException("list read failed"));
+        }
+
+        collector.ResultFactory = (srv, _) =>
+        {
+            servers.GetAllOverride = _ => FailOnce();
+            return Fresh(srv.Id, AvailableDocker("c1"), DateTimeOffset.UnixEpoch);
+        };
+        await service.StartAsync(default);
+        try
+        {
+            servers.RaiseChanged(); // applied: only the existing server
+            servers.Servers.Add(added);
+            servers.GetAllOverride = _ => FailOnce();
+            servers.RaiseChanged(); // its read fails, so the list above stays the last applied one
+
+            await service.RefreshNowAsync(added.Id);
+
+            Assert.Equal(1, collector.CallCount);
+            Assert.Null(servers.GetAllOverride); // the check read did run, and failed
+            Assert.Equal("c1", Assert.Single(store.Get(added.Id)!.Docker.Containers).Name);
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Collection_ServerRemovedWhileCollecting_AndTheCheckReadFails_DoesNotStoreItsResult()
+    {
+        // SVA-85: the check read fails, but the reconcile for the removal was applied after the collection found the
+        // server, so that newer list decides.
+        var server = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector();
+        var (service, servers, store, _) = New(collector, server);
+        collector.ResultFactory = (srv, _) =>
+        {
+            servers.Servers.Clear();
+            servers.RaiseChanged(); // its read completes synchronously, so the reconcile is applied here
+            servers.GetAllOverride = _ =>
+            {
+                servers.GetAllOverride = null;
+                return Task.FromException<IReadOnlyList<Server>>(new IOException("list read failed"));
+            };
+            return Fresh(srv.Id, AvailableDocker("c1"), DateTimeOffset.UnixEpoch);
+        };
+        await service.StartAsync(default);
+        try
+        {
+            await service.RefreshNowAsync(server.Id);
+
+            Assert.Equal(1, collector.CallCount);
+            Assert.Null(servers.GetAllOverride); // the check read did run, and failed
+            Assert.Null(store.Get(server.Id));
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
     public async Task Collection_ServerRemovedWhileAnotherIsAdded_OnlyTheAddedOneKeepsItsData()
     {
         // SVA-85: the removed server's late result is dropped, and the server added meanwhile keeps its snapshot.

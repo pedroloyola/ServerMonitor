@@ -250,7 +250,7 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
         ServerWorkloadSnapshot? result = null;
         try
         {
-            var server = await ResolveServerAsync(serverId, cancellationToken).ConfigureAwait(false);
+            var (server, resolvedAt) = await ResolveServerAsync(serverId, cancellationToken).ConfigureAwait(false);
             if (server is null)
             {
                 // Server removed/unknown: drop any stale store entry; waiters complete with null.
@@ -269,7 +269,7 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
                 _limiter.Release();
             }
 
-            result = await StoreIfStillPresentAsync(serverId, attempt, cancellationToken).ConfigureAwait(false);
+            result = await StoreIfStillPresentAsync(serverId, attempt, resolvedAt, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -323,12 +323,14 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
     // Either way no write can follow an applied removal. The ticket never moves _reconcileApplied, so SVA-81's
     // ordering between reconcile reads is unchanged. Nothing is awaited under the lock.
     //
-    // A failed read does not throw the result away: the server existed when the collection started, so the last
-    // applied reconcile decides, and with none yet the result is kept. When the server is gone, its entry is removed
-    // and the waiters get null, as on the removed/unknown path.
+    // A failed read does not throw the result away: the server was in the list the collection resolved it from, whose
+    // ticket is resolvedAt. Only an applied reconcile newer than that list can say the server is gone. An older one
+    // may predate the server, so it does not decide and the result is kept. When the server is gone, its entry is
+    // removed and the waiters get null, as on the removed/unknown path.
     private async Task<ServerWorkloadSnapshot?> StoreIfStillPresentAsync(
         Guid serverId,
         ServerWorkloadSnapshot attempt,
+        long resolvedAt,
         CancellationToken cancellationToken)
     {
         var ticket = Interlocked.Increment(ref _reconcileIssued);
@@ -346,9 +348,12 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
 
         lock (_reconcileSync)
         {
-            var present = presentInRead is bool fromRead && ticket > _reconcileApplied
-                ? fromRead
-                : _reconcilePresent?.Contains(serverId) ?? true;
+            // The newest view of the list that this collection knows: its own read, or the one it resolved the server
+            // from when that read failed.
+            var (known, knownAt) = presentInRead is bool fromRead ? (fromRead, ticket) : (true, resolvedAt);
+            var present = _reconcilePresent is { } applied && _reconcileApplied > knownAt
+                ? applied.Contains(serverId)
+                : known;
             if (!present)
             {
                 _store.Remove(serverId);
@@ -361,10 +366,13 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
         }
     }
 
-    private async Task<Server?> ResolveServerAsync(Guid serverId, CancellationToken cancellationToken)
+    // The ticket is taken before the read, as for every other list read, so the final check can tell whether an applied
+    // reconcile is newer than the list the server was found in (SVA-85).
+    private async Task<(Server? Server, long Ticket)> ResolveServerAsync(Guid serverId, CancellationToken cancellationToken)
     {
+        var ticket = Interlocked.Increment(ref _reconcileIssued);
         var servers = await _serverService.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        return servers.FirstOrDefault(candidate => candidate.Id == serverId);
+        return (servers.FirstOrDefault(candidate => candidate.Id == serverId), ticket);
     }
 
     private async void OnServersChanged(object? sender, EventArgs args)
