@@ -42,14 +42,16 @@ Store listing.
 
 ## Current contents
 
-Notes for **1.1.29** (package 1.1.29.0, tag `v1.1.29`). The Store is live at 1.1.27 (1.1.28 did not reach it), so these notes cover only
+Notes for **1.1.30** (package 1.1.30.0, tag `v1.1.30`). The Store is live at 1.1.27 (1.1.28 and 1.1.29 did not reach it), so these notes cover only
 what changes for someone coming from 1.1.27: the screens outside Settings with a large text size, line heights
 after the text size changes while the app is open, and the widget after an unexpected close. Do not suggest that
 an AI client can be connected in this version.
 
-1.1.29 has the same app code as 1.1.28, so these are the 1.1.28 notes with the new version number. The start-up
-fix that the Store package carries is for a problem no Store version had, so the Store notes do not mention it.
+1.1.30 changes only History since 1.1.29: with a large text size in a narrow window, the range buttons and the date
+no longer lose their last letters. No Store version had that problem, since History first followed a large text size
+in 1.1.28, so the Store notes do not mention it. These are the 1.1.28 notes with the new version number.
 
-Known issues that are **not** fixed in 1.1.29 (texts that still end with an ellipsis or are cut off at a large
-text size, switching between two high contrast themes) are listed in `docs/release/1.1.29-known-issues.md`. Do not
+Known issues that are **not** fixed in 1.1.30 (texts that still end with an ellipsis or are cut off at a large
+text size, the History fix not yet checked on a real Windows screen, switching between two high contrast themes)
+are listed in `docs/release/1.1.30-known-issues.md`. Do not
 describe them as fixed here.

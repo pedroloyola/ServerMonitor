@@ -1,4 +1,4 @@
-ServerAlyzer 1.1.29 makes the whole app easier to use with a large Windows text size and fixes old names in the widget.
+ServerAlyzer 1.1.30 makes the whole app easier to use with a large Windows text size and fixes old names in the widget.
 
 Large text now works beyond Settings. The overview, server list, server details, containers and services, history, first-run screens and compact window grow with the Windows text size: cards, rows and buttons get taller, and columns move below each other when they no longer fit.
 
