@@ -451,7 +451,8 @@ public sealed class ServerDetailViewModel : ObservableObject, IDisposable
     public string DiskAccessibleName => Format("ServerDetailMetricAccessibleFormat", _localization.GetString("ServerMetricsDiskLabel.Text"),
         ServerMetricPresentation.WithSeverityCue(DiskAccessibleValue, HasDiskPercent, DiskSeverity, _localization));
 
-    public string? DiskLegend => BytesOf(_card?.MetricsSnapshot?.DiskUsedBytes, _card?.MetricsSnapshot?.DiskTotalBytes);
+    /// <summary>The used and total bytes of the disk the card shows (SVA-71), the same disk as its percent.</summary>
+    public string? DiskLegend => BytesOf(_card?.DiskReading?.UsedBytes, _card?.DiskReading?.TotalBytes);
 
     public string DiskAccessibleValue => AccessiblePercent(HasDiskPercent, _card?.DiskUsageValue ?? 0);
 

@@ -73,6 +73,7 @@ public sealed class WidgetSnapshotRecorder : IMonitoringCycleObserver, IAsyncDis
     private readonly IServerMonitoringStateStore _stateStore;
     private readonly IServerMetricsStore _metricsStore;
     private readonly MonitoringThresholds _thresholds;
+    private readonly DiskHealthSource _diskSource;
     private readonly IWidgetStateWriter _writer;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _minWriteInterval;
@@ -109,8 +110,10 @@ public sealed class WidgetSnapshotRecorder : IMonitoringCycleObserver, IAsyncDis
         ILogger<WidgetSnapshotRecorder> logger,
         TimeProvider? timeProvider = null,
         TimeSpan? minWriteInterval = null,
-        TimeSpan? shutdownDrainTimeout = null)
+        TimeSpan? shutdownDrainTimeout = null,
+        DiskHealthSource diskSource = DiskHealthSource.SystemDisk)
     {
+        _diskSource = diskSource;
         _servers = servers ?? throw new ArgumentNullException(nameof(servers));
         _loadStatus = loadStatus ?? throw new ArgumentNullException(nameof(loadStatus));
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
@@ -352,7 +355,8 @@ public sealed class WidgetSnapshotRecorder : IMonitoringCycleObserver, IAsyncDis
             id => _stateStore.Get(id),
             id => _metricsStore.GetLastSnapshot(id),
             _thresholds,
-            _timeProvider.GetUtcNow());
+            _timeProvider.GetUtcNow(),
+            _diskSource);
 
         await _writer.WriteAsync(snapshot, cancellationToken).ConfigureAwait(false);
         _logger.LogDebug("Widget state snapshot updated ({Count} server(s)).", snapshot.Servers.Count);

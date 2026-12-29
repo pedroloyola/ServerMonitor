@@ -14,27 +14,46 @@ public enum DiskHealthSource
 }
 
 /// <summary>
-/// The disk value of one snapshot for health and for the history line (SVA-71 PR 2). With
-/// <see cref="DiskHealthSource.SystemDisk"/> both are exactly today's <see cref="ServerMetricsSnapshot.DiskUsagePercent"/>.
+/// The disk one snapshot stands for: its percent and the used and total bytes of that same disk. <see cref="Disk"/> is
+/// the listed disk the values come from, or null when they are the system disk's own reading
+/// (<see cref="ServerMetricsSnapshot.DiskUsagePercent"/> and its bytes).
+/// </summary>
+public sealed record DiskReading(double? UsagePercent, long? UsedBytes, long? TotalBytes, ServerDiskUsage? Disk);
+
+/// <summary>
+/// The disk value of one snapshot (SVA-71). <see cref="Effective"/> is the one reading every screen, the widget and
+/// health use, so none of them reads the system disk's fields on its own. With <see cref="DiskHealthSource.SystemDisk"/>
+/// it is exactly today's <see cref="ServerMetricsSnapshot.DiskUsagePercent"/> and bytes.
 /// </summary>
 public static class DiskReadings
 {
-    /// <summary>The disk percent health reads: held disks count, so a missing list never looks like a recovery.</summary>
-    public static double? HealthPercent(ServerMetricsSnapshot? snapshot, DiskHealthSource source)
+    /// <summary>
+    /// The disk a snapshot shows and health reads: the system disk's reading, or with
+    /// <see cref="DiskHealthSource.FullestDisk"/> the fullest disk of the effective list. Held disks count, so a missing
+    /// list never looks like a recovery. Null only without a snapshot.
+    /// </summary>
+    public static DiskReading? Effective(ServerMetricsSnapshot? snapshot, DiskHealthSource source)
     {
         if (snapshot is null)
         {
             return null;
         }
 
+        var system = new DiskReading(snapshot.DiskUsagePercent, snapshot.DiskUsedBytes, snapshot.DiskTotalBytes, null);
         if (source == DiskHealthSource.SystemDisk || Fullest(snapshot.Disks) is not { } fullest)
         {
-            return snapshot.DiskUsagePercent;
+            return system;
         }
 
         // The list's system disk is the same reading; the root value still counts if the list has no "/" row.
-        return snapshot.DiskUsagePercent is { } root && root > fullest.UsagePercent ? root : fullest.UsagePercent;
+        return snapshot.DiskUsagePercent is { } root && root > fullest.UsagePercent
+            ? system
+            : new DiskReading(fullest.UsagePercent, fullest.UsedBytes, fullest.TotalBytes, fullest);
     }
+
+    /// <summary>The disk percent health reads: <see cref="Effective"/>'s percent.</summary>
+    public static double? HealthPercent(ServerMetricsSnapshot? snapshot, DiskHealthSource source) =>
+        Effective(snapshot, source)?.UsagePercent;
 
     /// <summary>
     /// The disk percent the history records. A value is never older than its sample (ADR-015): when the fullest disk
