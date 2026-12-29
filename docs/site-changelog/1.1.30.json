@@ -1,0 +1,64 @@
+{
+  "version": "1.1.30",
+  "date": "2026-12-29",
+  "en": {
+    "title": "History with large text",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "In History, with the Windows text size at 225 % and the window at its narrowest, the range buttons and the date no longer lose their last letters. The shorter buttons give the space they don't use to the longest one, and the date moves to the next line when it doesn't fit."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: with a large Windows text size, some names still end with an ellipsis, and two texts in Settings can be cut off in a very narrow window. The History fix has passed automatic tests but has not been checked on a real Windows screen yet. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Histórico com texto grande",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "No histórico, com o texto do Windows a 225 % e a janela na largura mínima, os botões do período e a data já não perdem as últimas letras. Os botões mais curtos cedem o espaço que não usam ao mais longo, e a data passa para a linha seguinte quando não cabe."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes ainda terminam com reticências e dois textos das Definições podem ficar cortados numa janela muito estreita. A correção do histórico passou nos testes automáticos, mas ainda não foi verificada num ecrã Windows real. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Histórico com texto grande",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "No histórico, com o texto do Windows a 225 % e a janela na largura mínima, os botões do período e a data não perdem mais as últimas letras. Os botões mais curtos cedem o espaço que não usam ao mais longo, e a data passa para a linha seguinte quando não cabe."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes ainda terminam com reticências e dois textos das Configurações podem ficar cortados em uma janela muito estreita. A correção do histórico passou nos testes automáticos, mas ainda não foi verificada em uma tela Windows real. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo."
+      }
+    ]
+  },
+  "es": {
+    "title": "Historial con texto grande",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "En el historial, con el tamaño de texto de Windows al 225 % y la ventana en su ancho mínimo, los botones del período y la fecha ya no pierden sus últimas letras. Los botones más cortos ceden el espacio que no usan al más largo, y la fecha pasa a la línea siguiente cuando no cabe."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto grande en Windows, algunos nombres todavía terminan en puntos suspensivos y dos textos de Settings pueden cortarse en una ventana muy estrecha. La corrección del historial ha pasado las pruebas automáticas, pero todavía no se ha comprobado en una pantalla real de Windows. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación."
+      }
+    ]
+  }
+}

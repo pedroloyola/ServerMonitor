@@ -5,6 +5,8 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.30] — 2026-12-29
+
 ### Texto grande
 
 - **O histórico já não corta letras com o texto do Windows a 225 % numa janela estreita.** Com a janela na largura
