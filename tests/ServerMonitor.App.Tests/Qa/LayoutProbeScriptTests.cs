@@ -230,6 +230,80 @@ public sealed partial class LayoutProbeScriptTests
         }
     }
 
+    /// <summary>
+    /// SVA-83. A launch killed for not exiting in time stays NOT MEASURED (so the run is INCOMPLETE), and its line says the
+    /// probe's last stage, how long it had been there and whether the report was written. Only the probe's own names reach
+    /// the public summary: a field with anything else shows as '?'.
+    /// </summary>
+    [Fact]
+    public void AKilledLaunch_StaysNotMeasured_AndSaysItsLastStage_WithOnlySafeNames()
+    {
+        var source = File.ReadAllText(Script);
+        Assert.Contains("throw \"NOT MEASURED: no exit within $timeout s; $stageNote\"", source, StringComparison.Ordinal);
+        Assert.Contains("${function:Get-StageNote} = $using:stageFunction", source, StringComparison.Ordinal);
+        var kill = source.IndexOf("Stop-Process -Id $app.Pid -Force", StringComparison.Ordinal);
+        var note = source.IndexOf("$stageNote = Get-StageNote", StringComparison.Ordinal);
+        Assert.True(kill > 0 && note > kill, "the stage is read after the launch is stopped");
+
+        var directory = Path.Combine(Path.GetTempPath(), "sva83-stage-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var stageFile = Path.Combine(directory, "layout-probe-stage.json");
+            string Note(string? stage, bool report)
+            {
+                if (stage is null) File.Delete(stageFile);
+                else File.WriteAllText(stageFile, stage);
+                if (report) File.WriteAllText(Path.Combine(directory, "layout-probe.json"), "{}");
+                var command = "$ast = [System.Management.Automation.Language.Parser]::ParseFile('" + Script.Replace("'", "''", StringComparison.Ordinal) + "', [ref]$null, [ref]$null); "
+                    + "$f = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Get-StageNote' }, $true)[0]; "
+                    + "Invoke-Expression $f.Extent.Text; Set-StrictMode -Version Latest; "
+                    + "Get-StageNote '" + directory.Replace("'", "''", StringComparison.Ordinal) + "' ([datetime]::new(2026, 1, 1, 0, 0, 37, 500, [DateTimeKind]::Utc))";
+                return RunPwsh(command, new Dictionary<string, string?>()).Trim();
+            }
+
+            Assert.Equal(
+                "last stage 'Overview minimum settle' at 544 DIPs, 37.5 s there; no report",
+                Note("""{"Schema":"serveralyzer.qa.layout-probe-stage/1","Screen":"Overview","Width":"minimum","WidthDips":544,"Step":"settle","StartedAtUtc":"2026-01-01T00:00:00.0000000Z"}""", report: false));
+            var unsafeNote = Note("""{"Screen":"C:\\Users\\ana\\casa 01","Width":"wide","WidthDips":"x","Step":"exit"}""", report: true);
+            Assert.Equal("last stage '? wide exit', for an unknown time; report written", unsafeNote);
+            Assert.Equal("the stage record could not be read; report written", Note("not json", report: true));
+            Assert.Equal("no stage record; report written", Note(null, report: true));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// SVA-83. A Narrow width the app skipped for reaching the minimum's state is listed on its screen's row with how many
+    /// launches skipped it, and the expected captures leave it out; a screen measured at every width expects them all.
+    /// </summary>
+    [Fact]
+    public void ASkippedWidth_IsListedPerScreen_AndLeftOutOfTheExpectedCaptures()
+    {
+        var path = Script.Replace("'", "''", StringComparison.Ordinal);
+        var command = "$ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest; "
+            + "$source = Get-Content -LiteralPath '" + path + "' -Raw; "
+            + "$tail = $source.Substring($source.IndexOf('# A finding is the same one at another scale')); "
+            + "$Scales = @(100); $Languages = @('en-US'); $tours = @('overview'); $ParallelLaunches = 6; "
+            + "$watch = [Diagnostics.Stopwatch]::StartNew(); $display = [pscustomobject]@{ Changed = $false; Note = 'test' }; "
+            + "$cap = { param($s, $w, $st) [pscustomobject]@{ Screen = $s; Width = $w; Client = '544x900'; State = $st; Texts = 3 } }; "
+            + "$runs = [System.Collections.Generic.List[object]]::new(); "
+            + "$runs.Add([pscustomobject]@{ Scale = 100; Language = 'en-US'; Tour = 'overview'; SeenScale = 1.0; Seconds = 20; Error = $null; Crashes = @(); MeasuredOn = 1; WidthsPerScreen = 3; "
+            + "Captures = @((& $cap 'Overview' 'minimum' 'Narrow'), (& $cap 'Overview' 'wide' 'Wide'), (& $cap 'Sidebar' 'minimum' $null), (& $cap 'Sidebar' 'narrow' $null), (& $cap 'Sidebar' 'wide' $null)); "
+            + "Skipped = @([pscustomobject]@{ Screen = 'Overview'; Width = 'narrow'; State = 'Narrow'; SameAs = 'minimum' }); Findings = @() }); "
+            + "Invoke-Expression $tail";
+
+        var output = RunPwsh(command, new Dictionary<string, string?>());
+
+        Assert.Contains("| Screen | Scale | Measured | Texts | States | Skipped |", output, StringComparison.Ordinal);
+        Assert.Contains("| Overview | 100 % | 2 of 2 | 6 | minimum 544x900=Narrow, wide 544x900=Wide | narrow=Narrow (same as minimum) x1 |", output, StringComparison.Ordinal);
+        Assert.Contains("| Sidebar | 100 % | 3 of 3 | 9 | minimum 544x900=-, narrow 544x900=-, wide 544x900=- | - |", output, StringComparison.Ordinal);
+        Assert.Contains("Complete: all 1 launches", output, StringComparison.Ordinal);
+    }
+
     /// <summary>The probe never gates a merge: informational, time-boxed, and only on the hosted windows-latest job.</summary>
     [Fact]
     public void TheCiStep_CannotFailTheJob_AndRunsOnlyOnAHostedRunner()

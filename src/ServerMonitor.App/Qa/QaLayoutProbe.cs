@@ -20,7 +20,9 @@ namespace ServerMonitor.App.Qa;
 /// QA-ONLY (SVA-21 PR 0, SVA-73). The WinUI half of <c>--qa-layout-probe</c>: it walks the screens of the harness the app
 /// was started with, resizes the window to each of its widths on every screen (SVA-83: Standard from the app's minimum),
 /// measures every visible TextBlock, writes <see cref="QaLayoutProbePolicy.ReportFileName"/> into the launch's per-process
-/// QA folder and exits (0 with a report, 3 on a harness error). It reads the layout only: no setting, no file outside the
+/// QA folder and exits (0 with a report, 3 on a harness error). SVA-83: Narrow is measured only on a screen where it reaches
+/// another state than the minimum (the rest are listed as skipped), and the step under way is kept in
+/// <see cref="QaLayoutProbeStage.FileName"/> next to the report. It reads the layout only: no setting, no file outside the
 /// QA folder, no network.
 /// The report carries element paths and sizes, never text content. Excluded from Release (see ServerMonitor.App.csproj).
 /// </summary>
@@ -29,7 +31,8 @@ internal static class QaLayoutProbe
     public const int HarnessErrorExitCode = 3;
 
     // Window widths in DIPs: Narrow puts a page's content under its first breakpoint, Wide well above it; SVA-83: Standard
-    // starts at the smallest window the app allows (QaLayoutProbeAnalysis.StandardWidths, measured for this window's frame).
+    // starts at the smallest window the app allows (QaLayoutProbeAnalysis.StandardWidths, measured for this window's frame),
+    // and Narrow is skipped where it reaches the minimum's state (QaLayoutProbeAnalysis.SkipsNarrow).
     // Compact has its own two limits. The report records the VisualState each width reached, so a wrong guess shows
     // instead of passing silently.
     private static readonly (string Name, int Dips)[] CompactWidths = [("narrow", 320), ("wide", 432)];
@@ -43,8 +46,11 @@ internal static class QaLayoutProbe
     private const int PollDelayMs = 50;
 
     // SVA-73: the screen and width being measured, for the crash record. Written on the UI thread; a crash on another thread
-    // reads its last value.
+    // reads its last value. SVA-83: the same stage also goes to QaLayoutProbeStage.FileName on every step (SetStage).
     private static string? s_stage;
+
+    // SVA-83: the launch's QA folder for the stage file, once it is known to be safe to write; null writes nothing.
+    private static string? s_stageDirectory;
 
     // SVA-73: the DIPs the content adds to the client area (the caption band), learned on the first capture. UI thread only.
     private static double s_captionBand;
@@ -65,26 +71,41 @@ internal static class QaLayoutProbe
     {
         var language = QaUiLanguageComposition.RequestedLanguage() ?? "default";
         var captures = new List<QaLayoutCapture>();
+        var skipped = new List<QaLayoutSkip>();
         var errors = new List<string>();
         double scale = 0;
+        var widthsPerScreen = 0;
         RecordCrashes();
+        OpenStageFile();
+        SetStage(null, null, 0, "start");
         try
         {
             scale = new UISettings().TextScaleFactor;
             var tour = QaLayoutProbePolicy.Tour(Environment.GetCommandLineArgs()) ?? throw new InvalidOperationException("No tour for this launch.");
             var compact = tour == QaLayoutProbeTour.Compact;
             var widths = compact ? CompactWidths : StandardWidths(window);
+            widthsPerScreen = widths.Count;
+            var height = compact ? CompactHeightDips : StandardHeightDips;
             foreach (var screen in Screens(tour, window, navigation, dashboard))
             {
                 // One screen that fails is reported by name; the others are still measured.
                 try
                 {
-                    s_stage = $"{screen.Name} open";
+                    SetStage(screen.Name, null, 0, "open");
                     if (screen.Open is not null) await screen.Open();
+                    QaLayoutCapture? minimum = null;
                     foreach (var (name, dips) in widths)
                     {
-                        s_stage = $"{screen.Name} {name}";
-                        captures.Add(await CaptureAsync(window, screen, name, dips, compact ? CompactHeightDips : StandardHeightDips));
+                        // SVA-83: Narrow is measured only where it reaches another state than the minimum.
+                        if (minimum is not null && await SameStateAsync(window, screen, minimum, name, dips, height) is { } skip)
+                        {
+                            skipped.Add(skip);
+                            continue;
+                        }
+
+                        var capture = await CaptureAsync(window, screen, name, dips, height);
+                        captures.Add(capture);
+                        if (name == "minimum") minimum = capture;
                     }
                 }
                 catch (Exception exception)
@@ -98,19 +119,92 @@ internal static class QaLayoutProbe
             errors.Add(exception.ToString());
         }
 
-        s_stage = "report";
+        SetStage(null, null, 0, "report");
         var exitCode = errors.Count == 0 ? 0 : HarnessErrorExitCode;
         try
         {
             Write(new(QaLayoutProbeReport.SchemaId, Now(), language, scale, captures, QaLayoutProbeAnalysis.Analyze(captures),
-                errors.Count == 0 ? null : string.Join("\n", errors)));
+                errors.Count == 0 ? null : string.Join("\n", errors), widthsPerScreen, skipped));
         }
         catch
         {
             exitCode = HarnessErrorExitCode; // The exit code alone still reports the harness error.
         }
 
+        // SVA-83: a launch killed after this point hung in its own exit, not in a screen.
+        SetStage(null, null, 0, "exit");
         Environment.Exit(exitCode);
+    }
+
+    /// <summary>
+    /// SVA-83. The stage file goes where the report goes (the launch's per-process QA folder), and only when that folder
+    /// does not cross a reparse point; otherwise no stage is written and the probe goes on.
+    /// </summary>
+    private static void OpenStageFile()
+    {
+        try
+        {
+            var directory = QaStartupIsolation.DefaultRoot();
+            if (QaPathSafety.CrossesReparsePoint(directory)) return;
+            Directory.CreateDirectory(directory);
+            s_stageDirectory = directory;
+        }
+        catch
+        {
+            s_stageDirectory = null;
+        }
+    }
+
+    /// <summary>
+    /// SVA-83. Records the step the probe starts, for the crash record and in the stage file, so a launch the script has to
+    /// kill still says where it was. Best effort: a stage that cannot be written never stops the probe. UI thread only.
+    /// </summary>
+    private static void SetStage(string? screen, string? width, int dips, string step)
+    {
+        var stage = QaLayoutProbeStage.Create(screen, width, dips, step, DateTime.UtcNow);
+        s_stage = stage.Label;
+        if (s_stageDirectory is null) return;
+        try
+        {
+            File.WriteAllText(Path.Combine(s_stageDirectory, QaLayoutProbeStage.FileName), JsonSerializer.Serialize(stage, QaLayoutProbeReport.JsonOptions));
+        }
+        catch
+        {
+            // The script then says the stage could not be read; the launch is still measured.
+        }
+    }
+
+    /// <summary>
+    /// SVA-83. The quick check for Narrow: resize, let the layout run, and read the screen's WidthStates state twice. When it
+    /// is the minimum's (<see cref="QaLayoutProbeAnalysis.SkipsNarrow"/>) the width is recorded as skipped and not measured
+    /// again; otherwise null, and the full capture follows. No text is read here.
+    /// </summary>
+    private static async Task<QaLayoutSkip?> SameStateAsync(Window window, ProbeScreen screen, QaLayoutCapture minimum, string name, int dips, int heightDips)
+    {
+        if (name != "narrow") return null;
+        SetStage(screen.Name, name, dips, "check");
+        var content = window.Content as FrameworkElement ?? throw new InvalidOperationException("The window has no content.");
+        var rasterization = content.XamlRoot?.RasterizationScale ?? 1.0;
+        window.AppWindow.ResizeClient(new SizeInt32(
+            (int)Math.Round(dips * rasterization), (int)Math.Round((heightDips - s_captionBand) * rasterization)));
+        FrameworkElement? root = null;
+        await UntilAsync(
+            () =>
+            {
+                content.UpdateLayout();
+                root = Find(content, screen.IsRoot) as FrameworkElement;
+                return root is { IsLoaded: true, ActualWidth: > 0 } && IsShown(root, content);
+            },
+            "the screen");
+        await Task.Delay(SettleDelayMs);
+        content.UpdateLayout();
+        var state = WidthState(root!);
+        await Task.Delay(SettleDelayMs);
+        content.UpdateLayout();
+        var again = WidthState(root!);
+        return QaLayoutProbeAnalysis.SkipsNarrow(minimum, name, dips, content.ActualWidth, state, again)
+            ? new QaLayoutSkip(screen.Name, name, dips, state!, minimum.Width)
+            : null;
     }
 
     /// <summary>
@@ -228,6 +322,7 @@ internal static class QaLayoutProbe
     {
         var content = window.Content as FrameworkElement ?? throw new InvalidOperationException("The window has no content.");
         var rasterization = content.XamlRoot?.RasterizationScale ?? 1.0;
+        SetStage(screen.Name, name, dips, "resize");
         // SVA-73: the client area, so the content gets the width asked for (Resize set the outer size, borders included).
         // The main window extends its content into the title bar (MainWindow.ConfigureWindow), so the content is the
         // AppWindow client area plus the caption band: size by the content, so every width and scale gets the same content
@@ -235,6 +330,7 @@ internal static class QaLayoutProbe
         // once instead of twice; a capture that still misses the height corrects it again.
         window.AppWindow.ResizeClient(new SizeInt32(
             (int)Math.Round(dips * rasterization), (int)Math.Round((heightDips - s_captionBand) * rasterization)));
+        SetStage(screen.Name, name, dips, "settle");
         var root = await SettledAsync(content, screen);
         var (clientWidth, clientHeight) = (content.ActualWidth, content.ActualHeight);
         var extraHeight = clientHeight - heightDips;
@@ -255,6 +351,7 @@ internal static class QaLayoutProbe
                 $"The window did not reach {dips}x{heightDips} DIPs ({name}): it is {Math.Round(clientWidth)}x{Math.Round(clientHeight)}."));
         }
 
+        SetStage(screen.Name, name, dips, "measure");
         var texts = Measure(root);
         if (texts.Count == 0 && !QaLayoutProbeAnalysis.AcceptsNoText(screen.IconRailWhenNarrow, clientWidth, ShellLayout.RailBreakpoint))
         {

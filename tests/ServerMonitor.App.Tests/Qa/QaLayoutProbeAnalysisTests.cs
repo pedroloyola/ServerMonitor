@@ -395,7 +395,132 @@ public sealed class QaLayoutProbeAnalysisTests
     [Fact]
     public void TheReportSchema_NamesTheNewKind()
     {
-        Assert.Equal("serveralyzer.qa.layout-probe/4", QaLayoutProbeReport.SchemaId);
+        Assert.Equal("serveralyzer.qa.layout-probe/5", QaLayoutProbeReport.SchemaId);
+    }
+
+    /// <summary>SVA-83: the skipped widths and the widths per screen are written and read back with the report.</summary>
+    [Fact]
+    public void AReport_KeepsItsSkippedWidths()
+    {
+        var report = new QaLayoutProbeReport(QaLayoutProbeReport.SchemaId, "now", "en-US", 1, [Minimum("Narrow")], [], null,
+            WidthsPerScreen: 3, Skipped: [new QaLayoutSkip("Overview", "narrow", 640, "Narrow", "minimum")]);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(report, QaLayoutProbeReport.JsonOptions);
+        var back = System.Text.Json.JsonSerializer.Deserialize<QaLayoutProbeReport>(json, QaLayoutProbeReport.JsonOptions)!;
+
+        Assert.Equal(3, back.WidthsPerScreen);
+        Assert.Equal(new QaLayoutSkip("Overview", "narrow", 640, "Narrow", "minimum"), Assert.Single(back.Skipped!));
+    }
+
+    private static QaLayoutCapture Minimum(string? state, double client = 544) =>
+        new("minimum", 544, state, [Text()], Screen: "Overview", ClientWidthDips: client, ClientHeightDips: 900);
+
+    /// <summary>SVA-83: Narrow that reaches the minimum's state, read twice the same, is not measured again.</summary>
+    [Fact]
+    public void Narrow_WithTheMinimumsState_IsSkipped()
+    {
+        Assert.True(QaLayoutProbeAnalysis.SkipsNarrow(Minimum("Narrow"), "narrow", 640, 640, "Narrow", "Narrow"));
+        Assert.True(QaLayoutProbeAnalysis.SkipsNarrow(Minimum("StackedCompact"), "narrow", 640, 640.4, "StackedCompact", "StackedCompact"));
+    }
+
+    /// <summary>
+    /// SVA-83: everything else is measured: another state, a state still changing, a screen with no state (the sidebar),
+    /// a width not reached (at the minimum or at Narrow), no minimum capture, and any width but Narrow.
+    /// </summary>
+    [Theory]
+    [InlineData("Narrow", "narrow", 640.0, "Medium", "Medium")]
+    [InlineData("Narrow", "narrow", 640.0, "Narrow", "Medium")]
+    [InlineData("Narrow", "narrow", 640.0, null, null)]
+    [InlineData(null, "narrow", 640.0, null, null)]
+    [InlineData("Narrow", "narrow", 600.0, "Narrow", "Narrow")]
+    [InlineData("Narrow", "wide", 640.0, "Narrow", "Narrow")]
+    [InlineData("Narrow", "minimum", 640.0, "Narrow", "Narrow")]
+    [InlineData("narrow", "narrow", 640.0, "Narrow", "Narrow")]
+    public void Narrow_WithAnotherOrUnknownState_IsMeasured(string? minimumState, string width, double client, string? state, string? again) =>
+        Assert.False(QaLayoutProbeAnalysis.SkipsNarrow(Minimum(minimumState), width, 640, client, state, again));
+
+    [Fact]
+    public void Narrow_IsMeasured_WhenTheMinimumWasNotReachedOrNotMeasured()
+    {
+        Assert.False(QaLayoutProbeAnalysis.SkipsNarrow(Minimum("Narrow", client: 560), "narrow", 640, 640, "Narrow", "Narrow"));
+        Assert.False(QaLayoutProbeAnalysis.SkipsNarrow(null, "narrow", 640, 640, "Narrow", "Narrow"));
+        Assert.False(QaLayoutProbeAnalysis.SkipsNarrow(Minimum("Narrow") with { Width = "narrow" }, "narrow", 640, 640, "Narrow", "Narrow"));
+    }
+
+    /// <summary>
+    /// SVA-83: the probe checks Narrow before its full capture, records what it skipped in the report, and a skipped width
+    /// is never added to the captures.
+    /// </summary>
+    [Fact]
+    public void TheProbe_ChecksNarrow_BeforeCapturingIt_AndReportsTheSkip()
+    {
+        var code = AppSourceTree.CodeWithoutComments("Qa/QaLayoutProbe.cs");
+        var check = code.IndexOf("await SameStateAsync(", StringComparison.Ordinal);
+        var capture = code.IndexOf("await CaptureAsync(window, screen, name, dips, height)", StringComparison.Ordinal);
+        Assert.True(check > 0 && capture > check, "the Narrow check must come before the full capture");
+        Assert.Contains("skipped.Add(skip);\n                            continue;", code.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("QaLayoutProbeAnalysis.SkipsNarrow(", code, StringComparison.Ordinal);
+        Assert.Contains("widthsPerScreen, skipped)", code, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SVA-83: the stage file holds the probe's own names, the width, the step and when it began, and nothing else: a name
+    /// with anything but letters, digits, '.', '-' or '_' is cleaned, so no text, server name or path is written.
+    /// </summary>
+    [Fact]
+    public void TheStage_HoldsOnlyTheProbesNames_WidthStepAndTime()
+    {
+        var stage = QaLayoutProbeStage.Create("ServerDetail.healthy", "minimum", 544, "settle", new DateTime(2026, 1, 1, 0, 0, 5, DateTimeKind.Utc));
+        var json = System.Text.Json.JsonSerializer.Serialize(stage, QaLayoutProbeReport.JsonOptions);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+
+        Assert.Equal(
+            ["Schema", "Screen", "Width", "WidthDips", "Step", "StartedAtUtc"],
+            document.RootElement.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(QaLayoutProbeStage.SchemaId, stage.Schema);
+        Assert.Equal("2026-01-01T00:00:05.0000000Z", stage.StartedAtUtc);
+        Assert.Equal("ServerDetail.healthy minimum settle", stage.Label);
+        Assert.Equal("report", QaLayoutProbeStage.Create(null, null, -3, "report", DateTime.UtcNow).Label);
+        Assert.Equal(0, QaLayoutProbeStage.Create(null, null, -3, "report", DateTime.UtcNow).WidthDips);
+    }
+
+    [Theory]
+    [InlineData("Overview", "Overview")]
+    [InlineData("Compact.long-names", "Compact.long-names")]
+    [InlineData(@"C:\Users\ana\casa 01", "C__Users_ana_casa_01")]
+    [InlineData("Visão geral", "Vis_o_geral")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void AStageName_KeepsOnlySafeCharacters(string? name, string safe) =>
+        Assert.Equal(safe, QaLayoutProbeStage.SafeName(name));
+
+    [Fact]
+    public void AStageName_IsCut_AndAnUnknownStepIsRefused()
+    {
+        Assert.Equal(QaLayoutProbeStage.MaxNameLength, QaLayoutProbeStage.SafeName(new string('a', 200)).Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => QaLayoutProbeStage.Create("Overview", "wide", 1280, "casa-01", DateTime.UtcNow));
+    }
+
+    /// <summary>
+    /// SVA-83: the stage file is written next to the report (the launch's QA folder, never through a reparse point) at
+    /// every step of a capture and at the exit, so a killed launch says where it was.
+    /// </summary>
+    [Fact]
+    public void TheProbe_WritesItsStage_AtEveryStep_InTheQaFolder()
+    {
+        var code = AppSourceTree.CodeWithoutComments("Qa/QaLayoutProbe.cs");
+        foreach (var step in QaLayoutProbeStage.Steps)
+        {
+            Assert.Contains($"\"{step}\");", code, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Path.Combine(s_stageDirectory, QaLayoutProbeStage.FileName)", code, StringComparison.Ordinal);
+        var open = code[code.IndexOf("private static void OpenStageFile()", StringComparison.Ordinal)..];
+        Assert.Contains("QaStartupIsolation.DefaultRoot()", open[..open.IndexOf("s_stageDirectory = directory;", StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.Contains("QaPathSafety.CrossesReparsePoint(directory)) return;", open, StringComparison.Ordinal);
+        Assert.True(
+            code.IndexOf("\"exit\");", StringComparison.Ordinal) < code.IndexOf("Environment.Exit(exitCode);", StringComparison.Ordinal),
+            "the exit stage must be written before the process exits");
     }
 
     /// <summary>The first hosted run of the parent check: a NaN field made the serializer throw, so no report at all.</summary>

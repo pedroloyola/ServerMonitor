@@ -95,7 +95,18 @@ public sealed record QaLayoutCapture(
 /// past-bottom (SVA-73).</summary>
 public sealed record QaLayoutFinding(string Width, string Kind, string Path, string Detail, string Screen = "");
 
+/// <summary>
+/// SVA-83. A width the probe did not measure on a screen because the screen reaches there the same WidthStates state as at
+/// a narrower width it did measure (<see cref="QaLayoutProbeAnalysis.SkipsNarrow"/>).
+/// </summary>
+/// <param name="WidthState">The state both widths reached.</param>
+/// <param name="SameAs">The width that was measured instead ("minimum").</param>
+public sealed record QaLayoutSkip(string Screen, string Width, double WindowWidthDips, string WidthState, string SameAs);
+
 /// <summary>The --qa-layout-probe report (layout-probe.json).</summary>
+/// <param name="WidthsPerScreen">SVA-83. How many widths each screen of this launch has; with <paramref name="Skipped"/>,
+/// the number of captures expected of a screen. 0 when unknown.</param>
+/// <param name="Skipped">SVA-83. The widths not measured because they reach the same state as a narrower one.</param>
 public sealed record QaLayoutProbeReport(
     string Schema,
     string GeneratedAtUtc,
@@ -103,9 +114,11 @@ public sealed record QaLayoutProbeReport(
     double SystemTextScale,
     IReadOnlyList<QaLayoutCapture> Captures,
     IReadOnlyList<QaLayoutFinding> Findings,
-    string? Error)
+    string? Error,
+    int WidthsPerScreen = 0,
+    IReadOnlyList<QaLayoutSkip>? Skipped = null)
 {
-    public const string SchemaId = "serveralyzer.qa.layout-probe/4";
+    public const string SchemaId = "serveralyzer.qa.layout-probe/5";
 
     /// <summary>How the report is written: indented, and a NaN (a text with no clipping ancestor, or one that wraps) is
     /// written as "NaN" instead of failing the whole report.</summary>
@@ -144,6 +157,50 @@ public sealed record QaLayoutProbeCrash(
 
         return new(SchemaId, generatedAtUtc, source, stage, chain);
     }
+}
+
+/// <summary>
+/// SVA-83. Where the probe is right now (layout-probe-stage.json, rewritten in the launch's QA folder on every step): a
+/// launch the script has to kill leaves no report and no crash record, and this says which screen, width and step it was
+/// on and since when. Only the probe's own names: never a text, a server name or a path.
+/// </summary>
+/// <param name="Screen">The probe's name for the screen ("Overview", "ServerDetail.healthy"), or "" before the first one.</param>
+/// <param name="Width">The width's name ("minimum", "narrow", "wide"), or "" outside a width.</param>
+/// <param name="WidthDips">The width asked for, in DIPs; 0 outside a width.</param>
+/// <param name="Step">What the probe is doing: one of <see cref="Steps"/>.</param>
+/// <param name="StartedAtUtc">When that step began (ISO 8601, UTC).</param>
+public sealed record QaLayoutProbeStage(string Schema, string Screen, string Width, int WidthDips, string Step, string StartedAtUtc)
+{
+    public const string SchemaId = "serveralyzer.qa.layout-probe-stage/1";
+    public const string FileName = "layout-probe-stage.json";
+
+    /// <summary>Longest name kept; anything longer is cut.</summary>
+    public const int MaxNameLength = 64;
+
+    /// <summary>The steps, in the order a screen goes through them; "report" and "exit" end the launch.</summary>
+    public static readonly IReadOnlyList<string> Steps = ["start", "open", "resize", "settle", "measure", "check", "report", "exit"];
+
+    public static QaLayoutProbeStage Create(string? screen, string? width, int widthDips, string step, DateTime startedAtUtc)
+    {
+        if (!Steps.Contains(step, StringComparer.Ordinal)) throw new ArgumentOutOfRangeException(nameof(step), step, "Not a probe step.");
+        return new(SchemaId, SafeName(screen), SafeName(width), Math.Max(0, widthDips), step,
+            startedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Keeps letters, digits, '.', '-' and '_' (the probe's own names are made of these); anything else becomes '_', so
+    /// nothing that reached a name by mistake (a space, a path, a text) is written as it was.
+    /// </summary>
+    public static string SafeName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return string.Empty;
+        var kept = name.Length > MaxNameLength ? name[..MaxNameLength] : name;
+        return string.Concat(kept.Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '_'));
+    }
+
+    /// <summary>The stage in one line, for the crash record: "Overview minimum settle".</summary>
+    [JsonIgnore]
+    public string Label => string.Join(' ', new[] { Screen, Width, Step }.Where(part => part.Length > 0));
 }
 
 /// <summary>One exception of a crash: its type, its HRESULT as 0x and eight hex digits, and the "at ..." frames only.</summary>
@@ -219,6 +276,21 @@ public static class QaLayoutProbeAnalysis
         while (Math.Round(minimum * scale) < content) minimum++;
         return [("minimum", minimum), ("narrow", StandardNarrowDips), ("wide", StandardWideDips)];
     }
+
+    /// <summary>
+    /// SVA-83. Narrow (640) is not measured again on a screen that reaches there the same WidthStates state as at the
+    /// minimum, which was measured with its full capture: the same layout with more room, so the minimum is the harder case
+    /// of the two. Only when the minimum was really measured with a known state, the narrow check reached its width, and two
+    /// readings of the state there agree (a state still changing is measured). A screen with no state (the sidebar) or a
+    /// different one is always measured.
+    /// </summary>
+    public static bool SkipsNarrow(QaLayoutCapture? minimum, string width, int requestedDips, double clientWidthDips, string? state, string? stateAgain) =>
+        width == "narrow"
+        && minimum is { Width: "minimum", WidthState: { } measured }
+        && WidthReached(minimum.WindowWidthDips, minimum.ClientWidthDips)
+        && WidthReached(requestedDips, clientWidthDips)
+        && string.Equals(measured, state, StringComparison.Ordinal)
+        && string.Equals(state, stateAgain, StringComparison.Ordinal);
 
     /// <summary>
     /// SVA-73. The content really has the width the probe asked for (within <see cref="Tolerance"/>): the width decides the
