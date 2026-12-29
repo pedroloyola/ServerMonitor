@@ -60,7 +60,7 @@ public sealed class DiskListParserTests
     [Fact]
     public void Parse_ContainerHostFiles_NeverStandForADiskOfTheirSource_Alone()
     {
-        // Diffino #189: the real mount's path is longer than /etc/hosts, so grouping first would keep /etc/hosts.
+        // The real mount's path is longer than /etc/hosts, so grouping first would keep /etc/hosts.
         var output = Header +
                      "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hosts\n" +
                      "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hostname\n" +

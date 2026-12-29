@@ -138,7 +138,7 @@ public sealed class LinuxMetricsCollectorDiskStatusTests
     [Fact]
     public async Task A_real_disk_of_the_same_source_as_the_host_files_stays_and_the_list_stays_complete()
     {
-        // Diffino #189: /var/lib/app/data is longer than /etc/hosts; it must not be dropped with the host files.
+        // /var/lib/app/data is longer than /etc/hosts; it must not be dropped with the host files.
         var list = TwoDisks +
                    "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000 48% /etc/hosts\n" +
                    "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000 48% /var/lib/app/data\n" +
