@@ -27,9 +27,9 @@
         "kind": "ul",
         "items": [
           "Com o texto do Windows em tamanho grande e a janela na largura mínima, o estado e os botões da página do servidor, a opção de entrar com palavra-passe, o nome do ficheiro da chave no editor, os exemplos dentro dos campos e os botões de limpar e repor o histórico nas Definições ficam dentro da página. Passam para a linha seguinte, crescem com o texto ou terminam com reticências.",
-          "No painel geral, a linha que aparece enquanto a aplicação procura servidores na rede passa para a linha seguinte quando não cabe.",
-          "Uma leitura antiga da lista de servidores que termina tarde já não substitui uma mais recente, no painel geral e em contentores e serviços.",
-          "Os contentores e serviços de um servidor removido durante a recolha já não voltam a aparecer, exceto num caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.",
+          "Na Visão geral, a linha que aparece enquanto a aplicação procura servidores na rede passa para a linha seguinte quando não cabe.",
+          "Uma leitura antiga da lista de servidores que termina tarde já não substitui uma mais recente, na Visão geral e em Serviços e containers.",
+          "Os serviços e containers de um servidor removido durante a recolha já não voltam a aparecer, exceto num caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.",
           "Com o texto a 100 % e uma janela de largura normal, a aplicação mantém o mesmo aspeto."
         ]
       },
@@ -46,9 +46,9 @@
         "kind": "ul",
         "items": [
           "Com o texto do Windows em tamanho grande e a janela na largura mínima, o status e os botões da página do servidor, a opção de entrar com senha, o nome do arquivo da chave no editor, os exemplos dentro dos campos e os botões de limpar e redefinir o histórico nas Configurações ficam dentro da página. Eles passam para a linha de baixo, crescem com o texto ou terminam com reticências.",
-          "No painel geral, a linha que aparece enquanto o aplicativo procura servidores na rede passa para a linha de baixo quando não cabe.",
-          "Uma leitura antiga da lista de servidores que termina tarde não substitui mais uma mais recente, no painel geral e em contêineres e serviços.",
-          "Os contêineres e serviços de um servidor removido durante a coleta não voltam mais a aparecer, exceto em um caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.",
+          "Na Visão geral, a linha que aparece enquanto o aplicativo procura servidores na rede passa para a linha de baixo quando não cabe.",
+          "Uma leitura antiga da lista de servidores que termina tarde não substitui mais uma mais recente, na Visão geral e em Serviços e containers.",
+          "Os serviços e containers de um servidor removido durante a coleta não voltam mais a aparecer, exceto em um caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.",
           "Com o texto a 100 % e uma janela de largura normal, o aplicativo continua com a mesma aparência."
         ]
       },
@@ -65,8 +65,8 @@
         "kind": "ul",
         "items": [
           "Con un tamaño de texto grande en Windows y la ventana en su ancho mínimo, el estado y los botones de la página del servidor, la opción de iniciar sesión con contraseña, el nombre del archivo de clave en el editor, los ejemplos dentro de los campos y los botones para borrar y restablecer el historial en Settings quedan dentro de la página. Pasan a la línea siguiente, crecen con el texto o terminan en puntos suspensivos.",
-          "En el panel general, la línea que aparece mientras la aplicación busca servidores en la red pasa a la línea siguiente cuando no cabe.",
-          "Una lectura antigua de la lista de servidores que termina tarde ya no sustituye a una más reciente, en el panel general y en contenedores y servicios.",
+          "En Overview, la línea que aparece mientras la aplicación busca servidores en la red pasa a la línea siguiente cuando no cabe.",
+          "Una lectura antigua de la lista de servidores que termina tarde ya no sustituye a una más reciente, en Overview y en contenedores y servicios.",
           "Los contenedores y servicios de un servidor eliminado durante la recogida de datos ya no vuelven a aparecer, salvo en un caso muy poco frecuente en que la lectura de la lista de servidores falla varias veces seguidas.",
           "Con el texto al 100 % y una ventana de ancho normal, la aplicación se ve igual."
         ]

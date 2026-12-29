@@ -1,7 +1,7 @@
-O ServerAlyzer 1.1.31 mantém mais textos dentro da página com texto grande no Windows e deixa a lista de servidores e os contêineres mais confiáveis.
+O ServerAlyzer 1.1.31 mantém mais textos dentro da página com texto grande no Windows e deixa a lista de servidores e os containers mais confiáveis.
 
-Com texto grande e a janela na largura mínima, o status e os botões da página do servidor, a opção de entrar com senha, o nome do arquivo da chave no editor, os exemplos dentro dos campos e os botões de limpar e redefinir o histórico nas Configurações agora ficam dentro da página. Eles passam para a linha de baixo, crescem com o texto ou terminam com reticências. No painel geral, a linha que aparece enquanto o app procura servidores passa para a linha de baixo quando não cabe.
+Com texto grande e a janela na largura mínima, o status e os botões da página do servidor, a opção de entrar com senha, o nome do arquivo da chave no editor, os exemplos dentro dos campos e os botões de limpar e redefinir o histórico nas Configurações agora ficam dentro da página. Eles passam para a linha de baixo, crescem com o texto ou terminam com reticências. Na Visão geral, a linha que aparece enquanto o app procura servidores passa para a linha de baixo quando não cabe.
 
-Uma leitura antiga da lista de servidores que terminava tarde podia substituir uma mais recente, no painel geral e em contêineres e serviços. Agora fica a lista mais recente. Os contêineres e serviços de um servidor removido durante a coleta não voltam mais a aparecer, exceto em um caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.
+Uma leitura antiga da lista de servidores que terminava tarde podia substituir uma mais recente, na Visão geral e em Serviços e containers. Agora fica a lista mais recente. Os serviços e containers de um servidor removido durante a coleta não voltam mais a aparecer, exceto em um caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.
 
 Com o texto a 100 % e uma janela de largura normal, o app continua com a mesma aparência.

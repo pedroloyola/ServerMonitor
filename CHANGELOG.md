@@ -14,15 +14,15 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
   palavra-passe, o nome do ficheiro da chave no editor, os exemplos dentro dos campos e os botões **Limpar histórico**
   e **Repor histórico** das Definições passavam para fora do botão, do campo ou da página. Agora passam para a linha
   seguinte, crescem com o texto ou terminam com reticências.
-- **A linha «A procurar servidores SSH na tua rede local…» do painel geral passa para a linha seguinte** quando não
+- **A linha «A procurar servidores SSH na tua rede local…» da Visão geral passa para a linha seguinte** quando não
   cabe, em vez de ficar cortada.
 - Com o texto a 100 % e uma janela de largura normal, o aspeto da app mantém-se.
 
-### Painel geral e contentores
+### Visão geral e containers
 
-- **Uma leitura antiga da lista de servidores que termina tarde já não substitui uma mais recente**, no painel geral
-  e em contentores e serviços.
-- **Os contentores e serviços de um servidor removido durante uma recolha já não voltam a aparecer.** Fica um caso
+- **Uma leitura antiga da lista de servidores que termina tarde já não substitui uma mais recente**, na Visão geral
+  e em Serviços e containers.
+- **Os serviços e containers de um servidor removido durante uma recolha já não voltam a aparecer.** Fica um caso
   muito raro, quando a leitura da lista de servidores falha várias vezes seguidas, em que esses dados ainda podem
   voltar a aparecer.
 
