@@ -86,4 +86,7 @@ public sealed record LinuxMetricsRawData
     /// leaves it out, so the list alone never makes a collection count as answered.
     /// </summary>
     public string? DiskList { get; init; }
+
+    /// <summary>SVA-71 PR 2: how the disk list ended (complete on exit 0, partial on exit 1, timed out, ...).</summary>
+    public DiskListStatus DiskListStatus { get; init; }
 }

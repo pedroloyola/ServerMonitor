@@ -134,6 +134,12 @@ public sealed class MacOsMetricsCollector : IServerMetricsCollector
         var disk = MacDiskUsageParser.Parse(data.RootFileSystem);
         var os = SwVersParser.Parse(data.SwVers);
         var load = MacLoadAverageParser.Parse(data.LoadAverage);
+        var disks = DiskListShaper.Read(
+            MacDiskListParser.ParseList(data.DiskList, data.MountList),
+            data.DiskListStatus,
+            disk.TotalBytes,
+            disk.UsedBytes,
+            disk.UsagePercent);
 
         return new ServerMetricsSnapshot
         {
@@ -146,7 +152,8 @@ public sealed class MacOsMetricsCollector : IServerMetricsCollector
             DiskUsedBytes = disk.UsedBytes,
             DiskTotalBytes = disk.TotalBytes,
             DiskUsagePercent = disk.UsagePercent,
-            Disks = DiskListShaper.Shape(MacDiskListParser.Parse(data.DiskList, data.MountList), disk.TotalBytes, disk.UsedBytes, disk.UsagePercent),
+            Disks = disks.Disks,
+            DiskListStatus = disks.Status,
             Uptime = ComputeUptime(data.BootTime),
             Hostname = HostnameParser.Parse(data.Hostname),
             OperatingSystemName = os.ProductName,

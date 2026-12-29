@@ -342,6 +342,15 @@ public sealed class ServerAlertCoordinator : IServerAlertCoordinator, IAsyncDisp
                 return;
             }
 
+            // SVA-71 PR 2: a disk that left the state is not "back to normal". Only that recovery is silenced, never
+            // a problem alert; the baseline above still moves on, so the next change is judged from Healthy.
+            if (decision.Category == ServerAlertCategory.Recovery
+                && observed.RecoveryIsSilent
+                && previousHealth is ServerHealth.Warning or ServerHealth.Critical)
+            {
+                return;
+            }
+
             var problemStamp = _openProblems.TryGetValue(serverId, out var open) ? open.Stamp : 0;
 
             // Safe indexer: keys(_baselines) == keys(_baselineEpochs), always written as a pair under _gate.

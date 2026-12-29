@@ -472,7 +472,8 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
                 CapturedAtUtc = now,
                 Outcome = outcome,
                 Health = next.Health,
-                Snapshot = result.Snapshot
+                Snapshot = result.Snapshot,
+                DiskSource = _options.DiskHealth
             });
         }
         catch (Exception exception)
@@ -486,13 +487,34 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
         MonitoringOutcome outcome,
         ServerMetricsCollectionResult result,
         DateTimeOffset now,
+        TimeSpan interval)
+    {
+        var next = NextStateCore(previous, outcome, result, now, interval);
+
+        // SVA-71 PR 2: a move to Healthy that only comes from a disk leaving the state is not a recovery.
+        var silent = outcome == MonitoringOutcome.Success
+                     && DiskReadings.IsSilentRecovery(
+                         previous.Health,
+                         next.Health,
+                         result.Snapshot,
+                         result.RemovedDisks,
+                         _options.Thresholds,
+                         _options.DiskHealth);
+        return next.RecoveryIsSilent == silent ? next : next with { RecoveryIsSilent = silent };
+    }
+
+    private ServerMonitoringState NextStateCore(
+        ServerMonitoringState previous,
+        MonitoringOutcome outcome,
+        ServerMetricsCollectionResult result,
+        DateTimeOffset now,
         TimeSpan interval) => outcome switch
         {
             MonitoringOutcome.Cancelled => previous with { IsRefreshing = false },
 
             MonitoringOutcome.Success => previous with
             {
-                Health = HealthEvaluator.EvaluateFromMetrics(result.Snapshot, _options.Thresholds),
+                Health = HealthEvaluator.EvaluateFromMetrics(result.Snapshot, _options.Thresholds, _options.DiskHealth),
                 IsRefreshing = false,
                 LastAttemptAt = now,
                 LastSuccessAt = now,

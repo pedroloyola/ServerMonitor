@@ -19,7 +19,8 @@ internal sealed class SshNetSession(
     IDisposable? authenticationResource,
     ISshConnectGate? connectGate = null,
     SshNetSession.ClientConnector? connectClient = null,
-    SshNetSession.CommandFactory? createCommand = null) : ISshSession
+    SshNetSession.CommandFactory? createCommand = null,
+    Func<bool>? isConnected = null) : ISshSession
 {
     /// <summary>
     /// Test seam for the one SSH connect (TCP + key exchange + user authentication). Production always uses
@@ -37,8 +38,9 @@ internal sealed class SshNetSession(
     private const int SmallOutputLimit = 16 * 1024;
     private const int ErrorOutputLimit = 16 * 1024;
 
-    // df exits 1 when one file system could not be read but still prints the others (SVA-71).
-    private const int DiskListExitStatusLimit = 1;
+    // df exits 1 when one file system could not be read but still prints the others (SVA-71); timeout exits 124.
+    private const int DiskListPartialExitStatus = 1;
+    private const int DiskListTimedOutExitStatus = 124;
 
     internal static readonly TimeSpan DiskListLimit = TimeSpan.FromSeconds(4);
     internal static readonly TimeSpan DiskListMargin = TimeSpan.FromMilliseconds(500);
@@ -50,6 +52,9 @@ internal sealed class SshNetSession(
     private readonly SshClient _client = new(connectionInfo);
     private readonly ClientConnector _connect = connectClient ?? (static (client, token) => client.ConnectAsync(token));
     private readonly CommandFactory _createCommand = createCommand ?? SshNetRemoteCommand.Create;
+
+    // Test seam for whether the session is still up after an SSH error on the disk list; production asks the client.
+    private readonly Func<bool>? _isConnected = isConnected;
     private bool _disposed;
 
     public Task<SshSessionResult> ConnectAsync(
@@ -355,12 +360,21 @@ internal sealed class SshNetSession(
         // Last, so nothing above waits on it; see RunDiskListAsync.
         var diskList = await RunDiskListAsync(
                 deadline,
-                async token => (await TryExecuteCommandAsync(
-                        LinuxMetricsCommandCatalog.DiskList,
-                        DefaultOutputLimit,
-                        token,
-                        DiskListExitStatusLimit)
-                    .ConfigureAwait(false), (string?)null),
+                async token =>
+                {
+                    var df = await ExecuteCatalogCommandAsync(
+                            LinuxMetricsCommandCatalog.DiskList,
+                            DefaultOutputLimit,
+                            token)
+                        .ConfigureAwait(false);
+                    return df switch
+                    {
+                        (not null, 0) => new DiskListRead(df.Output, null, DiskListStatus.Complete),
+                        (not null, DiskListPartialExitStatus) => new DiskListRead(df.Output, null, DiskListStatus.Partial),
+                        (_, DiskListTimedOutExitStatus) => new DiskListRead(null, null, DiskListStatus.TimedOut),
+                        _ => new DiskListRead(null, null, DiskListStatus.Failed)
+                    };
+                },
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -374,7 +388,8 @@ internal sealed class SshNetSession(
             Hostname = hostname,
             OsRelease = osRelease,
             LoadAverage = loadAverage,
-            DiskList = diskList.DiskList
+            DiskList = diskList.DiskList,
+            DiskListStatus = diskList.Status
         };
     }
 
@@ -430,16 +445,15 @@ internal sealed class SshNetSession(
                 deadline,
                 async token =>
                 {
-                    var df = await TryExecuteCommandAsync(
+                    var df = await ExecuteCatalogCommandAsync(
                             MacOsMetricsCommandCatalog.DiskList,
                             DefaultOutputLimit,
-                            token,
-                            DiskListExitStatusLimit)
+                            token)
                         .ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
-                    if (df is null)
+                    if (df is not (not null, 0 or DiskListPartialExitStatus))
                     {
-                        return (null, null);
+                        return new DiskListRead(null, null, DiskListStatus.Failed);
                     }
 
                     var mount = await TryExecuteCommandAsync(
@@ -447,7 +461,15 @@ internal sealed class SshNetSession(
                             DefaultOutputLimit,
                             token)
                         .ConfigureAwait(false);
-                    return mount is null ? (null, null) : (df, mount);
+                    if (mount is null)
+                    {
+                        return new DiskListRead(null, null, DiskListStatus.Failed);
+                    }
+
+                    return new DiskListRead(
+                        df.Output,
+                        mount,
+                        df.ExitStatus == 0 ? DiskListStatus.Complete : DiskListStatus.Partial);
                 },
                 cancellationToken)
             .ConfigureAwait(false);
@@ -463,7 +485,8 @@ internal sealed class SshNetSession(
             SwVers = swVers,
             LoadAverage = loadAverage,
             DiskList = diskList.DiskList,
-            MountList = diskList.MountList
+            MountList = diskList.MountList,
+            DiskListStatus = diskList.Status
         };
     }
 
@@ -474,17 +497,25 @@ internal sealed class SshNetSession(
     /// fires, the list is null and the collection goes on. A cancellation by the caller (or the operation's own
     /// timeout) still throws, as for any other command. Stopping a command closes only its channel; the session stays
     /// open for phase 2.
+    /// SVA-71 PR 2: the result says how the list ended (<see cref="DiskListStatus"/>). A list paused after a recent
+    /// timeout (<see cref="SshOperationDeadline.DiskListPaused"/>) is not run. Any other SSH error on the list costs
+    /// only the list while the session is still connected; once the connection is gone it throws, as before.
     /// </summary>
-    private static async Task<(string? DiskList, string? MountList)> RunDiskListAsync(
+    private async Task<DiskListRead> RunDiskListAsync(
         SshOperationDeadline? deadline,
-        Func<CancellationToken, Task<(string? DiskList, string? MountList)>> read,
+        Func<CancellationToken, Task<DiskListRead>> read,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (deadline?.DiskListPaused == true)
+        {
+            return new DiskListRead(null, null, DiskListStatus.Paused);
+        }
+
         var limit = DiskListLimitFor(deadline?.Remaining);
         if (limit is null)
         {
-            return (null, null);
+            return new DiskListRead(null, null, DiskListStatus.Skipped);
         }
 
         // SSH.NET can block synchronously opening a channel or waiting for the peer to close it.
@@ -502,7 +533,13 @@ internal sealed class SshNetSession(
         catch (Exception exception) when (exception is TimeoutException or Renci.SshNet.Common.SshOperationTimeoutException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return (null, null);
+            return new DiskListRead(null, null, DiskListStatus.TimedOut);
+        }
+        catch (Renci.SshNet.Common.SshException) when (!cancellationToken.IsCancellationRequested && IsSessionConnected())
+        {
+            // A refused or failed channel on a live session: lose only the list, never the snapshot. Anything that is
+            // not an SSH error still throws, so a bug never passes for a missing list.
+            return new DiskListRead(null, null, DiskListStatus.Failed);
         }
         finally
         {
@@ -515,6 +552,18 @@ internal sealed class SshNetSession(
             {
                 _ = StopDiskListAsync(stop, pending);
             }
+        }
+    }
+
+    private bool IsSessionConnected()
+    {
+        try
+        {
+            return _isConnected?.Invoke() ?? _client.IsConnected;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -847,15 +896,26 @@ internal sealed class SshNetSession(
     }
 
     /// <summary>
-    /// Runs one catalog command and returns its standard output, or null for an exit status above
-    /// <paramref name="exitStatusLimit"/>, oversized output or bad UTF-8. Only the disk list accepts 1 (one unreadable
-    /// disk must not hide the others); every other command needs 0.
+    /// Runs one catalog command and returns its standard output, or null for an exit status other than 0, oversized
+    /// output or bad UTF-8.
     /// </summary>
     private async Task<string?> TryExecuteCommandAsync(
         string commandText,
         int outputLimit,
-        CancellationToken cancellationToken,
-        int exitStatusLimit = 0)
+        CancellationToken cancellationToken)
+    {
+        var result = await ExecuteCatalogCommandAsync(commandText, outputLimit, cancellationToken).ConfigureAwait(false);
+        return result.ExitStatus == 0 ? result.Output : null;
+    }
+
+    /// <summary>
+    /// Runs one catalog command and returns its standard output (null when oversized or not UTF-8) and its exit status
+    /// (null when the server sent none or the output was oversized). The disk list reads the status itself (SVA-71).
+    /// </summary>
+    private async Task<(string? Output, int? ExitStatus)> ExecuteCatalogCommandAsync(
+        string commandText,
+        int outputLimit,
+        CancellationToken cancellationToken)
     {
         // The same SSH.NET command as SshNetRemoteCommand.Create makes; the seam lets a test run a whole collection.
         using var command = _createCommand(_client, commandText, connectionInfo.Timeout);
@@ -872,24 +932,28 @@ internal sealed class SshNetSession(
         try
         {
             await Task.WhenAll(executeTask, outputTask, errorTask).ConfigureAwait(false);
-            if (command.ExitStatus is not { } exitStatus || exitStatus < 0 || exitStatus > exitStatusLimit)
+            var exitStatus = command.ExitStatus is >= 0 ? command.ExitStatus : null;
+            if (exitStatus is null)
             {
-                return null;
+                return (null, null);
             }
 
-            return StrictUtf8.GetString(await outputTask.ConfigureAwait(false));
+            return (StrictUtf8.GetString(await outputTask.ConfigureAwait(false)), exitStatus);
         }
         catch (Exception) when (ExceededOutputLimit(outputTask) || ExceededOutputLimit(errorTask))
         {
             // Oversized output is an unavailable individual source. Do not
             // expose the remote output or replace it with a fabricated zero.
-            return null;
+            return (null, null);
         }
         catch (DecoderFallbackException)
         {
-            return null;
+            return (null, null);
         }
     }
+
+    /// <summary>What the disk list read and how it ended (SVA-71 PR 2).</summary>
+    private readonly record struct DiskListRead(string? DiskList, string? MountList, DiskListStatus Status);
 
     private enum SessionOperation
     {

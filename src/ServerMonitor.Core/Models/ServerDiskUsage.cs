@@ -10,4 +10,11 @@ public sealed record ServerDiskUsage(
     long TotalBytes,
     long UsedBytes,
     double UsagePercent,
-    bool IsSystemDisk);
+    bool IsSystemDisk)
+{
+    /// <summary>
+    /// SVA-71 PR 2: this disk was not in this collection's list (the list was partial or missing), so these are the
+    /// values of its last reading, kept for at most an hour. The system disk is never held.
+    /// </summary>
+    public bool IsHeld { get; init; }
+}

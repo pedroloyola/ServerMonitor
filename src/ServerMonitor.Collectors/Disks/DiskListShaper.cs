@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using ServerMonitor.Collectors.Linux.Parsing;
 using ServerMonitor.Core.Models;
 
 namespace ServerMonitor.Collectors.Disks;
@@ -8,7 +9,9 @@ namespace ServerMonitor.Collectors.Disks;
 /// Turns the disks a list parser read into the snapshot's <see cref="ServerMetricsSnapshot.Disks"/> (SVA-71). A mount
 /// path is remote text: control, format (bidi) and separator characters are removed, and a path longer than
 /// <see cref="MaximumPathLength"/> is shortened from its start, keeping the row. The system disk (<c>/</c>) is added
-/// from the separate root reading only when absent, preserving the aggregate for a ZFS root pool. Over <see cref="MaximumDisks"/>, the system disk and the fullest others are kept. The
+/// from the separate root reading only when absent, preserving the aggregate for a ZFS root pool. (The host files a
+/// container runtime mounts into a container are left out earlier, by <see cref="DiskListParser"/>, before it groups
+/// rows by source.) Over <see cref="MaximumDisks"/>, the system disk and the fullest others are kept. The
 /// result is the system disk first, then by path; null when there is no list or no valid row in it.
 /// </summary>
 public static class DiskListShaper
@@ -23,12 +26,26 @@ public static class DiskListShaper
         IReadOnlyList<ServerDiskUsage>? rows,
         long? rootTotalBytes,
         long? rootUsedBytes,
+        double? rootUsagePercent) =>
+        ShapeList(rows, rootTotalBytes, rootUsedBytes, rootUsagePercent).Disks;
+
+    /// <summary>
+    /// As <see cref="Shape"/>, and whether the result still holds every disk the rows named
+    /// (<see cref="ShapedDiskList.IsWhole"/>): false when an invalid row was dropped or the list was cut to
+    /// <see cref="MaximumDisks"/>.
+    /// </summary>
+    public static ShapedDiskList ShapeList(
+        IReadOnlyList<ServerDiskUsage>? rows,
+        long? rootTotalBytes,
+        long? rootUsedBytes,
         double? rootUsagePercent)
     {
         if (rows is null || rows.Count == 0)
         {
-            return null;
+            return new ShapedDiskList(null, IsWhole: false);
         }
+
+        var isWhole = true;
 
         // Key by the original path. Distinct mounts can have identical shortened display text.
         var byPath = new Dictionary<string, ServerDiskUsage>(StringComparer.Ordinal);
@@ -36,12 +53,14 @@ public static class DiskListShaper
         {
             if (!IsValid(row))
             {
+                isWhole = false;
                 continue;
             }
 
             var path = Clean(row.Path);
             if (path.Length == 0)
             {
+                isWhole = false;
                 continue;
             }
 
@@ -51,7 +70,7 @@ public static class DiskListShaper
 
         if (byPath.Count == 0)
         {
-            return null;
+            return new ShapedDiskList(null, IsWhole: false);
         }
 
         if (rootTotalBytes is { } total && rootUsedBytes is { } used && rootUsagePercent is { } percent)
@@ -66,6 +85,11 @@ public static class DiskListShaper
         var system = byPath.TryGetValue("/", out var systemDisk) ? systemDisk : null;
         var others = byPath.Values.Where(static disk => !disk.IsSystemDisk);
         var room = system is null ? MaximumDisks : MaximumDisks - 1;
+        if (byPath.Count - (system is null ? 0 : 1) > room)
+        {
+            isWhole = false;
+        }
+
         var kept = others
             .OrderByDescending(static disk => disk.UsagePercent)
             .ThenBy(static disk => disk.Path, StringComparer.Ordinal)
@@ -79,7 +103,36 @@ public static class DiskListShaper
         }
 
         result.AddRange(kept);
-        return result;
+        return new ShapedDiskList(result, isWhole);
+    }
+
+    /// <summary>
+    /// The snapshot's disk list and its <see cref="DiskListStatus"/> (SVA-71 PR 2), from what the parser read and how
+    /// the list ended remotely. Only a remote <see cref="DiskListStatus.Complete"/> list with every row read and nothing
+    /// cut stays complete; a list with no valid row is <see cref="DiskListStatus.Failed"/>. A list with no remote
+    /// status (an older source) is <see cref="DiskListStatus.Partial"/>, so it never removes a disk.
+    /// </summary>
+    public static (IReadOnlyList<ServerDiskUsage>? Disks, DiskListStatus Status) Read(
+        ParsedDiskList parsed,
+        DiskListStatus remoteStatus,
+        long? rootTotalBytes,
+        long? rootUsedBytes,
+        double? rootUsagePercent)
+    {
+        ArgumentNullException.ThrowIfNull(parsed);
+        var shaped = ShapeList(parsed.Disks, rootTotalBytes, rootUsedBytes, rootUsagePercent);
+        if (shaped.Disks is null)
+        {
+            // df answered but gave nothing usable; any other status already says why there is no list.
+            return (null, remoteStatus is DiskListStatus.Complete or DiskListStatus.Partial
+                ? DiskListStatus.Failed
+                : remoteStatus);
+        }
+
+        var status = remoteStatus == DiskListStatus.Complete && shaped.IsWhole && !parsed.DroppedUnreadableRows
+            ? DiskListStatus.Complete
+            : DiskListStatus.Partial;
+        return (shaped.Disks, status);
     }
 
     /// <summary>Removes characters that could hide or reorder text and shortens an overlong path from its start.</summary>
@@ -134,3 +187,6 @@ public static class DiskListShaper
             or UnicodeCategory.OtherNotAssigned;
     }
 }
+
+/// <summary>The shaped disk list and whether it still names every disk its rows did (SVA-71 PR 2).</summary>
+public sealed record ShapedDiskList(IReadOnlyList<ServerDiskUsage>? Disks, bool IsWhole);

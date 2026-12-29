@@ -132,6 +132,12 @@ public sealed class LinuxMetricsCollector : IServerMetricsCollector
         var disk = DiskUsageParser.Parse(data.RootFileSystem);
         var os = OsReleaseParser.Parse(data.OsRelease);
         var load = ProcLoadAvgParser.Parse(data.LoadAverage);
+        var disks = DiskListShaper.Read(
+            DiskListParser.ParseList(data.DiskList),
+            data.DiskListStatus,
+            disk.TotalBytes,
+            disk.UsedBytes,
+            disk.UsagePercent);
 
         return new ServerMetricsSnapshot
         {
@@ -144,7 +150,8 @@ public sealed class LinuxMetricsCollector : IServerMetricsCollector
             DiskUsedBytes = disk.UsedBytes,
             DiskTotalBytes = disk.TotalBytes,
             DiskUsagePercent = disk.UsagePercent,
-            Disks = DiskListShaper.Shape(DiskListParser.Parse(data.DiskList), disk.TotalBytes, disk.UsedBytes, disk.UsagePercent),
+            Disks = disks.Disks,
+            DiskListStatus = disks.Status,
             Uptime = ProcUptimeParser.Parse(data.Uptime),
             Hostname = HostnameParser.Parse(data.Hostname),
             OperatingSystemName = os.Name,

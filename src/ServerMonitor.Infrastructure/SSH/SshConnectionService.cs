@@ -23,6 +23,7 @@ public sealed class SshConnectionService
     private readonly ISshSessionFactory _sessionFactory;
     private readonly IJumpTunnelFactory _tunnelFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly DiskListPause _diskListPause;
 
     public SshConnectionService(
         IHostKeyTrustStore hostKeyTrustStore,
@@ -52,6 +53,7 @@ public sealed class SshConnectionService
             _logger);
         // The operation deadline's clock; production is always the system clock (tests drive it explicitly).
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _diskListPause = new DiskListPause(_timeProvider);
     }
 
     public Task<SshConnectionResult> ConnectAsync(
@@ -142,7 +144,14 @@ public sealed class SshConnectionService
                 request,
                 SshSessionOperation.CollectLinuxMetrics,
                 cpuSampleInterval,
-                session => data = session.LinuxMetrics,
+                session =>
+                {
+                    data = session.LinuxMetrics;
+                    if (data is not null)
+                    {
+                        _diskListPause.Record(server, data.DiskListStatus);
+                    }
+                },
                 default,
                 cancellationToken,
                 phased)
@@ -179,7 +188,14 @@ public sealed class SshConnectionService
                 request,
                 SshSessionOperation.CollectMacOsMetrics,
                 TimeSpan.Zero,
-                session => data = session.MacOsMetrics,
+                session =>
+                {
+                    data = session.MacOsMetrics;
+                    if (data is not null)
+                    {
+                        _diskListPause.Record(server, data.DiskListStatus);
+                    }
+                },
                 default,
                 cancellationToken,
                 phased)
@@ -267,6 +283,17 @@ public sealed class SshConnectionService
         return new RemoteReadTransportResult(connectionResult.ErrorCode, execution);
     }
 
+    /// <summary>
+    /// The operation's deadline, on the same clock as its timeout. A metrics collection on a server whose disk list
+    /// timed out a short while ago does not run the list (<see cref="DiskListPause"/>, SVA-71 PR 2).
+    /// </summary>
+    private SshOperationDeadline DeadlineFor(SshConnectionRequest request, SshSessionOperation operation) =>
+        SshOperationDeadline.After(_timeProvider, request.Timeout) with
+        {
+            DiskListPaused = operation is SshSessionOperation.CollectLinuxMetrics or SshSessionOperation.CollectMacOsMetrics
+                             && _diskListPause.IsPaused(request.Server)
+        };
+
     private async Task<SshConnectionResult> ExecuteAsync(
         SshConnectionRequest request,
         SshSessionOperation operation,
@@ -312,7 +339,7 @@ public sealed class SshConnectionService
         }
 
         // The deadline is taken on the same clock, at the same moment, as the token that ends the operation.
-        var deadline = SshOperationDeadline.After(_timeProvider, request.Timeout);
+        var deadline = DeadlineFor(request, operation);
         using var timeoutSource = new CancellationTokenSource(request.Timeout, _timeProvider);
         using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
@@ -543,7 +570,7 @@ public sealed class SshConnectionService
         var route = SshRoute.Create(jumpEndpoint, targetEndpoint);
         var jumpDial = new SshDialTarget(jump.Host.Trim(), jump.Port, jump.Username.Trim());
 
-        var deadline = SshOperationDeadline.After(_timeProvider, request.Timeout);
+        var deadline = DeadlineFor(request, operation);
         using var timeoutSource = new CancellationTokenSource(request.Timeout, _timeProvider);
         using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
         var token = linkedSource.Token;

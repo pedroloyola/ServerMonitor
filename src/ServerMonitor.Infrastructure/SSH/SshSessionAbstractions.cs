@@ -190,6 +190,12 @@ internal sealed record SshOperationDeadline(TimeProvider Clock, long Started, Ti
     }
 
     public TimeSpan Remaining => Budget - Clock.GetElapsedTime(Started);
+
+    /// <summary>
+    /// SVA-71 PR 2: the disk list timed out on this server a short while ago (<see cref="DiskListPause"/>), so this
+    /// operation does not run it at all.
+    /// </summary>
+    public bool DiskListPaused { get; init; }
 }
 
 /// <summary>

@@ -27,6 +27,12 @@ public sealed record ServerMetricsSnapshot
     /// </summary>
     public IReadOnlyList<ServerDiskUsage>? Disks { get; init; }
 
+    /// <summary>
+    /// How the disk list ended in this collection (SVA-71 PR 2). Read by the metrics store to tell a removed disk from
+    /// a list that was only partial or missing; the store's snapshot keeps the collection's value.
+    /// </summary>
+    public DiskListStatus DiskListStatus { get; init; }
+
     public TimeSpan? Uptime { get; init; }
 
     public string? Hostname { get; init; }
