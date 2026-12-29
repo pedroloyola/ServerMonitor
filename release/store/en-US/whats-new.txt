@@ -1,3 +1,7 @@
-ServerAlyzer 1.1.30 fixes History with a large Windows text size.
+ServerAlyzer 1.1.31 keeps more texts inside the page with a large Windows text size, and makes the server list and containers more reliable.
 
-With a large text size and a narrow window, the range buttons in History could lose their last letter and the date could lose the end of the year. Now the buttons share the space better, and the date moves to the next line when it does not fit.
+With a large text size and the window at its narrowest, the server page's status and buttons, the password sign-in option, the key file name in the server editor, the examples inside the fields and the clear and reset history buttons in Settings now stay inside the page. They wrap, grow with the text or end with an ellipsis. On the overview, the line shown while the app looks for servers wraps when it does not fit.
+
+An older read of the server list that ended late could replace a newer one, on the overview and in containers and services. The newest list is now kept. The containers and services of a server removed while they were being collected no longer come back, except in a very rare case where reading the server list fails several times in a row.
+
+At 100 % text size and a normal window width, the app looks the same.

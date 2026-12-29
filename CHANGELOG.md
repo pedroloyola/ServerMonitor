@@ -5,6 +5,31 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+## [1.1.31] — 2026-12-29
+
+### Texto grande
+
+- **Na janela mais estreita com texto grande, os textos ficam dentro da página.** Com o texto do Windows acima de
+  100 % e a janela na largura mínima, a linha de estado e os botões da página do servidor, a opção de entrar com
+  palavra-passe, o nome do ficheiro da chave no editor, os exemplos dentro dos campos e os botões **Limpar histórico**
+  e **Repor histórico** das Definições passavam para fora do botão, do campo ou da página. Agora passam para a linha
+  seguinte, crescem com o texto ou terminam com reticências.
+- **A linha «A procurar servidores SSH na tua rede local…» do painel geral passa para a linha seguinte** quando não
+  cabe, em vez de ficar cortada.
+- Com o texto a 100 % e uma janela de largura normal, o aspeto da app mantém-se.
+
+### Painel geral e contentores
+
+- **Uma leitura antiga da lista de servidores que termina tarde já não substitui uma mais recente**, no painel geral
+  e em contentores e serviços.
+- **Os contentores e serviços de um servidor removido durante uma recolha já não voltam a aparecer.** Fica um caso
+  muito raro, quando a leitura da lista de servidores falha várias vezes seguidas, em que esses dados ainda podem
+  voltar a aparecer.
+
+### Interno
+
+- A verificação automática do layout mede também cada ecrã com a janela na largura mínima da app.
+
 ## [1.1.30] — 2026-12-29
 
 ### Texto grande

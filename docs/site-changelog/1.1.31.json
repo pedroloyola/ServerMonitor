@@ -1,0 +1,80 @@
+{
+  "version": "1.1.31",
+  "date": "2026-12-29",
+  "en": {
+    "title": "Large text and more reliable server lists",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "With a large Windows text size and the window at its narrowest, the server page's status and buttons, the password sign-in option, the key file name in the server editor, the examples inside the fields and the clear and reset history buttons in Settings stay inside the page. They wrap, grow with the text or end with an ellipsis.",
+          "On the overview, the line shown while the app looks for servers on the network wraps when it doesn't fit.",
+          "An older read of the server list that ends late no longer replaces a newer one, on the overview and in containers and services.",
+          "The containers and services of a server removed while they were being collected no longer come back, except in a very rare case where reading the server list fails several times in a row.",
+          "At 100 % text size and a normal window width, the app looks the same."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Known issues: with a large Windows text size, some names and values still end with an ellipsis, and two texts in Settings can be cut off in a very narrow window. The large text fixes have passed the automatic checks but have not been seen on a real Windows screen yet. Switching straight from one high contrast theme to another while the app is open can leave the selected sidebar item with the previous theme's highlight; choose Exit ServerAlyzer in the notification area menu and open the app again."
+      }
+    ]
+  },
+  "pt-pt": {
+    "title": "Texto grande e listas de servidores mais fiáveis",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Com o texto do Windows em tamanho grande e a janela na largura mínima, o estado e os botões da página do servidor, a opção de entrar com palavra-passe, o nome do ficheiro da chave no editor, os exemplos dentro dos campos e os botões de limpar e repor o histórico nas Definições ficam dentro da página. Passam para a linha seguinte, crescem com o texto ou terminam com reticências.",
+          "No painel geral, a linha que aparece enquanto a aplicação procura servidores na rede passa para a linha seguinte quando não cabe.",
+          "Uma leitura antiga da lista de servidores que termina tarde já não substitui uma mais recente, no painel geral e em contentores e serviços.",
+          "Os contentores e serviços de um servidor removido durante a recolha já não voltam a aparecer, exceto num caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.",
+          "Com o texto a 100 % e uma janela de largura normal, a aplicação mantém o mesmo aspeto."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes e valores ainda terminam com reticências e dois textos das Definições podem ficar cortados numa janela muito estreita. As correções para texto grande passaram nas verificações automáticas, mas ainda não foram vistas num ecrã Windows real. Mudar diretamente de um tema de alto contraste para outro com a aplicação aberta pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e volte a abrir a aplicação."
+      }
+    ]
+  },
+  "pt-br": {
+    "title": "Texto grande e listas de servidores mais confiáveis",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Com o texto do Windows em tamanho grande e a janela na largura mínima, o status e os botões da página do servidor, a opção de entrar com senha, o nome do arquivo da chave no editor, os exemplos dentro dos campos e os botões de limpar e redefinir o histórico nas Configurações ficam dentro da página. Eles passam para a linha de baixo, crescem com o texto ou terminam com reticências.",
+          "No painel geral, a linha que aparece enquanto o aplicativo procura servidores na rede passa para a linha de baixo quando não cabe.",
+          "Uma leitura antiga da lista de servidores que termina tarde não substitui mais uma mais recente, no painel geral e em contêineres e serviços.",
+          "Os contêineres e serviços de um servidor removido durante a coleta não voltam mais a aparecer, exceto em um caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.",
+          "Com o texto a 100 % e uma janela de largura normal, o aplicativo continua com a mesma aparência."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conhecidos: com o texto do Windows em tamanho grande, alguns nomes e valores ainda terminam com reticências e dois textos das Configurações podem ficar cortados em uma janela muito estreita. As correções para texto grande passaram nas verificações automáticas, mas ainda não foram vistas em uma tela Windows real. Trocar diretamente de um tema de alto contraste para outro com o aplicativo aberto pode deixar o item selecionado da barra lateral com o destaque do tema anterior; escolha Sair do ServerAlyzer no menu da área de notificação e abra o aplicativo de novo."
+      }
+    ]
+  },
+  "es": {
+    "title": "Texto grande y listas de servidores más fiables",
+    "blocks": [
+      {
+        "kind": "ul",
+        "items": [
+          "Con un tamaño de texto grande en Windows y la ventana en su ancho mínimo, el estado y los botones de la página del servidor, la opción de iniciar sesión con contraseña, el nombre del archivo de clave en el editor, los ejemplos dentro de los campos y los botones para borrar y restablecer el historial en Settings quedan dentro de la página. Pasan a la línea siguiente, crecen con el texto o terminan en puntos suspensivos.",
+          "En el panel general, la línea que aparece mientras la aplicación busca servidores en la red pasa a la línea siguiente cuando no cabe.",
+          "Una lectura antigua de la lista de servidores que termina tarde ya no sustituye a una más reciente, en el panel general y en contenedores y servicios.",
+          "Los contenedores y servicios de un servidor eliminado durante la recogida de datos ya no vuelven a aparecer, salvo en un caso muy poco frecuente en que la lectura de la lista de servidores falla varias veces seguidas.",
+          "Con el texto al 100 % y una ventana de ancho normal, la aplicación se ve igual."
+        ]
+      },
+      {
+        "kind": "note",
+        "text": "Problemas conocidos: con un tamaño de texto grande en Windows, algunos nombres y valores todavía terminan en puntos suspensivos y dos textos de Settings pueden cortarse en una ventana muy estrecha. Las correcciones para texto grande han pasado las comprobaciones automáticas, pero todavía no se han visto en una pantalla real de Windows. Cambiar directamente de un tema de alto contraste a otro con la aplicación abierta puede dejar el elemento seleccionado de la barra lateral con el resaltado del tema anterior; elige Exit ServerAlyzer en el menú del área de notificación y vuelve a abrir la aplicación."
+      }
+    ]
+  }
+}
