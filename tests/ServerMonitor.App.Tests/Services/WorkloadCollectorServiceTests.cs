@@ -43,7 +43,7 @@ public sealed class WorkloadCollectorServiceTests
 
         public bool Gated { get; init; }
 
-        public Func<Server, int, ServerWorkloadSnapshot> ResultFactory { get; init; } =
+        public Func<Server, int, ServerWorkloadSnapshot> ResultFactory { get; set; } =
             (server, _) => Fresh(server.Id, AvailableDocker("c1"), new DateTimeOffset(2026, 8, 27, 10, 0, 0, TimeSpan.Zero));
 
         public int CallCount => Volatile.Read(ref _callCount);
@@ -419,6 +419,174 @@ public sealed class WorkloadCollectorServiceTests
         finally
         {
             await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Collection_ServerRemovedWhileCollecting_DoesNotStoreItsResult()
+    {
+        // SVA-85: the removal and its reconcile land while the collection is in flight. The reconcile finds nothing
+        // to remove yet, so the collection must not write the removed server's snapshot when it ends.
+        var server = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector { Gated = true };
+        var (service, servers, store, _) = New(collector, server);
+        await service.StartAsync(default);
+        try
+        {
+            var refresh = service.RefreshNowAsync(server.Id);
+            await collector.Entered.Task;
+
+            servers.Servers.Clear();
+            servers.RaiseChanged();
+            collector.Release.TrySetResult();
+            await refresh;
+
+            Assert.Null(store.Get(server.Id));
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Collection_ServerRemovedBetweenTheCheckAndTheStore_DoesNotStoreItsResult()
+    {
+        // SVA-85: the last list read before the write still has the server, and the removal and its reconcile land
+        // right after that read returns its list. The write must still see the removal.
+        var server = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector();
+        var (service, servers, store, _) = New(collector, server);
+        collector.ResultFactory = (srv, _) =>
+        {
+            // Runs after the collection resolved its server: the next list read is the one before the write.
+            servers.GetAllOverride = _ =>
+            {
+                servers.GetAllOverride = null;
+                IReadOnlyList<Server> stillThere = [.. servers.Servers];
+                servers.Servers.Clear();
+                servers.RaiseChanged(); // its read completes synchronously, so the reconcile is applied here
+                return Task.FromResult(stillThere);
+            };
+            return Fresh(srv.Id, AvailableDocker("c1"), DateTimeOffset.UnixEpoch);
+        };
+        await service.StartAsync(default);
+        try
+        {
+            await service.RefreshNowAsync(server.Id);
+
+            Assert.Null(store.Get(server.Id));
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Collection_ServerStillPresentAfterAListChange_KeepsItsResult()
+    {
+        // SVA-85 regression guard: a list change during the collection that keeps the server must not drop its result.
+        var server = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector { Gated = true };
+        var (service, servers, store, _) = New(collector, server);
+        await service.StartAsync(default);
+        try
+        {
+            var refresh = service.RefreshNowAsync(server.Id);
+            await collector.Entered.Task;
+
+            servers.RaiseChanged();
+            collector.Release.TrySetResult();
+            await refresh;
+
+            Assert.Equal("c1", Assert.Single(store.Get(server.Id)!.Docker.Containers).Name);
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Collection_ListReadFailsBeforeTheStore_KeepsTheResultOfAServerThatStillExists()
+    {
+        // SVA-85: a failed list read is not a removal. The server existed when the collection started and no applied
+        // list says it is gone, so the good result is kept.
+        var server = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector();
+        var (service, servers, store, _) = New(collector, server);
+        collector.ResultFactory = (srv, _) =>
+        {
+            servers.GetAllOverride = _ =>
+            {
+                servers.GetAllOverride = null;
+                return Task.FromException<IReadOnlyList<Server>>(new IOException("list read failed"));
+            };
+            return Fresh(srv.Id, AvailableDocker("c1"), DateTimeOffset.UnixEpoch);
+        };
+        await service.StartAsync(default);
+        try
+        {
+            await service.RefreshNowAsync(server.Id);
+
+            Assert.Equal("c1", Assert.Single(store.Get(server.Id)!.Docker.Containers).Name);
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Collection_ServerRemovedWhileAnotherIsAdded_OnlyTheAddedOneKeepsItsData()
+    {
+        // SVA-85: the removed server's late result is dropped, and the server added meanwhile keeps its snapshot.
+        var removed = TestData.LinuxServer() with { Id = Guid.Parse("20000000-0000-0000-0000-000000000001") };
+        var added = TestData.LinuxServer() with { Id = Guid.Parse("20000000-0000-0000-0000-000000000002") };
+        var releaseRemoved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var removedEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var collector = new GatedPerServerCollector(removed.Id, removedEntered, releaseRemoved);
+        var (service, servers, store, _) = New(collector, removed);
+        await service.StartAsync(default);
+        try
+        {
+            var refreshRemoved = service.RefreshNowAsync(removed.Id);
+            await removedEntered.Task;
+
+            servers.Servers.Clear();
+            servers.Servers.Add(added);
+            servers.RaiseChanged();
+            await service.RefreshNowAsync(added.Id);
+            Assert.NotNull(store.Get(added.Id));
+
+            releaseRemoved.TrySetResult();
+            await refreshRemoved;
+
+            Assert.Null(store.Get(removed.Id));
+            Assert.Equal("c1", Assert.Single(store.Get(added.Id)!.Docker.Containers).Name);
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    /// <summary>Holds only the collection of one server at a gate; any other server collects at once.</summary>
+    private sealed class GatedPerServerCollector(
+        Guid gatedId,
+        TaskCompletionSource entered,
+        TaskCompletionSource release) : IWorkloadCollector
+    {
+        public async Task<ServerWorkloadSnapshot> CollectAsync(Server server, CancellationToken cancellationToken = default)
+        {
+            if (server.Id == gatedId)
+            {
+                entered.TrySetResult();
+                await release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            return Fresh(server.Id, AvailableDocker("c1"), DateTimeOffset.UnixEpoch);
         }
     }
 
