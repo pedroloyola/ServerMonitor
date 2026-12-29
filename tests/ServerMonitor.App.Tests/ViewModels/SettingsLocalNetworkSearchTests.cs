@@ -125,6 +125,35 @@ public sealed class SettingsLocalNetworkSearchTests
     }
 
     [Fact]
+    public async Task An_older_read_for_the_search_that_ends_late_does_not_undo_a_newer_load()
+    {
+        // SVA-81: the search's own read of the configured servers started first and ends after the overview loaded a
+        // newer list (mac-studio added in between). The newer list keeps deciding what is already configured.
+        var w = new World();
+        var older = new TaskCompletionSource<IReadOnlyList<Server>>();
+        var reads = 0;
+        var configured = DashboardDiscoveryViewModelTests.ServerForTest("mac-studio.local", 22);
+        w.Servers.GetAllOverride = _ => Interlocked.Increment(ref reads) == 1
+            ? older.Task
+            : Task.FromResult<IReadOnlyList<Server>>([configured]);
+        await using var _ = w.Service;
+        using var dashboard = w.Dashboard;
+
+        var press = w.StartAsync();
+        await DashboardEmptyStateTests.AdvanceUntilAsync(w.Time, () => Volatile.Read(ref reads) == 1);
+        await dashboard.LoadAsync();
+        older.SetResult([]);
+        await press.WaitAsync(TimeSpan.FromSeconds(30));
+
+        w.Browser.EmitFound(Observation("Mac Studio", "mac-studio.local", "192.168.1.20", w.Time));
+        w.Browser.EmitFound(Observation("NAS", "nas.local", "192.168.1.30", w.Time));
+        await DashboardEmptyStateTests.AdvanceUntilAsync(w.Time, () => w.Service.GetDiscovered().Count == 2);
+        await DashboardEmptyStateTests.AdvanceUntilAsync(w.Time, () => dashboard.HasDiscoveredServers);
+
+        Assert.Equal("NAS", Assert.Single(dashboard.DiscoveredServers).DisplayName);
+    }
+
+    [Fact]
     public async Task A_failed_server_read_does_not_block_the_search_the_user_asked_for()
     {
         var w = new World();
