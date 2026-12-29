@@ -225,6 +225,27 @@ public sealed class QaLayoutProbeAnalysisTests
         Assert.Equal("left +4", QaLayoutProbeAnalysis.PastPage(Text(x: 20, width: 10), 24, 568));
     }
 
+    /// <summary>SVA-84: a hint that ends in "…" inside its field was also reported as cut by the field.</summary>
+    [Fact]
+    public void ATrimmedText_IsJudgedByItsBox_NotByTheWidthItWouldNeed()
+    {
+        var inItem = InItem(required: 200) with { IsTextTrimmed = true };
+        Assert.Equal(["trimmed"], Analyze(inItem).Select(f => f.Kind));
+
+        var inPage = Text(x: 100, width: 298) with { IsTextTrimmed = true, RequiredWidth = 600 };
+        Assert.Equal(["trimmed"], InPage(inPage).Select(f => f.Kind));
+        // The same texts without the ellipsis are really cut.
+        Assert.Equal(["clipped-by-parent"], Analyze(inItem with { IsTextTrimmed = false }).Select(f => f.Kind));
+        Assert.Equal(["past-page"], InPage(inPage with { IsTextTrimmed = false }).Select(f => f.Kind));
+    }
+
+    [Fact]
+    public void ATrimmedText_WhoseBoxSticksOut_IsStillAFinding()
+    {
+        Assert.Equal("right +12", QaLayoutProbeAnalysis.OutsideParent(InItem(required: 200) with { IsTextTrimmed = true, Width = 69 }));
+        Assert.Equal("right +8", QaLayoutProbeAnalysis.PastPage(Text(x: 500, width: 100) with { IsTextTrimmed = true, RequiredWidth = 300 }, 0, 592));
+    }
+
     [Fact]
     public void AnUnknownPageEdge_IsNeverAFinding()
     {

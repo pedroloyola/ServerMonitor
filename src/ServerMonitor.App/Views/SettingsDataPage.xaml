@@ -11,6 +11,10 @@
             <Setter Property="Height" Value="Auto" />
             <Setter Property="MinHeight" Value="36" />
         </Style>
+        <Style x:Key="SettingsDataGrowingDangerPillStyle" TargetType="Button" BasedOn="{StaticResource SaPillButtonSmallDangerStyle}">
+            <Setter Property="Height" Value="Auto" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
         <!-- REL.0D: a suggestion found from Settings - the overview's "Encontrados na rede" row (Adicionar + Ignorar),
              bound to the SAME item view models, so Add opens the normal add editor pre-filled. -->
         <DataTemplate x:Key="SettingsDiscoveredRowTemplate" x:DataType="vm:DiscoveredServerViewModel">
@@ -280,14 +284,14 @@
                             </Grid.RowDefinitions>
                             <TextBlock x:Uid="SettingsHistoryTitle" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"
                                        Style="{StaticResource SaCardTitleTextStyle}" TextWrapping="Wrap" />
-                            <StackPanel x:Name="HistoryActions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource SaSpace12}">
+                            <primitives:SaWrapPanel x:Name="HistoryActions" Grid.Column="1" Spacing="{StaticResource SaSpace12}" LineSpacing="{StaticResource SaSpace12}">
                                 <!-- UI.10 F37: resetting drops and recreates the history (cannot be undone) - danger, like "Limpar histórico". -->
-                                <Button x:Name="ResetHistoryButton" x:Uid="SettingsResetHistoryButton" MinWidth="180" Style="{StaticResource SaPillButtonSmallDangerStyle}"
+                                <Button x:Name="ResetHistoryButton" x:Uid="SettingsResetHistoryButton" MinWidth="180" Style="{StaticResource SettingsDataGrowingDangerPillStyle}" primitives:SaButtonText.Wraps="True"
                                         Command="{Binding ResetHistoryCommand}"
                                         Visibility="{Binding IsHistoryResetAvailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                <Button x:Name="ClearHistoryButton" x:Uid="SettingsClearHistoryButton" MinWidth="180" Style="{StaticResource SaPillButtonSmallDangerStyle}"
+                                <Button x:Name="ClearHistoryButton" x:Uid="SettingsClearHistoryButton" MinWidth="180" Style="{StaticResource SettingsDataGrowingDangerPillStyle}" primitives:SaButtonText.Wraps="True"
                                         Command="{Binding ClearHistoryCommand}" />
-                            </StackPanel>
+                            </primitives:SaWrapPanel>
                         </Grid>
                         <TextBlock x:Uid="SettingsHistoryDescription" Style="{StaticResource SaCaptionTextStyle}"
                                    Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />

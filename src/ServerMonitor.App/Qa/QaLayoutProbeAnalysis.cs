@@ -376,8 +376,8 @@ public static class QaLayoutProbeAnalysis
     /// <summary>
     /// SVA-21 PR A. A text whose box goes outside the nearest ancestor that clips it or has a fixed size (a button, a
     /// selector item) by more than <see cref="Tolerance"/>: what sticks out is cut, even when the text has the height it
-    /// needs. The box is the text's own, widened to <see cref="QaLayoutText.RequiredWidth"/> for a text that does not
-    /// wrap. Null when it fits or there is no such ancestor; else which sides stick out and by how much.
+    /// needs. The box is the text's own, widened as <see cref="DrawnWidth"/> says. Null when it fits or there is no such
+    /// ancestor; else which sides stick out and by how much.
     /// </summary>
     public static string? OutsideParent(QaLayoutText text)
     {
@@ -387,7 +387,7 @@ public static class QaLayoutProbeAnalysis
             return null;
         }
 
-        var width = double.IsFinite(text.RequiredWidth) ? Math.Max(text.Width, text.RequiredWidth) : text.Width;
+        var width = DrawnWidth(text);
         var sides = new List<string>();
         Side(sides, "left", text.ClipX - text.X);
         Side(sides, "top", text.ClipY - text.Y);
@@ -395,6 +395,14 @@ public static class QaLayoutProbeAnalysis
         Side(sides, "bottom", text.Y + text.Height - (text.ClipY + text.ClipHeight));
         return sides.Count == 0 ? null : string.Join(", ", sides);
     }
+
+    /// <summary>
+    /// How wide a text is drawn. A text that does not wrap is drawn at the width it needs, even past its own box. SVA-84:
+    /// one that is trimmed ends in "…" at its box, which is the "trimmed" finding, so only the box counts here; a trimmed
+    /// text whose box itself sticks out is still a finding.
+    /// </summary>
+    private static double DrawnWidth(QaLayoutText text) =>
+        !text.IsTextTrimmed && double.IsFinite(text.RequiredWidth) ? Math.Max(text.Width, text.RequiredWidth) : text.Width;
 
     /// <summary>
     /// SVA-21 PR B. A text that ends past the page's visible width (or starts before it) by more than
@@ -406,7 +414,7 @@ public static class QaLayoutProbeAnalysis
     {
         ArgumentNullException.ThrowIfNull(text);
         if (!double.IsFinite(visibleLeft) || !double.IsFinite(visibleWidth) || visibleWidth <= 0) return null;
-        var width = double.IsFinite(text.RequiredWidth) ? Math.Max(text.Width, text.RequiredWidth) : text.Width;
+        var width = DrawnWidth(text);
         var sides = new List<string>();
         Side(sides, "left", visibleLeft - text.X);
         Side(sides, "right", text.X + width - (visibleLeft + visibleWidth));

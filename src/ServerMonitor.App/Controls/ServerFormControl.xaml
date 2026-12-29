@@ -258,7 +258,9 @@
                             </FlyoutBase.AttachedFlyout>
                         </HyperlinkButton>
                     </StackPanel>
-                    <Border Style="{StaticResource SaSegmentedPillTrackStyle}" HorizontalAlignment="Stretch">
+                    <!-- SVA-84: the 42 track and the password pill's 34 are minimums, so its label can take a second line at a large
+                         text size ("Palavra-passe"); the key pill keeps its 34, centred on the same line. -->
+                    <Border Style="{StaticResource SaSegmentedPillTrackStyle}" HorizontalAlignment="Stretch" Height="NaN" MinHeight="42">
                         <!-- UI.12 PEER-01: the group name lives on a peer-bearing host (a Grid has no automation peer). -->
                         <primitives:SaGroupHost x:Uid="ServerEditorAuthMethodGroup">
                         <Grid ColumnSpacing="4" primitives:SaGroupNavigation.Mode="SelectionFollowsFocus">
@@ -283,12 +285,17 @@
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton x:Uid="ServerEditorAuthPasswordOption" Grid.Column="1" GroupName="ServerEditorAuthentication" HorizontalAlignment="Stretch"
+                                         Height="NaN" MinHeight="34"
                                          Style="{StaticResource SaSegmentedPillItemStyle}" IsEnabled="{Binding IsNotTestingConnection}"
                                          IsChecked="{Binding SelectedAuthenticationIndex, Mode=TwoWay, Converter={StaticResource IndexToBooleanConverter}, ConverterParameter=1}">
-                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Grid ColumnSpacing="7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
                                     <primitives:SaIcon Data="{StaticResource SaIconLockPasswordData}" Size="16" VerticalAlignment="Center" />
-                                    <TextBlock x:Uid="ServerEditorAuthPasswordOptionText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
+                                    <TextBlock x:Uid="ServerEditorAuthPasswordOptionText" Grid.Column="1" VerticalAlignment="Center" TextWrapping="WrapWholeWords" TextTrimming="CharacterEllipsis" />
+                                </Grid>
                             </RadioButton>
                         </Grid>
                         </primitives:SaGroupHost>
@@ -299,7 +306,8 @@
                          when the editor pre-selected a key (no silent choice). No editable path box. -->
                     <StackPanel Spacing="14" primitives:SaMotion.Enter="Rise" Visibility="{Binding IsPrivateKeyAuthentication, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <primitives:SaFormField x:Name="PrivateKeyField" x:Uid="ServerEditorPrivateKeyField">
-                            <Button x:Name="KeyPickerButton" Style="{StaticResource SaPickerButtonStyle}"
+                            <!-- SVA-84: the content takes the button's width, so a long key name ends in "…" inside it. -->
+                            <Button x:Name="KeyPickerButton" Style="{StaticResource SaPickerButtonStyle}" HorizontalContentAlignment="Stretch"
                                     IsEnabled="{Binding IsNotTestingConnection}">
                                 <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>

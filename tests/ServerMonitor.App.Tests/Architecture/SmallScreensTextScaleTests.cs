@@ -99,6 +99,29 @@ public sealed class SmallScreensTextScaleTests
         Assert.Single(WrapLayoutMath.Place([new Size(10, 10), new Size(10, 10)], double.PositiveInfinity, 20, 8).Slots.Select(s => s.Y).Distinct());
     }
 
+    /// <summary>SVA-84: the status line and the history buttons have children that are usually collapsed.</summary>
+    [Fact]
+    public void TheWrapPanel_GivesACollapsedChildNoRoomAndNoGap()
+    {
+        Size? a = new Size(80, 23), b = new Size(70, 20);
+        var alone = WrapLayoutMath.Place([a.Value, b.Value], 400, 12, 8);
+        foreach (var sizes in new Size?[][] { [a, null, b], [null, a, b], [a, b, null], [null, a, null, null, b] })
+        {
+            var (slots, extent) = WrapLayoutMath.PlaceShown(sizes, 400, 12, 8);
+            Assert.Equal(alone.Extent, extent);
+            Assert.Equal(sizes.Length, slots.Length);
+            Assert.Equal(alone.Slots, slots.Where((_, i) => sizes[i] is not null));
+            Assert.All(slots.Where((_, i) => sizes[i] is null), s => Assert.Equal(new Rect(0, 0, 0, 0), s));
+        }
+
+        // A collapsed child never starts a line either, and all collapsed is empty.
+        Assert.Equal(new Size(80, 51), WrapLayoutMath.PlaceShown([a, null, b], 100, 12, 8).Extent);
+        Assert.Equal(new Size(0, 0), WrapLayoutMath.PlaceShown([null, null], 100, 12, 8).Extent);
+        var code = AppSourceTree.CodeWithoutComments("Controls/Primitives/SaWrapPanel.cs");
+        Assert.Contains("child.Visibility == Visibility.Collapsed ? null : child.DesiredSize", code, StringComparison.Ordinal);
+        Assert.Contains("WrapLayoutMath.PlaceShown(", code, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheServersTable_FollowsTheTextSize_AndItsMarginsFollowTheRealWidth()
     {
@@ -125,6 +148,90 @@ public sealed class SmallScreensTextScaleTests
         Assert.Equal("SaWrapPanel", backup.Name.LocalName);
         Assert.Equal("{StaticResource SaSpace12}", Attr(backup, "Spacing"));
         Assert.Equal(2, backup.Elements().Count(e => e.Name.LocalName == "Button"));
+    }
+
+    [Fact]
+    public void TheHistoryButtons_WrapTheirTextAndTheirRow()
+    {
+        var data = AppSourceTree.LoadXaml("Views/SettingsDataPage.xaml");
+        var actions = Named(data, "HistoryActions");
+        Assert.Equal("SaWrapPanel", actions.Name.LocalName);
+        Assert.Equal("{StaticResource SaSpace12}", Attr(actions, "Spacing"));
+        Assert.Equal("{StaticResource SaSpace12}", Attr(actions, "LineSpacing"));
+        foreach (var name in new[] { "ResetHistoryButton", "ClearHistoryButton" })
+        {
+            var button = Named(data, name);
+            Assert.Same(actions, button.Parent);
+            Assert.Equal("180", Attr(button, "MinWidth"));
+            AssertGrowsFromItsTier(data, button, "SaPillButtonSmallDangerStyle", "36");
+            Assert.Equal("True", (string?)button.Attribute(PrimitivesNs + "SaButtonText.Wraps"));
+        }
+    }
+
+    /// <summary>SVA-84: only the password pill and its track grow; the key pill keeps the style's 34 and is centred.</summary>
+    [Fact]
+    public void ThePasswordPill_GrowsFrom34_InATrackThatGrowsFrom42_AndTheKeyPillStaysCentred()
+    {
+        var form = AppSourceTree.LoadXaml("Controls/ServerFormControl.xaml");
+        XElement Pill(string uid) => form.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Uid") == uid);
+        var password = Pill("ServerEditorAuthPasswordOption");
+        Assert.Equal("NaN", Attr(password, "Height"));
+        Assert.Equal("34", Attr(password, "MinHeight"));
+        var text = Pill("ServerEditorAuthPasswordOptionText");
+        Assert.Equal("WrapWholeWords", Attr(text, "TextWrapping"));
+        Assert.Equal("1", Attr(text, "Grid.Column"));
+        Assert.Equal(["Auto", "*"], text.Parent!.Descendants().Where(e => e.Name.LocalName == "ColumnDefinition").Select(c => Attr(c, "Width")));
+
+        var key = Pill("ServerEditorAuthKeyOption");
+        Assert.Same(key.Parent, password.Parent);
+        Assert.Null(Attr(key, "Height"));
+        Assert.All(new[] { key, password }, pill =>
+        {
+            Assert.Equal("{StaticResource SaSegmentedPillItemStyle}", Attr(pill, "Style"));
+            Assert.Null(Attr(pill, "VerticalAlignment"));
+            Assert.Null(Attr(pill, "Margin"));
+        });
+        Assert.DoesNotContain(password.Parent!.Elements(), e => e.Name.LocalName == "Grid.RowDefinitions");
+
+        var track = password.Ancestors().First(e => e.Name.LocalName == "Border");
+        Assert.Equal("{StaticResource SaSegmentedPillTrackStyle}", Attr(track, "Style"));
+        Assert.Equal("NaN", Attr(track, "Height"));
+        Assert.Equal("42", Attr(track, "MinHeight"));
+        // The shared styles keep their fixed tiers for every other selector.
+        var forms = AppSourceTree.LoadXaml("Styles/Components/Sa.Forms.xaml");
+        string? Height(string style) => forms.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Key") == style)
+            .Elements().Where(e => Attr(e, "Property") == "Height").Select(e => Attr(e, "Value")).SingleOrDefault();
+        Assert.Equal("34", Height("SaSegmentedPillItemStyle"));
+        Assert.Equal("42", Height("SaSegmentedPillTrackStyle"));
+    }
+
+    [Fact]
+    public void TheKeyPicker_GivesItsNameTheButtonsWidth_SoItEndsInAnEllipsisInside()
+    {
+        var button = Named(AppSourceTree.LoadXaml("Controls/ServerFormControl.xaml"), "KeyPickerButton");
+        Assert.Equal("Stretch", Attr(button, "HorizontalContentAlignment"));
+        var text = button.Descendants().Single(e => XName(e) == "KeyPickerText");
+        Assert.Equal("CharacterEllipsis", Attr(text, "TextTrimming"));
+        Assert.Equal(["Auto", "*"], text.Parent!.Descendants().Where(e => e.Name.LocalName == "ColumnDefinition").Select(c => Attr(c, "Width")));
+    }
+
+    /// <summary>SVA-84: the hint is cut like the typed text, on one line, and the field height does not depend on it.</summary>
+    [Fact]
+    public void TheTextFieldHint_StopsAtTheFieldEdge_OnOneLine_AndTheFieldKeepsItsHeight()
+    {
+        var forms = AppSourceTree.LoadXaml("Styles/Components/Sa.Forms.xaml");
+        XElement Keyed(string key) => forms.Descendants().Single(e => (string?)e.Attribute(AppSourceTree.Xaml + "Key") == key);
+        var hint = Keyed("SaTextFieldTemplate").Descendants().Single(e => XName(e) == "PlaceholderTextContentPresenter");
+        Assert.Equal("Stretch", Attr(hint, "HorizontalContentAlignment"));
+        Assert.Equal("{TemplateBinding PlaceholderText}", Attr(hint, "Content"));
+        var text = hint.Descendants().Single(e => e.Name.LocalName == "TextBlock");
+        Assert.Equal("{Binding}", Attr(text, "Text"));
+        Assert.Equal("CharacterEllipsis", Attr(text, "TextTrimming"));
+        Assert.Equal("NoWrap", Attr(text, "TextWrapping"));
+        var style = forms.Descendants().Single(e => e.Name.LocalName == "Style"
+            && e.Elements().Any(s => Attr(s, "Property") == "Template" && Attr(s, "Value") == "{StaticResource SaTextFieldTemplate}"));
+        Assert.Contains(style.Elements(), s => Attr(s, "Property") == "Height");
+        Assert.DoesNotContain(style.Elements(), s => Attr(s, "Property") == "MinHeight");
     }
 
     [Fact]

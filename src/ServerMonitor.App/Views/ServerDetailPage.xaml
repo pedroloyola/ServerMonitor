@@ -138,7 +138,9 @@
                         TextTrimming="CharacterEllipsis"
                         ToolTipService.ToolTip="{Binding HeaderSubtitle}"
                         IsTextSelectionEnabled="True" />
-                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SaSpace12}">
+                    <!-- SVA-84: one line while it fits; at a large text size in a narrow window the last label starts a new line
+                         instead of running past the page. -->
+                    <primitives:SaWrapPanel x:Name="IdentityStatus" Spacing="{StaticResource SaSpace12}" LineSpacing="{StaticResource SaSpace8}">
                         <primitives:SaStatusIndicator
                             Status="{Binding Health, Converter={StaticResource ServerHealthToStatusKindConverter}}"
                             Label="{Binding StatusLabel}"
@@ -158,11 +160,11 @@
                             Label="{Binding StaleText}"
                             AutomationProperties.LiveSetting="Polite"
                             Visibility="{Binding IsReadingStale, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    </StackPanel>
+                    </primitives:SaWrapPanel>
                 </StackPanel>
                 <!-- Atualizar 112:1806 · Editar 112:1810 · "…" (H-UI5-1, DERIVED: Ocultar / Remover). -->
-                <StackPanel x:Name="IdentityActions" Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource SaSpace16}"
-                            VerticalAlignment="Center" HorizontalAlignment="Right">
+                <primitives:SaWrapPanel x:Name="IdentityActions" Grid.Column="2" Spacing="{StaticResource SaSpace16}" LineSpacing="{StaticResource SaSpace12}"
+                                        VerticalAlignment="Center" HorizontalAlignment="Right">
                     <Button
                         x:Name="RefreshButton"
                         MinWidth="134"
@@ -200,7 +202,7 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                </StackPanel>
+                </primitives:SaWrapPanel>
             </Grid>
 
             <!-- Shared notices (SHOULD-3: one source, the dashboard). NIT-5: named. -->

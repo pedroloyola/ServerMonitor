@@ -62,12 +62,22 @@
                               ZoomMode="Disabled"
                               IsTabStop="False"
                               AutomationProperties.AccessibilityView="Raw" />
+                <!-- SVA-84: the hint stops at the field's edge with an ellipsis at a large text size, like the page search field; it
+                     stays on one line, as the typed text does, so the field never changes height when someone types. -->
                 <ContentControl x:Name="PlaceholderTextContentPresenter"
                                 VerticalAlignment="Center"
+                                HorizontalContentAlignment="Stretch"
                                 Content="{TemplateBinding PlaceholderText}"
                                 Foreground="{ThemeResource SaTextSecondaryBrush}"
                                 IsHitTestVisible="False"
-                                IsTabStop="False" />
+                                IsTabStop="False">
+                    <ContentControl.ContentTemplate>
+                        <!-- {Binding}, not {x:Bind}: this dictionary has no code-behind class (WMC1119). -->
+                        <DataTemplate>
+                            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        </DataTemplate>
+                    </ContentControl.ContentTemplate>
+                </ContentControl>
             </Grid>
             <!-- Final c1 (Prism F-3): the ring's brush comes from the style (SaFieldChrome) - an error style keeps the danger edge. -->
             <Border x:Name="FocusRing"

@@ -238,8 +238,12 @@ public sealed partial class Ui10PolishGuardTests
 
         var data = AppSourceTree.LoadXaml("Views/SettingsDataPage.xaml");
         string? ButtonStyle(string name) => (string?)data.Descendants(Ns + "Button").Single(b => (string?)b.Attribute(X + "Name") == name).Attribute("Style");
-        Assert.Equal("{StaticResource SaPillButtonSmallDangerStyle}", ButtonStyle("ResetHistoryButton"));
-        Assert.Equal("{StaticResource SaPillButtonSmallDangerStyle}", ButtonStyle("ClearHistoryButton"));
+        // SVA-84: the page's growing variant of the danger pill, which only turns its height into a minimum.
+        Assert.Equal("{StaticResource SettingsDataGrowingDangerPillStyle}", ButtonStyle("ResetHistoryButton"));
+        Assert.Equal("{StaticResource SettingsDataGrowingDangerPillStyle}", ButtonStyle("ClearHistoryButton"));
+        var danger = data.Descendants(Ns + "Style").Single(s => (string?)s.Attribute(X + "Key") == "SettingsDataGrowingDangerPillStyle");
+        Assert.Equal("{StaticResource SaPillButtonSmallDangerStyle}", (string?)danger.Attribute("BasedOn"));
+        Assert.Equal(["Height", "MinHeight"], danger.Elements().Select(s => (string?)s.Attribute("Property")));
 
         var menu = AppSourceTree.LoadXaml("Views/ServerDetailPage.xaml").Descendants(Ns + "MenuFlyout").Single().Elements().ToList();
         var remove = menu.Single(item => (string?)item.Attribute(X + "Uid") == "ServerCardRemoveMenuItem");

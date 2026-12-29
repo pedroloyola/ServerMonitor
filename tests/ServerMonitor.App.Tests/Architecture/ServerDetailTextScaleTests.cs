@@ -63,6 +63,35 @@ public sealed class ServerDetailTextScaleTests
         Assert.Equal("CharacterEllipsis", (string?)detail.Attribute("TextTrimming"));
     }
 
+    /// <summary>SVA-84: only a rich row's title wraps; a simple row (a server on the overview) keeps its one line.</summary>
+    [Fact]
+    public void TheListRowTitle_WrapsToTwoLines_OnlyInTheRichState()
+    {
+        var template = Template("SaListRow");
+        var title = Named(template, "PART_Title");
+        Assert.Equal("{TemplateBinding Title}", (string?)title.Attribute("Text"));
+        Assert.Equal("CharacterEllipsis", (string?)title.Attribute("TextTrimming"));
+        Assert.Null(title.Attribute("TextWrapping"));
+        Assert.Null(title.Attribute("MaxLines"));
+        var setters = template.Descendants().Where(e => e.Name.LocalName == "Setter" && ((string?)e.Attribute("Target"))?.StartsWith("PART_Title.", StringComparison.Ordinal) == true).ToList();
+        Assert.All(setters, s => Assert.Equal("Rich", (string?)s.Ancestors().First(e => e.Name.LocalName == "VisualState").Attribute(AppSourceTree.Xaml + "Name")));
+        Assert.Equal([("PART_Title.TextWrapping", "Wrap"), ("PART_Title.MaxLines", "2")],
+            setters.Select(s => ((string)s.Attribute("Target")!, (string)s.Attribute("Value")!)));
+    }
+
+    /// <summary>SVA-84: the status line and the actions wrap instead of running past a narrow page.</summary>
+    [Theory]
+    [InlineData("IdentityStatus", "{StaticResource SaSpace12}", 3)]
+    [InlineData("IdentityActions", "{StaticResource SaSpace16}", 3)]
+    public void TheIdentityRows_Wrap_WithTheSameGapOnOneLine(string name, string spacing, int children)
+    {
+        var row = Named(Page, name);
+        Assert.Equal("SaWrapPanel", row.Name.LocalName);
+        Assert.Equal(spacing, (string?)row.Attribute("Spacing"));
+        Assert.NotNull(row.Attribute("LineSpacing"));
+        Assert.Equal(children, row.Elements().Count());
+    }
+
     [Fact]
     public void TheIdentitySubtitle_Wraps_StopsAtTwoLines_AndKeepsTheWholeSubtitleAsTheToolTip()
     {
