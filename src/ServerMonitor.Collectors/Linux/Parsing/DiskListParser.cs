@@ -23,29 +23,52 @@ public static partial class DiskListParser
 
     private static readonly HashSet<string> BootPaths = new(StringComparer.Ordinal) { "/boot", "/boot/efi", "/efi" };
 
-    public static IReadOnlyList<ServerDiskUsage>? Parse(string? dfOutput)
+    public static IReadOnlyList<ServerDiskUsage>? Parse(string? dfOutput) => ParseList(dfOutput).Disks;
+
+    /// <summary>
+    /// As <see cref="Parse"/>, and whether a row was dropped because it could not be read (SVA-71 PR 2): a line after
+    /// the header that is not a df row, a kept row with bad numbers, or a ZFS pool too large to add up. The rows left
+    /// out on purpose (other types, loop devices, boot paths) are not counted.
+    /// </summary>
+    public static ParsedDiskList ParseList(string? dfOutput)
     {
         if (string.IsNullOrWhiteSpace(dfOutput))
         {
-            return null;
+            return new ParsedDiskList(null, DroppedUnreadableRows: false);
         }
 
+        var dropped = false;
+        var header = true;
         var rows = new List<Row>();
         foreach (var rawLine in dfOutput.Split('\n'))
         {
-            var match = RowPattern().Match(rawLine.TrimEnd('\r'));
-            if (!match.Success)
+            var line = rawLine.TrimEnd('\r');
+            if (string.IsNullOrWhiteSpace(line))
             {
                 continue;
             }
 
+            var match = RowPattern().Match(line);
+            if (!match.Success)
+            {
+                // The first line is df's own header; any later line that is not a row is a disk we could not read.
+                dropped |= !header;
+                header = false;
+                continue;
+            }
+
+            header = false;
             var source = match.Groups["source"].Value;
             var type = match.Groups["type"].Value;
             var path = match.Groups["path"].Value;
             if (!LocalTypes.Contains(type)
                 || source.StartsWith("/dev/loop", StringComparison.Ordinal)
-                || BootPaths.Contains(path)
-                || !TryNumber(match.Groups["total"].Value, out var total)
+                || BootPaths.Contains(path))
+            {
+                continue;
+            }
+
+            if (!TryNumber(match.Groups["total"].Value, out var total)
                 || !TryNumber(match.Groups["used"].Value, out var used)
                 || !TryNumber(match.Groups["available"].Value, out var available)
                 || !int.TryParse(match.Groups["capacity"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var capacity)
@@ -53,6 +76,7 @@ public static partial class DiskListParser
                 || used > total
                 || capacity > 100)
             {
+                dropped = true;
                 continue;
             }
 
@@ -70,6 +94,10 @@ public static partial class DiskListParser
                 {
                     disks.Add(pool with { Path = path, IsSystemDisk = path == "/" });
                 }
+                else
+                {
+                    dropped = true;
+                }
 
                 continue;
             }
@@ -83,7 +111,7 @@ public static partial class DiskListParser
                 IsSystemDisk: path == "/"));
         }
 
-        return disks.Count == 0 ? null : disks;
+        return new ParsedDiskList(disks.Count == 0 ? null : disks, dropped);
     }
 
     private static string GroupKey(Row row) =>
@@ -140,3 +168,6 @@ public static partial class DiskListParser
 
     private sealed record Row(string Source, string Type, string Path, long Total, long Used, long Available, int Capacity);
 }
+
+/// <summary>The disks a list parser read, and whether it dropped a row it could not read (SVA-71 PR 2).</summary>
+public sealed record ParsedDiskList(IReadOnlyList<ServerDiskUsage>? Disks, bool DroppedUnreadableRows);

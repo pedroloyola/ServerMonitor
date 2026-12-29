@@ -3,6 +3,7 @@ using System.Text;
 using Renci.SshNet;
 using ServerMonitor.Core.Enums;
 using ServerMonitor.Core.History;
+using ServerMonitor.Core.Models;
 using ServerMonitor.Core.Probes;
 using ServerMonitor.Infrastructure.Collectors.Linux;
 using ServerMonitor.Infrastructure.Collectors.MacOS;
@@ -11,7 +12,7 @@ using ServerMonitor.Infrastructure.SSH;
 namespace ServerMonitor.Infrastructure.Tests.SSH;
 
 /// <summary>
-/// SVA-71 PR 1: the PRODUCTION <see cref="SshNetSession"/> collection with the disk list, driven without a server (only
+/// SVA-71 PR 1 and 2: the PRODUCTION <see cref="SshNetSession"/> collection with the disk list, driven without a server (only
 /// the connect and each command are substituted). The list has its own short limit: when it fires, only the list is
 /// lost; a caller's cancellation still cancels; and the session still runs phase 2 afterwards.
 /// </summary>
@@ -68,12 +69,20 @@ public sealed class SshNetSessionDiskListTests
             [LinuxMetricsCommandCatalog.DiskList] = new() { NeverEnds = true },
         });
         using var caller = new CancellationTokenSource();
-        harness.Command(LinuxMetricsCommandCatalog.DiskList).Started += () => caller.CancelAfter(TimeSpan.FromMilliseconds(50));
+        var stopwatch = new Stopwatch();
+        harness.Command(LinuxMetricsCommandCatalog.DiskList).Started += () =>
+        {
+            stopwatch.Start();
+            caller.CancelAfter(TimeSpan.FromMilliseconds(50));
+        };
 
         var result = await harness.CollectLinuxAsync(LongDeadline(), caller.Token);
 
         Assert.Equal(SshConnectionErrorCode.Cancelled, result.ErrorCode);
         Assert.Null(result.LinuxMetrics);
+
+        // The caller's token reaches the wait itself: without it, this would wait out the list's 4 s limit.
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"took {stopwatch.Elapsed}");
     }
 
     [Fact]
@@ -88,7 +97,138 @@ public sealed class SshNetSessionDiskListTests
 
         Assert.True(result.IsSuccess);
         Assert.Null(result.LinuxMetrics!.DiskList);
+        Assert.Equal(DiskListStatus.TimedOut, result.LinuxMetrics.DiskListStatus);
         Assert.NotNull(result.LinuxMetrics.MemInfo);
+    }
+
+    [Fact]
+    public async Task A_hung_list_ends_timed_out()
+    {
+        using var harness = new Harness(new Dictionary<string, FakeCommand>
+        {
+            [LinuxMetricsCommandCatalog.DiskList] = new() { NeverEnds = true },
+        });
+
+        var result = await harness.CollectLinuxAsync(ShortDeadline());
+
+        Assert.Equal(DiskListStatus.TimedOut, result.LinuxMetrics!.DiskListStatus);
+    }
+
+    [Fact]
+    public async Task A_paused_list_is_not_run()
+    {
+        using var harness = new Harness([]);
+
+        var result = await harness.CollectLinuxAsync(LongDeadline() with { DiskListPaused = true });
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.LinuxMetrics!.DiskList);
+        Assert.Equal(DiskListStatus.Paused, result.LinuxMetrics.DiskListStatus);
+        Assert.NotNull(result.LinuxMetrics.MemInfo);
+        Assert.DoesNotContain(LinuxMetricsCommandCatalog.DiskList, harness.CommandTexts);
+    }
+
+    [Fact]
+    public async Task A_paused_mac_list_runs_neither_df_nor_mount()
+    {
+        using var harness = new Harness([]);
+
+        var result = await harness.CollectMacOsAsync(LongDeadline() with { DiskListPaused = true });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(DiskListStatus.Paused, result.MacOsMetrics!.DiskListStatus);
+        Assert.DoesNotContain(MacOsMetricsCommandCatalog.DiskList, harness.CommandTexts);
+        Assert.DoesNotContain(MacOsMetricsCommandCatalog.MountList, harness.CommandTexts);
+    }
+
+    [Fact]
+    public async Task Another_ssh_error_on_the_list_while_connected_costs_only_the_list()
+    {
+        using var harness = new Harness(new Dictionary<string, FakeCommand>
+        {
+            [LinuxMetricsCommandCatalog.DiskList] = new() { FailWith = new Renci.SshNet.Common.SshException("channel open failed") },
+        });
+
+        var result = await harness.CollectLinuxAsync(LongDeadline());
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.LinuxMetrics!.DiskList);
+        Assert.Equal(DiskListStatus.Failed, result.LinuxMetrics.DiskListStatus);
+        Assert.NotNull(result.LinuxMetrics.MemInfo);
+    }
+
+    [Fact]
+    public async Task Another_ssh_error_on_the_mac_list_while_connected_costs_only_the_list()
+    {
+        using var harness = new Harness(new Dictionary<string, FakeCommand>
+        {
+            [MacOsMetricsCommandCatalog.MountList] = new() { FailWith = new Renci.SshNet.Common.SshException("channel open failed") },
+        });
+
+        var result = await harness.CollectMacOsAsync(LongDeadline());
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.MacOsMetrics!.DiskList);
+        Assert.Equal(DiskListStatus.Failed, result.MacOsMetrics.DiskListStatus);
+        Assert.NotNull(result.MacOsMetrics.CpuTop);
+    }
+
+    [Fact]
+    public async Task An_ssh_error_on_the_list_after_the_connection_dropped_fails_the_collection_as_before()
+    {
+        using var harness = new Harness(
+            new Dictionary<string, FakeCommand>
+            {
+                [LinuxMetricsCommandCatalog.DiskList] = new() { FailWith = new Renci.SshNet.Common.SshConnectionException("connection lost") },
+            },
+            isConnected: () => false);
+
+        var result = await harness.CollectLinuxAsync(LongDeadline());
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.LinuxMetrics);
+    }
+
+    [Fact]
+    public async Task With_4_2_seconds_left_the_list_stops_half_a_second_before_the_deadline()
+    {
+        using var harness = new Harness(new Dictionary<string, FakeCommand>
+        {
+            [LinuxMetricsCommandCatalog.DiskList] = new() { NeverEnds = true },
+        });
+        var stopwatch = new Stopwatch();
+        harness.Command(LinuxMetricsCommandCatalog.DiskList).Started += stopwatch.Start;
+
+        // The commands before the list take a few milliseconds: about 4.2 s is left when the list starts.
+        var result = await harness.CollectLinuxAsync(SshOperationDeadline.After(TimeProvider.System, TimeSpan.FromMilliseconds(4200)));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(DiskListStatus.TimedOut, result.LinuxMetrics!.DiskListStatus);
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromMilliseconds(3400), TimeSpan.FromMilliseconds(3900));
+    }
+
+    [Fact]
+    public async Task After_a_4_second_list_a_due_probe_still_runs_with_its_full_timeout()
+    {
+        // Phase 2 runs on the reservation's own token, not the collection's budget: a list that used its whole 4 s
+        // limit leaves less than the probe's timeout of the 5 s budget, and the probe still completes.
+        using var harness = new Harness(new Dictionary<string, FakeCommand>
+        {
+            [LinuxMetricsCommandCatalog.DiskList] = new() { NeverEnds = true },
+            [ProbeShellInvocation.CommandText] = new() { Output = "probe ran\n", Delay = TimeSpan.FromSeconds(1.5) },
+        });
+        var probe = new RecordingProbe();
+        var reservation = new RemoteProbeScheduler([probe], new HistoryGeneration()).TryReserve(Guid.NewGuid(), CancellationToken.None);
+        var budget = SshOperationDeadline.After(TimeProvider.System, TimeSpan.FromSeconds(5));
+
+        var result = await harness.CollectLinuxAsync(budget, phases: new SshSessionPhases(_ => { }, reservation));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(DiskListStatus.TimedOut, result.LinuxMetrics!.DiskListStatus);
+        Assert.True(budget.Remaining < TimeSpan.Zero, $"left {budget.Remaining}");
+        var outcome = Assert.Single(probe.Outcomes);
+        Assert.Equal(RemoteProbeOutcomeKind.Completed, outcome.Kind);
+        Assert.Equal("probe ran\n", outcome.StandardOutput);
     }
 
     [Fact]
@@ -116,11 +256,12 @@ public sealed class SshNetSessionDiskListTests
     }
 
     [Theory]
-    [InlineData(0, true)]
-    [InlineData(1, true)]
-    [InlineData(2, false)]
-    [InlineData(124, false)]
-    public async Task The_list_keeps_its_rows_when_df_exits_0_or_1_only(int exitStatus, bool kept)
+    [InlineData(0, true, DiskListStatus.Complete)]
+    [InlineData(1, true, DiskListStatus.Partial)]
+    [InlineData(2, false, DiskListStatus.Failed)]
+    [InlineData(124, false, DiskListStatus.TimedOut)]
+    [InlineData(null, false, DiskListStatus.Failed)]
+    public async Task The_list_keeps_its_rows_when_df_exits_0_or_1_only(int? exitStatus, bool kept, DiskListStatus status)
     {
         using var harness = new Harness(new Dictionary<string, FakeCommand>
         {
@@ -130,6 +271,26 @@ public sealed class SshNetSessionDiskListTests
         var result = await harness.CollectLinuxAsync(LongDeadline());
 
         Assert.Equal(kept ? LinuxList : null, result.LinuxMetrics!.DiskList);
+        Assert.Equal(status, result.LinuxMetrics.DiskListStatus);
+    }
+
+    [Theory]
+    [InlineData(0, 0, DiskListStatus.Complete)]
+    [InlineData(1, 0, DiskListStatus.Partial)]
+    [InlineData(2, 0, DiskListStatus.Failed)]
+    [InlineData(0, 1, DiskListStatus.Failed)]
+    public async Task The_mac_list_status_follows_df_and_mount(int dfExit, int mountExit, DiskListStatus status)
+    {
+        using var harness = new Harness(new Dictionary<string, FakeCommand>
+        {
+            [MacOsMetricsCommandCatalog.DiskList] = new() { Output = "x\n", ExitStatus = dfExit },
+            [MacOsMetricsCommandCatalog.MountList] = new() { Output = "y\n", ExitStatus = mountExit },
+        });
+
+        var result = await harness.CollectMacOsAsync(LongDeadline());
+
+        Assert.Equal(status, result.MacOsMetrics!.DiskListStatus);
+        Assert.Equal(status is DiskListStatus.Complete or DiskListStatus.Partial ? "x\n" : null, result.MacOsMetrics.DiskList);
     }
 
     [Fact]
@@ -156,6 +317,7 @@ public sealed class SshNetSessionDiskListTests
 
         Assert.True(result.IsSuccess);
         Assert.Null(result.LinuxMetrics!.DiskList);
+        Assert.Equal(DiskListStatus.Skipped, result.LinuxMetrics.DiskListStatus);
         Assert.DoesNotContain(LinuxMetricsCommandCatalog.DiskList, harness.CommandTexts);
     }
 
@@ -246,6 +408,7 @@ public sealed class SshNetSessionDiskListTests
     [InlineData(null, 4000.0)]
     [InlineData(10000.0, 4000.0)]
     [InlineData(4500.0, 4000.0)]
+    [InlineData(4200.0, 3700.0)]
     [InlineData(2000.0, 1500.0)]
     [InlineData(750.0, 250.0)]
     [InlineData(700.0, null)]
@@ -263,7 +426,7 @@ public sealed class SshNetSessionDiskListTests
         private readonly SshNetSession _session;
         private readonly Dictionary<string, FakeCommand> _commands;
 
-        public Harness(Dictionary<string, FakeCommand> commands)
+        public Harness(Dictionary<string, FakeCommand> commands, Func<bool>? isConnected = null)
         {
             _commands = commands;
             var password = new PasswordAuthenticationMethod("tester", "not-a-real-password");
@@ -282,7 +445,8 @@ public sealed class SshNetSessionDiskListTests
                     }
 
                     return Command(text).Fresh();
-                });
+                },
+                isConnected: isConnected ?? (static () => true));
         }
 
         public List<string> CommandTexts { get; } = [];
@@ -310,6 +474,9 @@ public sealed class SshNetSessionDiskListTests
         public Task<SshSessionResult> CollectMacOsAsync(SshOperationDeadline deadline) =>
             _session.CollectMacOsMetricsAsync(_ => true, null, deadline, CancellationToken.None);
 
+        public Task<SshSessionResult> CollectMacOsAsync(SshOperationDeadline deadline, CancellationToken cancellationToken) =>
+            _session.CollectMacOsMetricsAsync(_ => true, null, deadline, cancellationToken);
+
         public void Dispose() => _session.Dispose();
     }
 
@@ -325,6 +492,8 @@ public sealed class SshNetSessionDiskListTests
         public bool NeverEnds { get; init; }
 
         public Exception? FailWith { get; init; }
+
+        public TimeSpan Delay { get; init; }
 
         public int? ExitStatus { get; init; } = 0;
 
@@ -342,6 +511,7 @@ public sealed class SshNetSessionDiskListTests
             Output = Output,
             NeverEnds = NeverEnds,
             FailWith = FailWith,
+            Delay = Delay,
             ExitStatus = ExitStatus,
             _template = this,
         };
@@ -352,6 +522,11 @@ public sealed class SshNetSessionDiskListTests
             if (FailWith is not null)
             {
                 throw FailWith;
+            }
+
+            if (Delay > TimeSpan.Zero)
+            {
+                await Task.Delay(Delay, cancellationToken);
             }
 
             if (IgnoreCancellationUntil is { } blocked)

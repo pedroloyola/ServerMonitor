@@ -14,7 +14,17 @@ public static class HealthEvaluator
 {
     public static ServerHealth EvaluateFromMetrics(
         ServerMetricsSnapshot? snapshot,
-        MonitoringThresholds? thresholds = null)
+        MonitoringThresholds? thresholds = null) =>
+        EvaluateFromMetrics(snapshot, thresholds, DiskHealthSource.SystemDisk);
+
+    /// <summary>
+    /// As above, with the disk value taken from <paramref name="diskSource"/> (SVA-71): the system disk's own reading,
+    /// or the fullest disk of the effective list (<see cref="DiskReadings.HealthPercent"/>).
+    /// </summary>
+    public static ServerHealth EvaluateFromMetrics(
+        ServerMetricsSnapshot? snapshot,
+        MonitoringThresholds? thresholds,
+        DiskHealthSource diskSource)
     {
         if (snapshot is null)
         {
@@ -26,7 +36,7 @@ public static class HealthEvaluator
 
         worst = Escalate(worst, Severity(snapshot.CpuUsagePercent, policy.CpuWarning, policy.CpuCritical));
         worst = Escalate(worst, Severity(snapshot.MemoryUsagePercent, policy.MemoryWarning, policy.MemoryCritical));
-        worst = Escalate(worst, Severity(snapshot.DiskUsagePercent, policy.DiskWarning, policy.DiskCritical));
+        worst = Escalate(worst, Severity(DiskReadings.HealthPercent(snapshot, diskSource), policy.DiskWarning, policy.DiskCritical));
 
         return worst;
     }

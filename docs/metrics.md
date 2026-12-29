@@ -83,6 +83,18 @@ Além do disco raiz, a recolha lê todos os discos locais do servidor para `Serv
 - **Texto remoto.** O caminho de montagem é texto do servidor: perde caracteres de controlo, de formatação (bidi) e separadores; acima de 256 caracteres é encurtado no início (`…` + o fim) e a linha mantém-se. Espaços no caminho são preservados.
 - **Forma final.** Se faltar `/` numa lista válida, a recolha acrescenta-o a partir da leitura separada de `/`. Assim, um pool ZFS de sistema conserva a soma dos datasets na lista. Acima de 32 discos ficam `/` e os mais cheios. Ordem: disco de sistema primeiro, depois por caminho. Sem lista ou sem nenhuma linha válida, `Disks` é `null`, nunca uma lista vazia.
 
+## Estado dos discos (SVA-71, PR 2)
+
+Ainda sem efeito visível: a saúde e o histórico continuam a ler `/` (`MonitoringOptions.DiskHealth = SystemDisk`). A troca para o disco mais cheio e os ecrãs vêm no PR 3.
+
+- **Estado da lista.** Cada snapshot traz `DiskListStatus`: `Complete` só com exit 0, todas as linhas lidas e nada cortado acima de 32; `Partial` com exit 1 do `df`, uma linha ilegível ou um corte; `TimedOut` (o nosso limite ou exit 124); `Failed` (outro exit, `mount` falhou, nenhuma linha útil, outro erro SSH); `Skipped` (pouco tempo); `Paused`; `NotRead` (recolha sem lista).
+- **Pausa.** Depois de um `TimedOut`, a lista desse servidor (id, host e porta) não corre durante 10 minutos, só em memória. Uma lista `Complete` ou `Partial` limpa a pausa; `Skipped` e `Failed` não pausam.
+- **Outros erros SSH na lista.** Se a sessão continua ligada, perde-se só a lista (`Failed`) e o resto do snapshot é publicado. Se a ligação caiu, a recolha falha como antes.
+- **Ficheiros do contentor.** `/etc/hosts`, `/etc/hostname` e `/etc/resolv.conf`, que um runtime de contentores monta dentro do contentor, não são discos.
+- **Estado efetivo.** O `ServerMetricsStore` constrói, uma vez por recolha bem-sucedida, a lista que todos leem: `/` é sempre a leitura desta recolha; uma lista `Complete` remove já um disco que falte; qualquer outra mantém-no (`IsHeld`) no máximo 1 hora após a sua última leitura, e depois remove-o. Um servidor que nunca deu lista fica com `Disks = null`, como hoje. O estado não é persistido e recomeça com outro host ou porta, ou quando o servidor é removido.
+- **Histórico.** Com o disco mais cheio, uma hora fica sem valor de disco só quando esse disco é um mantido de uma recolha anterior. Um servidor com um só disco nunca fica com buracos.
+- **Recuperação silenciosa.** Quando um disco sai do estado e o servidor volta a Saudável, o "voltou ao normal" é suprimido só se a saúde, recalculada com os últimos valores dos discos removidos, ainda não fosse Saudável. Um alerta de problema nunca é suprimido.
+
 ## Workloads read-only — pipeline separado (Milestone 11)
 
 O M11 (Docker + serviços systemd/launchd read-only) **não** faz parte deste pipeline de métricas de host. É uma **segunda fonte** completamente separada: produz um `ServerWorkloadSnapshot` próprio (nunca infla o `ServerMetricsSnapshot`), com o seu próprio catálogo fixo, cadência e store in-memory. Reutiliza os mesmos princípios — catálogo fechado sem interpolação, sem `ExecuteCommandAsync(string)`, uma sessão SSH autenticada por passagem, output não confiável com limites de tamanho/linhas, decode UTF-8 estrito, `unknown ≠ zero` e não-persistência — mas acrescenta sanitização de control-chars/ANSI/bidi porque os campos são texto influenciável pelo lado remoto. Ver a secção "Observabilidade de workloads read-only" em [architecture.md](architecture.md) e a ADR-016.

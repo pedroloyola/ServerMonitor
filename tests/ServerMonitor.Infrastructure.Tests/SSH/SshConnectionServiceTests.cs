@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using ServerMonitor.Core.Enums;
 using ServerMonitor.Core.Interfaces;
 using ServerMonitor.Core.Models;
@@ -521,6 +522,57 @@ public sealed class SshConnectionServiceTests
         Assert.Equal(1, fixture.Factory.LastSession!.PhasedCalls);
     }
 
+    // SVA-71 PR 2: one collection whose disk list ended with the given status; returns whether its list was paused.
+    private static async Task<bool> CollectWithDiskListAsync(Fixture fixture, Server server, DiskListStatus status, bool macOs = false)
+    {
+        fixture.Factory.Enqueue(new FakeSession(Identity(1), SshConnectionErrorCode.AuthenticationFailed));
+        var session = macOs
+            ? new FakeSession(Identity(1), SshConnectionErrorCode.None, macOsMetrics: new MacOsMetricsRawData { Hostname = "mac", DiskListStatus = status })
+            : new FakeSession(Identity(1), SshConnectionErrorCode.None, linuxMetrics: new LinuxMetricsRawData { Hostname = "ubuntu", DiskListStatus = status });
+        fixture.Factory.Enqueue(session);
+
+        var result = macOs
+            ? (await fixture.Service.CollectAsync(server with { OperatingSystem = ServerOperatingSystem.MacOS }, TimeSpan.FromSeconds(2), _ => { }, probes: null)).IsSuccess
+            : (await fixture.Service.CollectAsync(server with { OperatingSystem = ServerOperatingSystem.Linux }, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2), _ => { }, probes: null)).IsSuccess;
+        Assert.True(result);
+        return session.Deadline!.DiskListPaused;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_timed_out_disk_list_is_paused_for_ten_minutes_on_that_server_only(bool macOs)
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var fixture = new Fixture(clock) { TrustedHostKey = Trusted(Identity(1)) };
+        fixture.Credentials.Secret = "password";
+        var server = Request().Server;
+
+        Assert.False(await CollectWithDiskListAsync(fixture, server, DiskListStatus.TimedOut, macOs));
+        Assert.True(await CollectWithDiskListAsync(fixture, server, DiskListStatus.Paused, macOs));
+        Assert.False(await CollectWithDiskListAsync(fixture, server with { Id = Guid.NewGuid() }, DiskListStatus.Complete, macOs));
+        Assert.False(await CollectWithDiskListAsync(fixture, server with { Host = "other.example" }, DiskListStatus.Complete, macOs));
+        clock.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1));
+        Assert.True(await CollectWithDiskListAsync(fixture, server, DiskListStatus.Paused, macOs));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(await CollectWithDiskListAsync(fixture, server, DiskListStatus.Complete, macOs));
+    }
+
+    [Theory]
+    [InlineData(DiskListStatus.Complete)]
+    [InlineData(DiskListStatus.Partial)]
+    [InlineData(DiskListStatus.Failed)]
+    [InlineData(DiskListStatus.Skipped)]
+    public async Task Only_a_timeout_pauses_the_disk_list(DiskListStatus status)
+    {
+        var fixture = new Fixture(new FakeTimeProvider(DateTimeOffset.UnixEpoch)) { TrustedHostKey = Trusted(Identity(1)) };
+        fixture.Credentials.Secret = "password";
+        var server = Request().Server;
+
+        Assert.False(await CollectWithDiskListAsync(fixture, server, status));
+        Assert.False(await CollectWithDiskListAsync(fixture, server, DiskListStatus.Complete));
+    }
+
     [Fact]
     public async Task Linux_metrics_two_phases_failure_never_calls_back()
     {
@@ -988,9 +1040,9 @@ public sealed class SshConnectionServiceTests
     {
         private readonly FakeTrustStore _trust = new();
 
-        public Fixture()
+        public Fixture(TimeProvider? clock = null)
         {
-            Service = new SshConnectionService(_trust, Routed, Credentials, Logger, Factory, Tunnels);
+            Service = new SshConnectionService(_trust, Routed, Credentials, Logger, Factory, Tunnels, clock);
         }
 
         public FakeCredentialStore Credentials { get; } = new();
@@ -1251,6 +1303,34 @@ public sealed class SshConnectionServiceTests
             CollectWorkloadsWasCalled = true;
             WorkloadPlan = plan;
             return RunAsync(hostKeyVerifier, cancellationToken);
+        }
+
+        /// <summary>SVA-71 PR 2: the deadline each collection was given (whether its disk list is paused).</summary>
+        public SshOperationDeadline? Deadline { get; private set; }
+
+        public Task<SshSessionResult> CollectLinuxMetricsAsync(
+            Func<HostKeyIdentity, bool> hostKeyVerifier,
+            TimeSpan cpuSampleInterval,
+            SshSessionPhases? phases,
+            SshOperationDeadline deadline,
+            CancellationToken cancellationToken)
+        {
+            Deadline = deadline;
+            return phases is null
+                ? CollectLinuxMetricsAsync(hostKeyVerifier, cpuSampleInterval, cancellationToken)
+                : CollectLinuxMetricsAsync(hostKeyVerifier, cpuSampleInterval, phases, cancellationToken);
+        }
+
+        public Task<SshSessionResult> CollectMacOsMetricsAsync(
+            Func<HostKeyIdentity, bool> hostKeyVerifier,
+            SshSessionPhases? phases,
+            SshOperationDeadline deadline,
+            CancellationToken cancellationToken)
+        {
+            Deadline = deadline;
+            return phases is null
+                ? CollectMacOsMetricsAsync(hostKeyVerifier, cancellationToken)
+                : CollectMacOsMetricsAsync(hostKeyVerifier, phases, cancellationToken);
         }
 
         public RemoteReadExecution? ReadExecution { get; init; }

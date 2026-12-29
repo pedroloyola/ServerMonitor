@@ -1,14 +1,23 @@
 using System.Collections.Concurrent;
 using ServerMonitor.Core.Interfaces;
 using ServerMonitor.Core.Models;
+using ServerMonitor.Core.Monitoring;
 using ServerMonitor.Core.Probes;
 
 namespace ServerMonitor.App.Services;
 
-public sealed class ServerMetricsStore(IServerMetricsCollector collector) : IServerMetricsStore
+/// <summary>
+/// The last snapshot per server, one refresh at a time per server. SVA-71 PR 2: each successful snapshot is published
+/// with the server's effective disk state (<see cref="EffectiveDiskTracker"/>), built here once per collection, so every
+/// reader sees the same disks. The state is in memory, restarts when the server's host or port changes, and is dropped
+/// with the server.
+/// </summary>
+public sealed class ServerMetricsStore(IServerMetricsCollector collector, TimeProvider? timeProvider = null) : IServerMetricsStore
 {
+    private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private readonly ConcurrentDictionary<Guid, ServerMetricsSnapshot> _lastSnapshots = new();
     private readonly ConcurrentDictionary<Guid, Task<ServerMetricsCollectionResult>> _inFlight = new();
+    private readonly ConcurrentDictionary<Guid, DiskState> _disks = new();
 
     public ServerMetricsSnapshot? GetLastSnapshot(Guid serverId) => _lastSnapshots.GetValueOrDefault(serverId);
 
@@ -60,6 +69,7 @@ public sealed class ServerMetricsStore(IServerMetricsCollector collector) : ISer
     public void Remove(Guid serverId)
     {
         _lastSnapshots.TryRemove(serverId, out _);
+        _disks.TryRemove(serverId, out _);
     }
 
     private async Task CollectAsync(
@@ -72,9 +82,9 @@ public sealed class ServerMetricsStore(IServerMetricsCollector collector) : ISer
         {
             // The built-in result is published from the collector's callback, so the refresh completes while the
             // probes still run; the result the collector returns afterwards is then the same one and is ignored.
-            var phases = new MetricsCollectionPhases(result => Publish(server.Id, completion, result), probes);
+            var phases = new MetricsCollectionPhases(result => Publish(server, completion, result), probes);
             var result = await collector.CollectAsync(server, phases, cancellationToken).ConfigureAwait(false);
-            Publish(server.Id, completion, result);
+            Publish(server, completion, result);
         }
         catch (OperationCanceledException exception)
         {
@@ -93,13 +103,20 @@ public sealed class ServerMetricsStore(IServerMetricsCollector collector) : ISer
     }
 
     private void Publish(
-        Guid serverId,
+        Server server,
         TaskCompletionSource<ServerMetricsCollectionResult> completion,
         ServerMetricsCollectionResult result)
     {
+        var serverId = server.Id;
         if (completion.Task.IsCompleted)
         {
             return;
+        }
+
+        if (result.IsSuccess)
+        {
+            var update = DisksOf(server).Apply(result.Snapshot!, _clock.GetUtcNow());
+            result = result with { Snapshot = update.Snapshot, RemovedDisks = update.Removed };
         }
 
         if (result.Snapshot is not null)
@@ -113,6 +130,21 @@ public sealed class ServerMetricsStore(IServerMetricsCollector collector) : ISer
         Evict(serverId, completion.Task);
         completion.TrySetResult(result);
     }
+
+    // Another host or port is another machine: its disks start clean, as after a restart.
+    private EffectiveDiskTracker DisksOf(Server server)
+    {
+        var host = (server.Host ?? string.Empty).Trim().ToLowerInvariant();
+        var state = _disks.AddOrUpdate(
+            server.Id,
+            _ => new DiskState(host, server.Port, new EffectiveDiskTracker()),
+            (_, existing) => existing.Host == host && existing.Port == server.Port
+                ? existing
+                : new DiskState(host, server.Port, new EffectiveDiskTracker()));
+        return state.Tracker;
+    }
+
+    private sealed record DiskState(string Host, int Port, EffectiveDiskTracker Tracker);
 
     private void Evict(Guid serverId, Task<ServerMetricsCollectionResult> completionTask) =>
         _inFlight.TryRemove(

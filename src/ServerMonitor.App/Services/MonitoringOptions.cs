@@ -34,6 +34,12 @@ public sealed record MonitoringOptions
 
     public MonitoringThresholds Thresholds { get; init; } = MonitoringThresholds.Default;
 
+    /// <summary>
+    /// SVA-71: which disk health and history read. <see cref="DiskHealthSource.SystemDisk"/> (the default) is today's
+    /// behaviour; the fullest disk of the effective list is switched on in a later step.
+    /// </summary>
+    public DiskHealthSource DiskHealth { get; init; } = DiskHealthSource.SystemDisk;
+
     public int MaxAttemptsPerCycle => RetryDelays.Count + 1;
 
     public static MonitoringOptions Default { get; } = new();

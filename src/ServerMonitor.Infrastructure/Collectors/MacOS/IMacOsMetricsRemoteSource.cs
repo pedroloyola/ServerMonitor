@@ -87,4 +87,7 @@ public sealed record MacOsMetricsRawData
 
     /// <summary>SVA-71: the mount table (<c>mount</c>, exit 0 only), read for the read-only flag. Null with <see cref="DiskList"/>.</summary>
     public string? MountList { get; init; }
+
+    /// <summary>SVA-71 PR 2: how the disk list ended (complete on exit 0, partial on exit 1, timed out, ...).</summary>
+    public DiskListStatus DiskListStatus { get; init; }
 }

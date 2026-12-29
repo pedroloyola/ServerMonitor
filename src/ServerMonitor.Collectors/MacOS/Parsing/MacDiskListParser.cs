@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ServerMonitor.Collectors.Linux.Parsing;
 using ServerMonitor.Core.Models;
 
 namespace ServerMonitor.Collectors.MacOS.Parsing;
@@ -19,20 +20,31 @@ public static partial class MacDiskListParser
 {
     private const long BlockBytes = 1024;
 
-    public static IReadOnlyList<ServerDiskUsage>? Parse(string? dfOutput, string? mountOutput)
+    public static IReadOnlyList<ServerDiskUsage>? Parse(string? dfOutput, string? mountOutput) =>
+        ParseList(dfOutput, mountOutput).Disks;
+
+    /// <summary>
+    /// As <see cref="Parse"/>, and whether a <c>/dev/disk</c> row was dropped because it could not be read (SVA-71
+    /// PR 2): not a df row, bad numbers, no mount line, or too large to convert. Read-only and system helper volumes
+    /// are left out on purpose and not counted.
+    /// </summary>
+    public static ParsedDiskList ParseList(string? dfOutput, string? mountOutput)
     {
         if (string.IsNullOrWhiteSpace(dfOutput) || string.IsNullOrWhiteSpace(mountOutput))
         {
-            return null;
+            return new ParsedDiskList(null, DroppedUnreadableRows: false);
         }
 
+        var dropped = false;
         var mounts = ParseMounts(mountOutput);
         var volumes = new List<Volume>();
         foreach (var rawLine in dfOutput.Split('\n'))
         {
-            var match = DfRowPattern().Match(rawLine.TrimEnd('\r'));
+            var line = rawLine.TrimEnd('\r');
+            var match = DfRowPattern().Match(line);
             if (!match.Success)
             {
+                dropped |= line.StartsWith("/dev/disk", StringComparison.Ordinal);
                 continue;
             }
 
@@ -48,6 +60,7 @@ public static partial class MacDiskListParser
                 || totalBlocks <= 0
                 || availableBlocks > totalBlocks)
             {
+                dropped = true;
                 continue;
             }
 
@@ -65,15 +78,21 @@ public static partial class MacDiskListParser
                 .OrderBy(static member => member.Path.Length)
                 .ThenBy(static member => member.Path, StringComparer.Ordinal)
                 .FirstOrDefault();
-            if (representative is null || ToDisk(representative) is not { } disk)
+            if (representative is null)
             {
+                continue;
+            }
+
+            if (ToDisk(representative) is not { } disk)
+            {
+                dropped = true;
                 continue;
             }
 
             disks.Add(disk);
         }
 
-        return disks.Count == 0 ? null : disks;
+        return new ParsedDiskList(disks.Count == 0 ? null : disks, dropped);
     }
 
     private static bool IsSystemHelperPath(string path) =>

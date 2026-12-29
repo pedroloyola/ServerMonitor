@@ -28,6 +28,13 @@ public sealed record ServerMonitoringState
 
     public bool IsStale { get; init; }
 
+    /// <summary>
+    /// SVA-71 PR 2: this state's move to Healthy only came from a disk leaving the server's disk state, so the alert
+    /// coordinator updates its baseline and closes the problem without a "back to normal" notification. Set for the
+    /// one collection that removed the disk; every other state clears it.
+    /// </summary>
+    public bool RecoveryIsSilent { get; init; }
+
     public bool HasEverSucceeded => LastSuccessAt is not null;
 
     public static ServerMonitoringState Initial(Guid serverId) => new() { ServerId = serverId };
