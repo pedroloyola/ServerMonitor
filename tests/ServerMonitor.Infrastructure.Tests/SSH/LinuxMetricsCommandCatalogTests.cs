@@ -5,7 +5,7 @@ namespace ServerMonitor.Infrastructure.Tests.SSH;
 public sealed class LinuxMetricsCommandCatalogTests
 {
     [Fact]
-    public void Catalog_contains_only_the_seven_reviewed_literal_commands()
+    public void Catalog_contains_only_the_eight_reviewed_literal_commands()
     {
         Assert.Equal(
             [
@@ -15,7 +15,8 @@ public sealed class LinuxMetricsCommandCatalogTests
                 "cat /proc/uptime",
                 "cat /proc/sys/kernel/hostname",
                 "cat /etc/os-release",
-                "cat /proc/loadavg"
+                "cat /proc/loadavg",
+                "LC_ALL=C timeout 3 df -P -B1 -l -T -t ext2 -t ext3 -t ext4 -t xfs -t btrfs -t zfs -t f2fs -t bcachefs -t jfs -t vfat -t exfat -t ntfs3 -t fuseblk"
             ],
             LinuxMetricsCommandCatalog.All);
     }

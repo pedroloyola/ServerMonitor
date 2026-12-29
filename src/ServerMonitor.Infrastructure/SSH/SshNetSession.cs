@@ -37,6 +37,13 @@ internal sealed class SshNetSession(
     private const int SmallOutputLimit = 16 * 1024;
     private const int ErrorOutputLimit = 16 * 1024;
 
+    // df exits 1 when one file system could not be read but still prints the others (SVA-71).
+    private const int DiskListExitStatusLimit = 1;
+
+    internal static readonly TimeSpan DiskListLimit = TimeSpan.FromSeconds(4);
+    internal static readonly TimeSpan DiskListMargin = TimeSpan.FromMilliseconds(500);
+    internal static readonly TimeSpan DiskListMinimum = TimeSpan.FromMilliseconds(250);
+
     // Workload inventories (docker ps, systemctl, launchctl print) can be larger than a metric source.
     private const int WorkloadListOutputLimit = 1024 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
@@ -79,6 +86,41 @@ internal sealed class SshNetSession(
         CancellationToken cancellationToken) =>
         RunAsync(SessionOperation.CollectMacOsMetrics, hostKeyVerifier, TimeSpan.Zero, default, cancellationToken, phases);
 
+    public Task<SshSessionResult> CollectLinuxMetricsAsync(
+        Func<HostKeyIdentity, bool> hostKeyVerifier,
+        TimeSpan cpuSampleInterval,
+        SshSessionPhases? phases,
+        SshOperationDeadline deadline,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(deadline);
+        return RunAsync(
+            SessionOperation.CollectLinuxMetrics,
+            hostKeyVerifier,
+            cpuSampleInterval,
+            default,
+            cancellationToken,
+            phases,
+            deadline: deadline);
+    }
+
+    public Task<SshSessionResult> CollectMacOsMetricsAsync(
+        Func<HostKeyIdentity, bool> hostKeyVerifier,
+        SshSessionPhases? phases,
+        SshOperationDeadline deadline,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(deadline);
+        return RunAsync(
+            SessionOperation.CollectMacOsMetrics,
+            hostKeyVerifier,
+            TimeSpan.Zero,
+            default,
+            cancellationToken,
+            phases,
+            deadline: deadline);
+    }
+
     public Task<SshSessionResult> CollectWorkloadsAsync(
         Func<HostKeyIdentity, bool> hostKeyVerifier,
         WorkloadCollectionPlan plan,
@@ -114,7 +156,8 @@ internal sealed class SshNetSession(
         WorkloadCollectionPlan workloadPlan,
         CancellationToken cancellationToken,
         SshSessionPhases? phases = null,
-        RemoteReadExec? read = null)
+        RemoteReadExec? read = null,
+        SshOperationDeadline? deadline = null)
     {
         ArgumentNullException.ThrowIfNull(hostKeyVerifier);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -174,12 +217,12 @@ internal sealed class SshNetSession(
             }
             else if (operation == SessionOperation.CollectLinuxMetrics)
             {
-                linuxMetrics = await CollectLinuxDataAsync(cpuSampleInterval, cancellationToken)
+                linuxMetrics = await CollectLinuxDataAsync(cpuSampleInterval, deadline, cancellationToken)
                     .ConfigureAwait(false);
             }
             else if (operation == SessionOperation.CollectMacOsMetrics)
             {
-                macOsMetrics = await CollectMacOsDataAsync(cancellationToken)
+                macOsMetrics = await CollectMacOsDataAsync(deadline, cancellationToken)
                     .ConfigureAwait(false);
             }
             else if (operation == SessionOperation.CollectWorkloads)
@@ -262,6 +305,7 @@ internal sealed class SshNetSession(
 
     private async Task<LinuxMetricsRawData> CollectLinuxDataAsync(
         TimeSpan cpuSampleInterval,
+        SshOperationDeadline? deadline,
         CancellationToken cancellationToken)
     {
         var firstCpuStat = await TryExecuteCommandAsync(
@@ -308,6 +352,18 @@ internal sealed class SshNetSession(
                 cancellationToken)
             .ConfigureAwait(false);
 
+        // Last, so nothing above waits on it; see RunDiskListAsync.
+        var diskList = await RunDiskListAsync(
+                deadline,
+                async token => (await TryExecuteCommandAsync(
+                        LinuxMetricsCommandCatalog.DiskList,
+                        DefaultOutputLimit,
+                        token,
+                        DiskListExitStatusLimit)
+                    .ConfigureAwait(false), (string?)null),
+                cancellationToken)
+            .ConfigureAwait(false);
+
         return new LinuxMetricsRawData
         {
             FirstCpuStat = firstCpuStat,
@@ -317,11 +373,14 @@ internal sealed class SshNetSession(
             Uptime = uptime,
             Hostname = hostname,
             OsRelease = osRelease,
-            LoadAverage = loadAverage
+            LoadAverage = loadAverage,
+            DiskList = diskList.DiskList
         };
     }
 
-    private async Task<MacOsMetricsRawData> CollectMacOsDataAsync(CancellationToken cancellationToken)
+    private async Task<MacOsMetricsRawData> CollectMacOsDataAsync(
+        SshOperationDeadline? deadline,
+        CancellationToken cancellationToken)
     {
         // top -l 2 self-samples over ~1s; no external delay is required. All
         // commands run in this single authenticated session.
@@ -366,6 +425,33 @@ internal sealed class SshNetSession(
                 cancellationToken)
             .ConfigureAwait(false);
 
+        // Last, both under one limit; mount only runs when df gave a list.
+        var diskList = await RunDiskListAsync(
+                deadline,
+                async token =>
+                {
+                    var df = await TryExecuteCommandAsync(
+                            MacOsMetricsCommandCatalog.DiskList,
+                            DefaultOutputLimit,
+                            token,
+                            DiskListExitStatusLimit)
+                        .ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    if (df is null)
+                    {
+                        return (null, null);
+                    }
+
+                    var mount = await TryExecuteCommandAsync(
+                            MacOsMetricsCommandCatalog.MountList,
+                            DefaultOutputLimit,
+                            token)
+                        .ConfigureAwait(false);
+                    return mount is null ? (null, null) : (df, mount);
+                },
+                cancellationToken)
+            .ConfigureAwait(false);
+
         return new MacOsMetricsRawData
         {
             CpuTop = cpuTop,
@@ -375,8 +461,82 @@ internal sealed class SshNetSession(
             BootTime = bootTime,
             Hostname = hostname,
             SwVers = swVers,
-            LoadAverage = loadAverage
+            LoadAverage = loadAverage,
+            DiskList = diskList.DiskList,
+            MountList = diskList.MountList
         };
+    }
+
+    /// <summary>
+    /// The disk list's own limit (SVA-71). A dead network mount can hang <c>df</c>; that must cost only the list, never
+    /// the snapshot. The list gets <see cref="DiskListLimit"/>, cut so it still ends <see cref="DiskListMargin"/> before
+    /// the operation's deadline, and is skipped when less than <see cref="DiskListMinimum"/> is left. When this limit
+    /// fires, the list is null and the collection goes on. A cancellation by the caller (or the operation's own
+    /// timeout) still throws, as for any other command. Stopping a command closes only its channel; the session stays
+    /// open for phase 2.
+    /// </summary>
+    private static async Task<(string? DiskList, string? MountList)> RunDiskListAsync(
+        SshOperationDeadline? deadline,
+        Func<CancellationToken, Task<(string? DiskList, string? MountList)>> read,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var limit = DiskListLimitFor(deadline?.Remaining);
+        if (limit is null)
+        {
+            return (null, null);
+        }
+
+        // SSH.NET can block synchronously opening a channel or waiting for the peer to close it.
+        // Bound our wait independently of the command's cancellation callbacks and disposal.
+        var stop = new CancellationTokenSource();
+        var token = stop.Token;
+        var pending = Task.Run(() => read(token), token);
+        try
+        {
+            var result = await pending.WaitAsync(limit.Value, deadline?.Clock ?? TimeProvider.System, cancellationToken)
+                .ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (Exception exception) when (exception is TimeoutException or Renci.SshNet.Common.SshOperationTimeoutException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return (null, null);
+        }
+        finally
+        {
+            if (pending.IsCompleted)
+            {
+                _ = pending.Exception;
+                stop.Dispose();
+            }
+            else
+            {
+                _ = StopDiskListAsync(stop, pending);
+            }
+        }
+    }
+
+    private static async Task StopDiskListAsync(CancellationTokenSource stop, Task pending)
+    {
+        using (stop)
+        {
+            // The snapshot is already independent of this channel. Observe any late failure without logging output.
+            await Task.WhenAll(stop.CancelAsync(), pending).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
+    /// <summary>The disk list's limit for what is left of the operation's budget; null when there is too little left.</summary>
+    internal static TimeSpan? DiskListLimitFor(TimeSpan? remaining)
+    {
+        var limit = DiskListLimit;
+        if (remaining is { } left && left - DiskListMargin < limit)
+        {
+            limit = left - DiskListMargin;
+        }
+
+        return limit < DiskListMinimum ? null : limit;
     }
 
     private async Task<(WorkloadRawData Data, ServerOperatingSystem EffectiveOperatingSystem)>
@@ -686,13 +846,19 @@ internal sealed class SshNetSession(
         }
     }
 
+    /// <summary>
+    /// Runs one catalog command and returns its standard output, or null for an exit status above
+    /// <paramref name="exitStatusLimit"/>, oversized output or bad UTF-8. Only the disk list accepts 1 (one unreadable
+    /// disk must not hide the others); every other command needs 0.
+    /// </summary>
     private async Task<string?> TryExecuteCommandAsync(
         string commandText,
         int outputLimit,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int exitStatusLimit = 0)
     {
-        using var command = _client.CreateCommand(commandText);
-        command.CommandTimeout = connectionInfo.Timeout;
+        // The same SSH.NET command as SshNetRemoteCommand.Create makes; the seam lets a test run a whole collection.
+        using var command = _createCommand(_client, commandText, connectionInfo.Timeout);
         using var commandCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         var executeTask = command.ExecuteAsync(commandCancellation.Token);
@@ -706,7 +872,7 @@ internal sealed class SshNetSession(
         try
         {
             await Task.WhenAll(executeTask, outputTask, errorTask).ConfigureAwait(false);
-            if (command.ExitStatus != 0)
+            if (command.ExitStatus is not { } exitStatus || exitStatus < 0 || exitStatus > exitStatusLimit)
             {
                 return null;
             }

@@ -77,4 +77,14 @@ public sealed record MacOsMetricsRawData
     public string? SwVers { get; init; }
 
     public string? LoadAverage { get; init; }
+
+    /// <summary>
+    /// SVA-71: the standard output of the disk list (<c>df -P -k -l</c>), when it and <see cref="MountList"/> both ran
+    /// within their shared limit; df may exit 0 or 1, as on Linux. Null otherwise, and then <see cref="MountList"/> is
+    /// null too. Not a source of its own: <see cref="HasAnySource"/> leaves it out.
+    /// </summary>
+    public string? DiskList { get; init; }
+
+    /// <summary>SVA-71: the mount table (<c>mount</c>, exit 0 only), read for the read-only flag. Null with <see cref="DiskList"/>.</summary>
+    public string? MountList { get; init; }
 }

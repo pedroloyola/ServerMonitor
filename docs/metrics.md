@@ -28,6 +28,7 @@ ServerDetailPage (UI.5)
 | Hostname | `cat /proc/sys/kernel/hostname` | texto simples, limitado e sem decoração de shell |
 | Sistema | `cat /etc/os-release` | allowlist de `NAME`, `VERSION`, `VERSION_ID` e `PRETTY_NAME`; nunca `source`/`eval` |
 | Load average | `cat /proc/loadavg` | os três primeiros campos (1, 5 e 15 min), parsing invariant, ≥ 0 e finitos; qualquer campo inválido torna a leitura `null`. O número de CPUs lógicas vem das linhas `cpuN` do `/proc/stat` já lido (M16.1, load average) |
+| Lista de discos (SVA-71) | `LC_ALL=C timeout 3 df -P -B1 -l -T -t ext2 … -t fuseblk` | último comando da recolha; só tipos locais da lista; ver "Lista de discos" abaixo |
 
 Nenhuma string de configuração, host, username ou UI é concatenada nestes comandos. A aplicação não publica uma API genérica `ExecuteCommandAsync(string)`.
 
@@ -63,11 +64,24 @@ O macOS usa a userland BSD (sem GNU coreutils) e não expõe um contador cumulat
 | Uptime | `sysctl -n kern.boottime` | apenas o campo `sec` (epoch UTC); uptime derivado pelo `TimeProvider`, descartado se negativo |
 | Hostname | `hostname` | parser partilhado e agnóstico de OS |
 | Sistema | `sw_vers` | allowlist de `ProductName`, `ProductVersion`, `BuildVersion` |
+| Lista de discos (SVA-71) | `df -P -k -l` + `mount` | últimos comandos da recolha, sob um só limite; ver "Lista de discos" abaixo |
 | Load average | `sysctl -n vm.loadavg hw.logicalcpu` | duas linhas no mesmo exec: `{ a b c }` e o número de CPUs lógicas; cada linha é lida sozinha, uma inválida ou em falta fica `null` e não esconde a outra; se o próprio `sysctl` falhar (saída ≠ 0) as duas ficam `null` (M16.1, load average) |
 
 Disco no APFS (SVA-72, 2026-12-23): em APFS, `/` é o volume de sistema selado. Na mesma linha do `df`, as colunas Used e Capacity referem-se só a esse volume, enquanto 1024-blocks e Available são do contentor inteiro, partilhado por todos os volumes. Ler Used e Capacity mostrava, por exemplo, 7% num Mac cujo contentor estava 60,2% cheio. O valor passa a ser `used = total − available` e `percent = used / total × 100`, com o mesmo comando. A linha continua a ser rejeitada (disco desconhecido) se o volume não for exatamente `/`, se o total não for positivo, se Used ou Available não forem números ≥ 0 e ≤ total, ou se Capacity não for um `N%` entre 0 e 100. Num sistema de ficheiros sem contentor, onde `used + available = total`, o valor é o mesmo de antes.
 
 O tamanho da página é lido do cabeçalho do `vm_stat` e nunca assumido como 4096 (Apple Silicon usa 16384). As regras de falha parcial, segurança, limites e não-persistência são as mesmas do Linux. O catálogo e as decisões constam da ADR-010.
+
+## Lista de discos (SVA-71, PR 1)
+
+Além do disco raiz, a recolha lê todos os discos locais do servidor para `ServerMetricsSnapshot.Disks`. Os três campos de disco existentes (`DiskUsedBytes`, `DiskTotalBytes`, `DiskUsagePercent`) continuam a vir do comando de `/` de sempre, sem mudança; nesta fase nada no ecrã, nos alertas, no histórico nem no widget lê a lista.
+
+- **Limite próprio.** Um mount de rede morto pode prender o `df`. A lista corre no fim da recolha com um limite nosso de 4 s, cortado para acabar 0,5 s antes do prazo da operação (e saltada se sobrar menos de 0,25 s). No Linux, `timeout 3` pára o `df` do lado remoto antes disso. No macOS, o mesmo limite cobre `df` e `mount` juntos. Se o limite disparar, só a lista fica `null`: CPU, memória, `/` e o resto do snapshot são publicados. Um cancelamento pelo chamador continua a cancelar a recolha inteira. Parar o comando fecha só o seu canal; a sessão continua aberta para as probes da fase 2.
+- **Saída parcial.** O `df` sai com 1 quando um disco não se lê, mas imprime os outros: só para este comando, exit 0 ou 1 é aceite e as linhas válidas contam. Qualquer outro exit (por exemplo 124 do `timeout`) torna a lista `null`. Nenhum outro comando aceita exit ≠ 0. O `mount` precisa de exit 0.
+- **O que conta (Linux).** Tipos locais pedidos ao `df` (ext2/3/4, xfs, btrfs, zfs, f2fs, bcachefs, jfs, vfat, exfat, ntfs3, fuseblk) e de novo verificados no parser. Ficam de fora fontes `/dev/loop*`, `/boot`, `/boot/efi` e `/efi`, tmpfs, overlay, squashfs e discos de rede. Linhas com a mesma fonte (bind mounts, subvolumes btrfs) contam uma vez, em `/` se lá estiver, senão no caminho mais curto. A percentagem é a coluna Capacity do `df`.
+- **ZFS.** Datasets agrupados por pool só com o `df`, sem `zpool`: usado = soma do usado dos datasets; total = esse usado + o espaço livre do pool contado uma vez; percentagem arredondada para cima. Snapshots e zvols não entram no usado de nenhum dataset, por isso um pool pode ler um pouco abaixo do real.
+- **O que conta (macOS).** Só linhas `/dev/diskN…` com linha correspondente no `mount` (sem ela, read-only é desconhecido). Volumes APFS agrupam-se por contentor (`diskN`) e contam uma vez (regra do SVA-72); outros tipos são cada um o seu disco. Um contentor conta se tiver `/` ou um volume com escrita fora de `/System/Volumes/` e de `/Volumes/Recovery`: imagens só de leitura (runtimes de simuladores, instaladores) ficam de fora, mesmo a 98%. Valores: `used = total − available`, como no disco raiz.
+- **Texto remoto.** O caminho de montagem é texto do servidor: perde caracteres de controlo, de formatação (bidi) e separadores; acima de 256 caracteres é encurtado no início (`…` + o fim) e a linha mantém-se. Espaços no caminho são preservados.
+- **Forma final.** Se faltar `/` numa lista válida, a recolha acrescenta-o a partir da leitura separada de `/`. Assim, um pool ZFS de sistema conserva a soma dos datasets na lista. Acima de 32 discos ficam `/` e os mais cheios. Ordem: disco de sistema primeiro, depois por caminho. Sem lista ou sem nenhuma linha válida, `Disks` é `null`, nunca uma lista vazia.
 
 ## Workloads read-only — pipeline separado (Milestone 11)
 

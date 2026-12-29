@@ -21,6 +21,12 @@ internal static class MacOsMetricsCommandCatalog
     // One exec, two lines: "{ 1.23 1.45 1.67 }", then the logical CPU count the load is read against.
     internal const string LoadAverage = "sysctl -n vm.loadavg hw.logicalcpu";
 
+    // SVA-71: every local disk (-l leaves out network disks), run last, then the mount table for the read-only flag.
+    // Both share one short limit (see SshNetSession): macOS has no `timeout`, so that limit is what ends a df that
+    // blocks on a dead share.
+    internal const string DiskList = "df -P -k -l";
+    internal const string MountList = "mount";
+
     internal static IReadOnlyList<string> All { get; } = Array.AsReadOnly(
     [
         CpuTop,
@@ -30,6 +36,8 @@ internal static class MacOsMetricsCommandCatalog
         BootTime,
         Hostname,
         SwVers,
-        LoadAverage
+        LoadAverage,
+        DiskList,
+        MountList
     ]);
 }

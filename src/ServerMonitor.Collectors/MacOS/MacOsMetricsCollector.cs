@@ -1,3 +1,4 @@
+using ServerMonitor.Collectors.Disks;
 using ServerMonitor.Collectors.Linux.Parsing;
 using ServerMonitor.Collectors.MacOS.Parsing;
 using ServerMonitor.Core.Enums;
@@ -145,6 +146,7 @@ public sealed class MacOsMetricsCollector : IServerMetricsCollector
             DiskUsedBytes = disk.UsedBytes,
             DiskTotalBytes = disk.TotalBytes,
             DiskUsagePercent = disk.UsagePercent,
+            Disks = DiskListShaper.Shape(MacDiskListParser.Parse(data.DiskList, data.MountList), disk.TotalBytes, disk.UsedBytes, disk.UsagePercent),
             Uptime = ComputeUptime(data.BootTime),
             Hostname = HostnameParser.Parse(data.Hostname),
             OperatingSystemName = os.ProductName,
