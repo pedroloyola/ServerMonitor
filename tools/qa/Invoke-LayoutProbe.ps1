@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     SVA-21 PR 0, SVA-73 (informational). Runs the Debug --qa-layout-probe harness at text scale 100/150/200/225 % in en-US,
-    pt-PT and pt-BR over every screen it knows (Narrow and Wide), and summarises what got trimmed, clipped (by its own height
-    or by a fixed-size parent), cramped, overlapped or past the visible width or height.
+    pt-PT and pt-BR over every screen it knows (Standard at the app's minimum, Narrow and Wide), and summarises what got
+    trimmed, clipped (by its own height or by a fixed-size parent), cramped, overlapped or past the visible width or height.
 
 .DESCRIPTION
     The system text scale is HKCU\Software\Microsoft\Accessibility\TextScaleFactor, a setting of the whole Windows
@@ -30,6 +30,11 @@
     crash record (type, HRESULT, stack frames, the screen it was on; no text) and the Windows Error Reporting event. It gets
     one more try, but a crash is never shown as a clean pass, and the summary opens with INCOMPLETE whenever anything was
     not measured.
+
+    SVA-83: a launch that does not exit in time still counts as not measured, and its line says the probe's last stage
+    (layout-probe-stage.json: the probe's own screen and width names, the step and how long it had been there; never a
+    text, a server name or a path) and whether its report was already written. A Narrow width the app skipped because the
+    screen reaches the minimum's state there is listed per screen, and the expected captures leave it out.
 
     -GuardOnly runs the guard and prints ALLOWED without touching the registry or launching anything (used by the tests).
 #>
@@ -178,6 +183,36 @@ function Get-CrashNote([int]$attempt, [int]$code, [bool]$hasReport, [string]$dir
     $parts -join '; '
 }
 $crashFunction = ${function:Get-CrashNote}.ToString()
+# SVA-83: where a launch that had to be killed was, from the probe's stage record. Only names made of letters, digits, '.',
+# '-' and '_' are printed (the summary is public); anything else shows as '?'.
+function Get-StageNote([string]$directory, [datetime]$killedAtUtc) {
+    $written = if (Test-Path -LiteralPath (Join-Path $directory 'layout-probe.json') -PathType Leaf) { 'report written' } else { 'no report' }
+    $file = Join-Path $directory 'layout-probe-stage.json'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return "no stage record; $written" }
+    try {
+        $stage = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+        $values = @{}
+        foreach ($name in @('Screen', 'Width', 'WidthDips', 'Step', 'StartedAtUtc')) { $values[$name] = if ($stage.PSObject.Properties[$name]) { $stage.$name } else { $null } }
+        $names = foreach ($part in @($values.Screen, $values.Width, $values.Step)) {
+            $text = [string]$part
+            if ($text -cmatch '^[A-Za-z0-9._-]{0,64}$') { $text } else { '?' }
+        }
+        $label = @($names | Where-Object { $_ }) -join ' '
+        $dips = 0
+        [void][int]::TryParse([string]$values.WidthDips, [Globalization.NumberStyles]::Integer, [Globalization.CultureInfo]::InvariantCulture, [ref]$dips)
+        # ConvertFrom-Json already turns an ISO 8601 time into a DateTime; a string is parsed the same way.
+        $started = [datetime]::MinValue
+        $known = if ($values.StartedAtUtc -is [datetime]) { $started = $values.StartedAtUtc; $true }
+            else { [datetime]::TryParse([string]$values.StartedAtUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$started) }
+        $since = if ($known -and $started.Kind -ne [DateTimeKind]::Unspecified) {
+            ([math]::Round(($killedAtUtc.ToUniversalTime() - $started.ToUniversalTime()).TotalSeconds, 1)).ToString([Globalization.CultureInfo]::InvariantCulture) + ' s there'
+        } else { 'for an unknown time' }
+        $at = if ($dips -gt 0) { " at $dips DIPs" } else { '' }
+        "last stage '$label'$at, $since; $written"
+    }
+    catch { "the stage record could not be read; $written" }
+}
+$stageFunction = ${function:Get-StageNote}.ToString()
 $display = [pscustomobject]@{ Changed = $false; Note = 'not set' }
 try {
     $display = Set-ProbeDisplay
@@ -198,7 +233,8 @@ try {
             $watch = $using:watch
             ${function:Invoke-QaLaunch} = $using:launchFunction
             ${function:Get-CrashNote} = $using:crashFunction
-            $run = [ordered]@{ Scale = $scale; Language = $launch.Language; Tour = $launch.Tour; SeenScale = $null; Seconds = 0; Captures = @(); Findings = @(); Error = $null; Crashes = @(); MeasuredOn = 0 }
+            ${function:Get-StageNote} = $using:stageFunction
+            $run = [ordered]@{ Scale = $scale; Language = $launch.Language; Tour = $launch.Tour; SeenScale = $null; Seconds = 0; Captures = @(); Findings = @(); Error = $null; Crashes = @(); MeasuredOn = 0; Skipped = @(); WidthsPerScreen = 0 }
             $began = $watch.Elapsed.TotalSeconds
             try {
                 $left = [int][math]::Floor($using:BudgetSeconds - $began)
@@ -228,9 +264,12 @@ try {
                     $app = Invoke-QaLaunch $launcher $Exe $arguments
                     $timeout = [math]::Min($using:LaunchTimeoutSeconds, $left)
                     if (-not $app.Process.WaitForExit($timeout * 1000)) {
+                        $killedAt = [datetime]::UtcNow
                         $current = Get-Process -Id $app.Pid -ErrorAction SilentlyContinue
                         if ($current -and $current.StartTime -eq $app.StartTime) { Stop-Process -Id $app.Pid -Force }
-                        throw "NOT MEASURED: no exit within $timeout s"
+                        # SVA-83: still not measured (so INCOMPLETE stays), but the line says where the probe was.
+                        $stageNote = Get-StageNote (Join-Path $using:qaRoot "$($app.Pid)") $killedAt
+                        throw "NOT MEASURED: no exit within $timeout s; $stageNote"
                     }
                     $code = $app.Process.ExitCode
                     $directory = Join-Path $using:qaRoot "$($app.Pid)"
@@ -254,6 +293,11 @@ try {
                     $client = "${width}x${height}"
                     [pscustomobject]@{ Screen = $capture.Screen; Width = $capture.Width; Client = $client; State = $capture.WidthState; Texts = @($capture.Texts).Count }
                 })
+                # SVA-83: schema 5 lists the Narrow widths skipped for reaching the minimum's state.
+                if ($report.PSObject.Properties['WidthsPerScreen']) { $run.WidthsPerScreen = [int]$report.WidthsPerScreen }
+                if ($report.PSObject.Properties['Skipped'] -and $report.Skipped) {
+                    $run.Skipped = @(foreach ($skip in $report.Skipped) { [pscustomobject]@{ Screen = $skip.Screen; Width = $skip.Width; State = $skip.WidthState; SameAs = $skip.SameAs } })
+                }
                 if ($report.Error) { $run.Error = (@($report.Error -split "`n" | Where-Object { $_ -notmatch '^\s+at ' }) -join '; ') }
             }
             catch { $run.Error = $_.Exception.Message }
@@ -286,13 +330,28 @@ foreach ($run in $runs | Where-Object { $_.Scale -eq 100 }) {
 $kinds = @('trimmed', 'clipped-vertically', 'clipped-by-parent', 'cramped-line', 'overlap', 'past-page', 'past-bottom')
 $rows = [ordered]@{}
 $groups = [ordered]@{}
+function Get-Row([string]$screen, [int]$scale) {
+    $id = "$screen|$scale"
+    if (-not $rows.Contains($id)) { $rows[$id] = @{ Screen = $screen; Scale = $scale; Measured = 0; Expected = 0; Texts = 0; States = [System.Collections.Generic.SortedSet[string]]::new(); Skipped = [System.Collections.Generic.SortedDictionary[string, int]]::new(); Counts = @{}; Old = 0 } }
+    $rows[$id]
+}
 foreach ($run in $runs) {
     foreach ($capture in $run.Captures) {
-        $id = "$($capture.Screen)|$($run.Scale)"
-        if (-not $rows.Contains($id)) { $rows[$id] = @{ Screen = $capture.Screen; Scale = $run.Scale; Measured = 0; Texts = 0; States = [System.Collections.Generic.SortedSet[string]]::new(); Counts = @{}; Old = 0 } }
-        $rows[$id].Measured++
-        $rows[$id].Texts += $capture.Texts
-        [void]$rows[$id].States.Add("$($capture.Width) $($capture.Client)=$(if ($capture.State) { $capture.State } else { '-' })")
+        $row = Get-Row $capture.Screen $run.Scale
+        $row.Measured++
+        $row.Texts += $capture.Texts
+        [void]$row.States.Add("$($capture.Width) $($capture.Client)=$(if ($capture.State) { $capture.State } else { '-' })")
+    }
+    foreach ($skip in $run.Skipped) {
+        $row = Get-Row $skip.Screen $run.Scale
+        $label = "$($skip.Width)=$($skip.State) (same as $($skip.SameAs))"
+        $row.Skipped[$label] = 1 + $(if ($row.Skipped.ContainsKey($label)) { $row.Skipped[$label] } else { 0 })
+    }
+    # SVA-83: what each screen of this launch should have measured: every width, less the ones it skipped.
+    foreach ($screen in @(@($run.Captures | ForEach-Object { $_.Screen }) + @($run.Skipped | ForEach-Object { $_.Screen }) | Sort-Object -Unique)) {
+        $measured = @($run.Captures | Where-Object { $_.Screen -ceq $screen }).Count
+        $skips = @($run.Skipped | Where-Object { $_.Screen -ceq $screen }).Count
+        (Get-Row $screen $run.Scale).Expected += $(if ($run.WidthsPerScreen -gt 0) { $run.WidthsPerScreen - $skips } else { $measured })
     }
     foreach ($finding in $run.Findings) {
         $row = $rows["$($finding.Screen)|$($run.Scale)"]
@@ -334,12 +393,13 @@ foreach ($run in $crashed) {
     $lines.Add("- CRASH $($run.Scale) % $($run.Language) $($run.Tour) ($outcome): $(@($run.Crashes) -join ' / ')")
 }
 $lines.Add('')
-$lines.Add('Counts above 100 % are only what the 100 % run of the same language, screen and width does not show; "also at 100 %" is the rest. Measured = languages x widths.')
+$lines.Add('Counts above 100 % are only what the 100 % run of the same language, screen and width does not show; "also at 100 %" is the rest. Measured = captures taken of those expected (languages x widths, less the skipped ones). Skipped = a Narrow width not measured because the screen reaches there the same state as at the minimum, with how many launches skipped it.')
 $lines.Add('')
-$lines.Add("| Screen | Scale | Measured | Texts | States | $($kinds -join ' | ') | also at 100 % |")
-$lines.Add("|---|---|---|---|---|$('---|' * $kinds.Count)---|")
+$lines.Add("| Screen | Scale | Measured | Texts | States | Skipped | $($kinds -join ' | ') | also at 100 % |")
+$lines.Add("|---|---|---|---|---|---|$('---|' * $kinds.Count)---|")
 foreach ($row in $rows.Values | Sort-Object { $_.Screen }, { $_.Scale }) {
-    $lines.Add("| $($row.Screen) | $($row.Scale) % | $($row.Measured) | $($row.Texts) | $($row.States -join ', ') | $(($kinds | ForEach-Object { [int]$row.Counts[$_] }) -join ' | ') | $($row.Old) |")
+    $skippedText = if ($row.Skipped.Count -gt 0) { @($row.Skipped.GetEnumerator() | ForEach-Object { "$($_.Key) x$($_.Value)" }) -join ', ' } else { '-' }
+    $lines.Add("| $($row.Screen) | $($row.Scale) % | $($row.Measured) of $($row.Expected) | $($row.Texts) | $($row.States -join ', ') | $skippedText | $(($kinds | ForEach-Object { [int]$row.Counts[$_] }) -join ' | ') | $($row.Old) |")
 }
 
 foreach ($part in @(@{ Title = 'Findings of large text'; Baseline = $false }, @{ Title = 'Already there at 100 % (not caused by large text)'; Baseline = $true })) {
