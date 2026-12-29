@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ServerMonitor.App.Windowing;
 
 namespace ServerMonitor.App.Qa;
 
@@ -193,6 +194,30 @@ public static class QaLayoutProbeAnalysis
     {
         ArgumentNullException.ThrowIfNull(text);
         return text.RequiredHeightAtTightWidth > text.Height + Tolerance && text.RequiredHeight <= text.Height + Tolerance;
+    }
+
+    /// <summary>Standard Narrow and Wide in DIPs of content: under a page's first breakpoint, and well above it.</summary>
+    public const int StandardNarrowDips = 640;
+
+    /// <inheritdoc cref="StandardNarrowDips"/>
+    public const int StandardWideDips = 1280;
+
+    /// <summary>
+    /// SVA-83. The Standard widths the probe measures, narrowest first: the smallest window the app allows, then Narrow
+    /// and Wide. The minimum is read from <see cref="WindowSizeConstraints.Standard"/>, never a second number: it is the
+    /// OUTER window in physical pixels (MainWindow clamps every resize to it), so the content the person gets there is
+    /// that width minus the window's non-client <paramref name="frameWidthPixels"/>, in DIPs at
+    /// <paramref name="rasterizationScale"/>: the fewest whole DIPs whose pixels, rounded as the probe resizes, reach it.
+    /// Never under the minimum (the clamp would widen the window and the width asked for would not be reached). An invalid
+    /// scale counts as 1.
+    /// </summary>
+    public static IReadOnlyList<(string Name, int Dips)> StandardWidths(int frameWidthPixels, double rasterizationScale)
+    {
+        var scale = double.IsFinite(rasterizationScale) && rasterizationScale > 0 ? rasterizationScale : 1.0;
+        var content = Math.Max(0, WindowSizeConstraints.Standard.MinWidth - Math.Max(0, frameWidthPixels));
+        var minimum = Math.Max(0, (int)Math.Floor(content / scale) - 1);
+        while (Math.Round(minimum * scale) < content) minimum++;
+        return [("minimum", minimum), ("narrow", StandardNarrowDips), ("wide", StandardWideDips)];
     }
 
     /// <summary>

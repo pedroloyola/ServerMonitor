@@ -18,18 +18,20 @@ namespace ServerMonitor.App.Qa;
 
 /// <summary>
 /// QA-ONLY (SVA-21 PR 0, SVA-73). The WinUI half of <c>--qa-layout-probe</c>: it walks the screens of the harness the app
-/// was started with, resizes the window to a Narrow and a Wide width on each, measures every visible TextBlock, writes
-/// <see cref="QaLayoutProbePolicy.ReportFileName"/> into the launch's per-process QA folder and exits (0 with a report,
-/// 3 on a harness error). It reads the layout only: no setting, no file outside the QA folder, no network.
+/// was started with, resizes the window to each of its widths on every screen (SVA-83: Standard from the app's minimum),
+/// measures every visible TextBlock, writes <see cref="QaLayoutProbePolicy.ReportFileName"/> into the launch's per-process
+/// QA folder and exits (0 with a report, 3 on a harness error). It reads the layout only: no setting, no file outside the
+/// QA folder, no network.
 /// The report carries element paths and sizes, never text content. Excluded from Release (see ServerMonitor.App.csproj).
 /// </summary>
 internal static class QaLayoutProbe
 {
     public const int HarnessErrorExitCode = 3;
 
-    // Window widths in DIPs: Narrow puts a page's content under its first breakpoint, Wide well above it; Compact has its own
-    // two limits. The report records the VisualState each width reached, so a wrong guess shows instead of passing silently.
-    private static readonly (string Name, int Dips)[] StandardWidths = [("narrow", 640), ("wide", 1280)];
+    // Window widths in DIPs: Narrow puts a page's content under its first breakpoint, Wide well above it; SVA-83: Standard
+    // starts at the smallest window the app allows (QaLayoutProbeAnalysis.StandardWidths, measured for this window's frame).
+    // Compact has its own two limits. The report records the VisualState each width reached, so a wrong guess shows
+    // instead of passing silently.
     private static readonly (string Name, int Dips)[] CompactWidths = [("narrow", 320), ("wide", 432)];
     private const int StandardHeightDips = 900;
     private const int CompactHeightDips = 704;
@@ -71,6 +73,7 @@ internal static class QaLayoutProbe
             scale = new UISettings().TextScaleFactor;
             var tour = QaLayoutProbePolicy.Tour(Environment.GetCommandLineArgs()) ?? throw new InvalidOperationException("No tour for this launch.");
             var compact = tour == QaLayoutProbeTour.Compact;
+            var widths = compact ? CompactWidths : StandardWidths(window);
             foreach (var screen in Screens(tour, window, navigation, dashboard))
             {
                 // One screen that fails is reported by name; the others are still measured.
@@ -78,7 +81,7 @@ internal static class QaLayoutProbe
                 {
                     s_stage = $"{screen.Name} open";
                     if (screen.Open is not null) await screen.Open();
-                    foreach (var (name, dips) in compact ? CompactWidths : StandardWidths)
+                    foreach (var (name, dips) in widths)
                     {
                         s_stage = $"{screen.Name} {name}";
                         captures.Add(await CaptureAsync(window, screen, name, dips, compact ? CompactHeightDips : StandardHeightDips));
@@ -194,6 +197,12 @@ internal static class QaLayoutProbe
             _ => [new(CompactScreen(), node => node is FrameworkElement { Name: "CompactRoot" })],
         };
     }
+
+    // SVA-83: the frame (outer minus client width) is measured on this window, as the app's own clamp sees it.
+    private static IReadOnlyList<(string Name, int Dips)> StandardWidths(Window window) =>
+        QaLayoutProbeAnalysis.StandardWidths(
+            window.AppWindow.Size.Width - window.AppWindow.ClientSize.Width,
+            (window.Content as FrameworkElement)?.XamlRoot?.RasterizationScale ?? 1.0);
 
     // SVA-73: the Figma scenario is reported as "Compact" (comparable with earlier runs), any other as "Compact.<scenario>".
     private static string CompactScreen() =>

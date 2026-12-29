@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
     SVA-21 PR 0, SVA-73 (informational). Runs the Debug --qa-layout-probe harness at text scale 100/150/200/225 % in en-US,
-    pt-PT and pt-BR over every screen it knows (Narrow and Wide), and summarises what got trimmed, clipped (by its own height
-    or by a fixed-size parent), cramped, overlapped or past the visible width or height.
+    pt-PT and pt-BR over every screen it knows (Standard at the app's minimum, Narrow and Wide), and summarises what got
+    trimmed, clipped (by its own height or by a fixed-size parent), cramped, overlapped or past the visible width or height.
 
 .DESCRIPTION
     The system text scale is HKCU\Software\Microsoft\Accessibility\TextScaleFactor, a setting of the whole Windows

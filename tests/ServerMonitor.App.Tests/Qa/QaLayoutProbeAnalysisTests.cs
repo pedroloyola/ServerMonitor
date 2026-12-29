@@ -1,4 +1,6 @@
 using ServerMonitor.App.Qa;
+using ServerMonitor.App.Tests.Architecture;
+using ServerMonitor.App.Windowing;
 
 namespace ServerMonitor.App.Tests.Qa;
 
@@ -422,6 +424,60 @@ public sealed class QaLayoutProbeAnalysisTests
     [InlineData(1280, double.NaN, false)]
     public void TheWidth_IsReachedOnlyWithinTheTolerance(double requested, double actual, bool reached) =>
         Assert.Equal(reached, QaLayoutProbeAnalysis.WidthReached(requested, actual));
+
+    /// <summary>
+    /// SVA-83: Standard is measured from the smallest window the app allows, read from its own size rules, then Narrow
+    /// and Wide. The minimum is the outer window, so the content there is that width minus the window's frame.
+    /// </summary>
+    [Fact]
+    public void TheStandardWidths_StartAtTheAppMinimumWindow()
+    {
+        Assert.Equal(
+            new (string, int)[] { ("minimum", WindowSizeConstraints.Standard.MinWidth), ("narrow", 640), ("wide", 1280) },
+            QaLayoutProbeAnalysis.StandardWidths(frameWidthPixels: 0, rasterizationScale: 1.0));
+        Assert.Equal(("minimum", WindowSizeConstraints.Standard.MinWidth - 16), QaLayoutProbeAnalysis.StandardWidths(16, 1.0)[0]);
+    }
+
+    /// <summary>
+    /// SVA-83: at any display scale the window the probe asks for is the minimum itself, never under it (the app's clamp
+    /// would widen it, and the width asked for would not be reached) and never a whole DIP over it.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1.0)]
+    [InlineData(16, 1.0)]
+    [InlineData(20, 1.25)]
+    [InlineData(24, 1.5)]
+    [InlineData(27, 1.75)]
+    [InlineData(32, 2.0)]
+    [InlineData(36, 2.25)]
+    public void TheMinimumWidth_AsksForTheMinimumWindow_AtEveryScale(int frame, double scale)
+    {
+        var minimum = QaLayoutProbeAnalysis.StandardWidths(frame, scale)[0].Dips;
+        int OuterPixels(int dips) => (int)Math.Round(dips * scale) + frame;
+
+        Assert.True(OuterPixels(minimum) >= WindowSizeConstraints.Standard.MinWidth);
+        Assert.True(OuterPixels(minimum - 1) < WindowSizeConstraints.Standard.MinWidth);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-1.0)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void AnInvalidScale_CountsAsOne(double scale) =>
+        Assert.Equal(WindowSizeConstraints.Standard.MinWidth - 16, QaLayoutProbeAnalysis.StandardWidths(16, scale)[0].Dips);
+
+    /// <summary>SVA-83: the probe takes its Standard widths from there, with no second copy of the numbers.</summary>
+    [Fact]
+    public void TheProbe_TakesItsStandardWidthsFromTheAnalysis()
+    {
+        var code = AppSourceTree.CodeWithoutComments("Qa/QaLayoutProbe.cs");
+        Assert.Contains("QaLayoutProbeAnalysis.StandardWidths(", code, StringComparison.Ordinal);
+        foreach (var number in new[] { "560", "640", "1280" })
+        {
+            Assert.DoesNotMatch(@"(?<![\w.])" + number + @"(?![\w.])", code);
+        }
+    }
 
     /// <summary>
     /// SVA-73: run 51360420163 had 640x930 for 640x900 (the caption band, content in the title bar). Taller passes and is
