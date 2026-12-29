@@ -39,10 +39,15 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
     // SVA-81: each ServersChanged reads the server list, and those reads can end out of order. A read reconciles the
     // store only when no newer one already did, so an older list that ends late never drops the snapshot of a server
     // added since. A failed read changes nothing. Its own lock, not _sync: the store raises WorkloadChanged while it
-    // is held, and nothing else ever takes it.
+    // is held. Besides the reconcile, only a collection's final store write takes it (SVA-85), and nothing waits
+    // inside it.
     private readonly object _reconcileSync = new();
     private long _reconcileIssued;
     private long _reconcileApplied;
+
+    // SVA-85: the server ids of the list the last applied reconcile read, or null before the first one. Guarded by
+    // _reconcileSync. A collection that ends checks it under that lock before it writes the store.
+    private HashSet<Guid>? _reconcilePresent;
 
     private CancellationTokenSource? _cts;
     private Task _consumeTask = Task.CompletedTask;
@@ -245,7 +250,7 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
         ServerWorkloadSnapshot? result = null;
         try
         {
-            var server = await ResolveServerAsync(serverId, cancellationToken).ConfigureAwait(false);
+            var (server, resolvedAt) = await ResolveServerAsync(serverId, cancellationToken).ConfigureAwait(false);
             if (server is null)
             {
                 // Server removed/unknown: drop any stale store entry; waiters complete with null.
@@ -264,10 +269,7 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
                 _limiter.Release();
             }
 
-            var now = _timeProvider.GetUtcNow();
-            var previous = _store.Get(serverId);
-            result = WorkloadFreshnessMerger.Merge(previous, attempt, now);
-            _store.Set(result);
+            result = await StoreIfStillPresentAsync(serverId, attempt, resolvedAt, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -309,10 +311,68 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
         }
     }
 
-    private async Task<Server?> ResolveServerAsync(Guid serverId, CancellationToken cancellationToken)
+    // SVA-85: a collection can end after its server was removed. Writing its result then would bring the removed
+    // server's snapshot back until the next list change, so the write happens only if the server still exists.
+    //
+    // A fresh list read alone is not enough: the removal and its reconcile can land between that read and the write.
+    // So the read takes a ticket from the same counter as the reconcile reads, and the decision and the write happen
+    // together under _reconcileSync, the lock the reconcile holds to apply its removals:
+    //  - If a reconcile newer than this read was already applied, its list decides (it is the newer view).
+    //  - Otherwise this read decides. A reconcile that applies later takes the lock after the write, sees the
+    //    snapshot in the store and removes it if the server is gone.
+    // Either way no write can follow an applied removal. The ticket never moves _reconcileApplied, so SVA-81's
+    // ordering between reconcile reads is unchanged. Nothing is awaited under the lock.
+    //
+    // A failed read does not throw the result away: the server was in the list the collection resolved it from, whose
+    // ticket is resolvedAt. Only an applied reconcile newer than that list can say the server is gone. An older one
+    // may predate the server, so it does not decide and the result is kept. When the server is gone, its entry is
+    // removed and the waiters get null, as on the removed/unknown path.
+    private async Task<ServerWorkloadSnapshot?> StoreIfStillPresentAsync(
+        Guid serverId,
+        ServerWorkloadSnapshot attempt,
+        long resolvedAt,
+        CancellationToken cancellationToken)
     {
+        var ticket = Interlocked.Increment(ref _reconcileIssued);
+        bool? presentInRead;
+        try
+        {
+            var servers = await _serverService.GetAllAsync(cancellationToken).ConfigureAwait(false);
+            presentInRead = servers.Any(candidate => candidate.Id == serverId);
+        }
+        catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested))
+        {
+            _logger.LogDebug("Workload server check failed. Type: {Type}.", exception.GetType().Name);
+            presentInRead = null;
+        }
+
+        lock (_reconcileSync)
+        {
+            // The newest view of the list that this collection knows: its own read, or the one it resolved the server
+            // from when that read failed.
+            var (known, knownAt) = presentInRead is bool fromRead ? (fromRead, ticket) : (true, resolvedAt);
+            var present = _reconcilePresent is { } applied && _reconcileApplied > knownAt
+                ? applied.Contains(serverId)
+                : known;
+            if (!present)
+            {
+                _store.Remove(serverId);
+                return null;
+            }
+
+            var result = WorkloadFreshnessMerger.Merge(_store.Get(serverId), attempt, _timeProvider.GetUtcNow());
+            _store.Set(result);
+            return result;
+        }
+    }
+
+    // The ticket is taken before the read, as for every other list read, so the final check can tell whether an applied
+    // reconcile is newer than the list the server was found in (SVA-85).
+    private async Task<(Server? Server, long Ticket)> ResolveServerAsync(Guid serverId, CancellationToken cancellationToken)
+    {
+        var ticket = Interlocked.Increment(ref _reconcileIssued);
         var servers = await _serverService.GetAllAsync(cancellationToken).ConfigureAwait(false);
-        return servers.FirstOrDefault(candidate => candidate.Id == serverId);
+        return (servers.FirstOrDefault(candidate => candidate.Id == serverId), ticket);
     }
 
     private async void OnServersChanged(object? sender, EventArgs args)
@@ -331,6 +391,7 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
                 }
 
                 _reconcileApplied = read;
+                _reconcilePresent = present;
 
                 // Derive removals from the store itself, so this is correct from the very first change after
                 // startup (no warm-up set to seed) and idempotent: any stored snapshot whose server no longer
