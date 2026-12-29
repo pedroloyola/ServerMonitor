@@ -365,6 +365,64 @@ public sealed class WorkloadCollectorServiceTests
     }
 
     [Fact]
+    public async Task Reconcile_AnOlderServerListThatEndsLate_DoesNotDropAServerAddedSince()
+    {
+        // SVA-81: two ServersChanged reads end out of order. The older list (before the add) must not drop the
+        // snapshot of the server the newer list already kept.
+        var server = TestData.LinuxServer();
+        var added = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector();
+        var (service, servers, store, _) = New(collector, server);
+        await service.StartAsync(default);
+        try
+        {
+            // Not RunContinuationsAsynchronously: SetResult runs the async-void handler to its end before returning.
+            var older = new TaskCompletionSource<IReadOnlyList<Server>>();
+            servers.GetAllOverride = _ => older.Task;
+            servers.RaiseChanged();
+            servers.GetAllOverride = null;
+
+            servers.Servers.Add(added);
+            await service.RefreshNowAsync(added.Id);
+            servers.RaiseChanged();
+            Assert.NotNull(store.Get(added.Id));
+
+            older.SetResult([server]);
+
+            Assert.NotNull(store.Get(added.Id));
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
+    public async Task Reconcile_ANewerListStillRemovesAfterAnOlderOneEndedFirst()
+    {
+        // SVA-81: in order, every read still reconciles; the newer list's removal is applied.
+        var server = TestData.LinuxServer();
+        var collector = new FakeWorkloadCollector();
+        var (service, servers, store, _) = New(collector, server);
+        await service.StartAsync(default);
+        try
+        {
+            await service.RefreshNowAsync(server.Id);
+            servers.RaiseChanged();
+            Assert.NotNull(store.Get(server.Id));
+
+            servers.Servers.Clear();
+            servers.RaiseChanged();
+
+            Assert.Null(store.Get(server.Id));
+        }
+        finally
+        {
+            await service.StopAsync(default);
+        }
+    }
+
+    [Fact]
     public async Task Shutdown_InFlightCollection_UsesCancellableTokenThatStopCancels()
     {
         // H-02: the in-flight collection must run under the real (cancellable) engine token, not a
