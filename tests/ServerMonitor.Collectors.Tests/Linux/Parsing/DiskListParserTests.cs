@@ -58,6 +58,52 @@ public sealed class DiskListParserTests
     }
 
     [Fact]
+    public void Parse_ContainerHostFiles_NeverStandForADiskOfTheirSource_Alone()
+    {
+        // Diffino #189: the real mount's path is longer than /etc/hosts, so grouping first would keep /etc/hosts.
+        var output = Header +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hosts\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hostname\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/resolv.conf\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /var/lib/app/data\n";
+
+        var parsed = DiskListParser.ParseList(output);
+
+        var disk = Assert.Single(parsed.Disks!);
+        Assert.Equal("/var/lib/app/data", disk.Path);
+        Assert.Equal(48, disk.UsagePercent);
+        Assert.False(parsed.DroppedUnreadableRows);
+    }
+
+    [Fact]
+    public void Parse_ContainerHostFiles_NeverStandForADiskOfTheirSource_NextToAnotherDisk()
+    {
+        var output = Header +
+                     "/dev/sdb1      xfs  4000000000000 3800000000000 200000000000      95% /srv\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hosts\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /var/lib/app/data\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/resolv.conf\n";
+
+        var parsed = DiskListParser.ParseList(output);
+
+        Assert.Equal(["/srv", "/var/lib/app/data"], parsed.Disks!.Select(disk => disk.Path).Order(StringComparer.Ordinal));
+        Assert.False(parsed.DroppedUnreadableRows);
+    }
+
+    [Fact]
+    public void Parse_OnlyContainerHostFiles_IsNoList()
+    {
+        var output = Header +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hosts\n" +
+                     "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000      48% /etc/hostname\n";
+
+        var parsed = DiskListParser.ParseList(output);
+
+        Assert.Null(parsed.Disks);
+        Assert.False(parsed.DroppedUnreadableRows);
+    }
+
+    [Fact]
     public void Parse_ZfsDatasets_AreOnePoolWithFreeSpaceCountedOnce()
     {
         var output = Header +

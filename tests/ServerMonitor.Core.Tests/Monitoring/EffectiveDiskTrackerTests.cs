@@ -165,6 +165,83 @@ public sealed class EffectiveDiskTrackerTests
     }
 
     [Fact]
+    public void Two_disks_with_the_same_displayed_path_count_once_as_the_fullest()
+    {
+        // Distinct mounts can clean or shorten to the same text; the fuller one must never be the one that is lost.
+        var tracker = new EffectiveDiskTracker();
+
+        var update = tracker.Apply(
+            Reading(DiskListStatus.Complete, others: [Disk("/srv/…/data", 95), Disk("/srv/…/data", 20)]),
+            Start);
+        var reversed = new EffectiveDiskTracker().Apply(
+            Reading(DiskListStatus.Complete, others: [Disk("/srv/…/data", 20), Disk("/srv/…/data", 95)]),
+            Start);
+
+        Assert.Equal(95, Assert.Single(update.Snapshot.Disks!, d => d.Path == "/srv/…/data").UsagePercent);
+        Assert.Equal(95, Assert.Single(reversed.Snapshot.Disks!, d => d.Path == "/srv/…/data").UsagePercent);
+        Assert.Empty(update.Removed);
+    }
+
+    [Fact]
+    public void A_held_duplicate_keeps_the_fullest_value()
+    {
+        var tracker = new EffectiveDiskTracker();
+        tracker.Apply(Reading(DiskListStatus.Complete, others: [Disk("/srv/…/data", 20), Disk("/srv/…/data", 95)]), Start);
+
+        var update = tracker.Apply(Reading(DiskListStatus.TimedOut), Start.AddMinutes(1));
+
+        var held = Assert.Single(update.Snapshot.Disks!, d => d.Path == "/srv/…/data");
+        Assert.True(held.IsHeld);
+        Assert.Equal(95, held.UsagePercent);
+    }
+
+    [Fact]
+    public void New_paths_at_every_partial_reading_stay_within_the_cap_and_the_dropped_ones_are_removed()
+    {
+        var tracker = new EffectiveDiskTracker();
+        var removed = new List<ServerDiskUsage>();
+        const int readings = 40;
+        const int perReading = 5;
+
+        for (var reading = 0; reading < readings; reading++)
+        {
+            var disks = Enumerable.Range(0, perReading).Select(i => Disk($"/r{reading:D2}/d{i}", 50)).ToArray();
+            var update = tracker.Apply(Reading(DiskListStatus.Partial, others: disks), Start.AddSeconds(30 * reading));
+            removed.AddRange(update.Removed);
+
+            // Every disk read now is in the effective list, fresh.
+            Assert.All(disks, d => Assert.Contains(update.Snapshot.Disks!, e => e.Path == d.Path && !e.IsHeld));
+        }
+
+        // 200 paths seen in 20 minutes (none expired): the newest 64 are kept, the other 136 removed, oldest first.
+        var seen = Enumerable.Range(0, readings)
+            .SelectMany(reading => Enumerable.Range(0, perReading).Select(i => $"/r{reading:D2}/d{i}"))
+            .ToList();
+        Assert.Equal(seen.Take(seen.Count - EffectiveDiskTracker.MaximumHeldDisks), removed.Select(d => d.Path));
+
+        // The disks left are the newest ones: a missing list now holds exactly the cap's worth.
+        var last = tracker.Apply(Reading(DiskListStatus.TimedOut), Start.AddSeconds(30 * readings));
+        Assert.Empty(last.Removed);
+        Assert.All(last.Snapshot.Disks!.Where(d => !d.IsSystemDisk), d => Assert.True(d.IsHeld));
+    }
+
+    [Fact]
+    public void The_cap_never_drops_a_disk_read_in_this_collection()
+    {
+        var tracker = new EffectiveDiskTracker();
+        var old = Enumerable.Range(0, EffectiveDiskTracker.MaximumHeldDisks).Select(i => Disk($"/old{i:D2}", 99)).ToArray();
+        tracker.Apply(Reading(DiskListStatus.Partial, others: old[..32]), Start);
+        tracker.Apply(Reading(DiskListStatus.Partial, others: old[32..]), Start.AddMinutes(1));
+
+        var fresh = Enumerable.Range(0, 3).Select(i => Disk($"/new{i}", 100)).ToArray();
+        var update = tracker.Apply(Reading(DiskListStatus.Partial, others: fresh), Start.AddMinutes(2));
+
+        Assert.Equal(["/old00", "/old01", "/old02"], update.Removed.Select(d => d.Path));
+        Assert.All(update.Removed, d => Assert.Equal(99, d.UsagePercent));
+        Assert.All(fresh, d => Assert.Contains(update.Snapshot.Disks!, e => e.Path == d.Path && !e.IsHeld));
+    }
+
+    [Fact]
     public void Reset_forgets_everything()
     {
         var tracker = new EffectiveDiskTracker();

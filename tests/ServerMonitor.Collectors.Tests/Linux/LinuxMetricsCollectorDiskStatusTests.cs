@@ -136,6 +136,21 @@ public sealed class LinuxMetricsCollectorDiskStatusTests
     }
 
     [Fact]
+    public async Task A_real_disk_of_the_same_source_as_the_host_files_stays_and_the_list_stays_complete()
+    {
+        // Diffino #189: /var/lib/app/data is longer than /etc/hosts; it must not be dropped with the host files.
+        var list = TwoDisks +
+                   "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000 48% /etc/hosts\n" +
+                   "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000 48% /var/lib/app/data\n" +
+                   "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000 48% /etc/hostname\n";
+
+        var snapshot = await CollectAsync(BaseData with { DiskList = list, DiskListStatus = DiskListStatus.Complete });
+
+        Assert.Equal(["/", "/srv", "/var/lib/app/data"], snapshot.Disks!.Select(disk => disk.Path));
+        Assert.Equal(DiskListStatus.Complete, snapshot.DiskListStatus);
+    }
+
+    [Fact]
     public async Task A_list_of_only_a_container_s_host_files_is_no_list()
     {
         var list = Header + "/dev/nvme0n1p2 ext4 250000000000 120000000000 130000000000 48% /etc/hosts\n";

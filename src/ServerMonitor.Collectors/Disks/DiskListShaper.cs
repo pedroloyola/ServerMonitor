@@ -9,9 +9,9 @@ namespace ServerMonitor.Collectors.Disks;
 /// Turns the disks a list parser read into the snapshot's <see cref="ServerMetricsSnapshot.Disks"/> (SVA-71). A mount
 /// path is remote text: control, format (bidi) and separator characters are removed, and a path longer than
 /// <see cref="MaximumPathLength"/> is shortened from its start, keeping the row. The system disk (<c>/</c>) is added
-/// from the separate root reading only when absent, preserving the aggregate for a ZFS root pool. The host files a
-/// container runtime mounts into a container (<c>/etc/hosts</c>, <c>/etc/hostname</c>, <c>/etc/resolv.conf</c>) are
-/// left out. Over <see cref="MaximumDisks"/>, the system disk and the fullest others are kept. The
+/// from the separate root reading only when absent, preserving the aggregate for a ZFS root pool. (The host files a
+/// container runtime mounts into a container are left out earlier, by <see cref="DiskListParser"/>, before it groups
+/// rows by source.) Over <see cref="MaximumDisks"/>, the system disk and the fullest others are kept. The
 /// result is the system disk first, then by path; null when there is no list or no valid row in it.
 /// </summary>
 public static class DiskListShaper
@@ -21,15 +21,6 @@ public static class DiskListShaper
     public const int MaximumPathLength = 256;
 
     private const string Ellipsis = "…";
-
-    /// <summary>
-    /// Files a container runtime bind-mounts from the host into a container with an overlay root (SVA-71 PR 2). df
-    /// shows the host's disk at each of them, which is not a disk of this server.
-    /// </summary>
-    private static readonly HashSet<string> ContainerHostFiles = new(StringComparer.Ordinal)
-    {
-        "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"
-    };
 
     public static IReadOnlyList<ServerDiskUsage>? Shape(
         IReadOnlyList<ServerDiskUsage>? rows,
@@ -41,7 +32,7 @@ public static class DiskListShaper
     /// <summary>
     /// As <see cref="Shape"/>, and whether the result still holds every disk the rows named
     /// (<see cref="ShapedDiskList.IsWhole"/>): false when an invalid row was dropped or the list was cut to
-    /// <see cref="MaximumDisks"/>. The container host files are never disks, so leaving them out keeps it whole.
+    /// <see cref="MaximumDisks"/>.
     /// </summary>
     public static ShapedDiskList ShapeList(
         IReadOnlyList<ServerDiskUsage>? rows,
@@ -60,11 +51,6 @@ public static class DiskListShaper
         var byPath = new Dictionary<string, ServerDiskUsage>(StringComparer.Ordinal);
         foreach (var row in rows)
         {
-            if (ContainerHostFiles.Contains(row.Path))
-            {
-                continue;
-            }
-
             if (!IsValid(row))
             {
                 isWhole = false;

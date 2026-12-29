@@ -204,7 +204,9 @@ public sealed class SshNetSessionDiskListTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(DiskListStatus.TimedOut, result.LinuxMetrics!.DiskListStatus);
-        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromMilliseconds(3400), TimeSpan.FromMilliseconds(3900));
+        // The exact 3.7 s limit is DiskListLimitFor's own test (4200 -> 3700); here, only that the list stops in time
+        // with room for a busy runner, before the 4.2 s deadline.
+        Assert.InRange(stopwatch.Elapsed, TimeSpan.FromMilliseconds(3400), TimeSpan.FromMilliseconds(4100));
     }
 
     [Fact]

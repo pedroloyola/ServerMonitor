@@ -9,8 +9,10 @@ namespace ServerMonitor.Collectors.Linux.Parsing;
 /// 1-blocks, Used, Available, Capacity and Mounted-on, the path being the rest of the line (spaces kept). Rows that do
 /// not parse are skipped, so the rows df still printed when it exits 1 count. Kept: the local types the command asks
 /// for, again checked here. Dropped: <c>/dev/loop*</c> sources (snaps and images), <c>/boot</c>, <c>/boot/efi</c> and
-/// <c>/efi</c>. Rows of one source (bind mounts, btrfs subvolumes) count once, under <c>/</c> if one is there, else the
-/// shortest path. ZFS datasets are grouped by pool, from df alone: used is the sum of the datasets' used and the total is
+/// <c>/efi</c>, and the host files a container runtime bind-mounts into a container with an overlay root
+/// (<c>/etc/hosts</c>, <c>/etc/hostname</c>, <c>/etc/resolv.conf</c>), before grouping, so one of them never stands for
+/// a real disk of the same source. Rows of one source (bind mounts, btrfs subvolumes) count once, under <c>/</c> if one
+/// is there, else the shortest path. ZFS datasets are grouped by pool, from df alone: used is the sum of the datasets' used and the total is
 /// that plus the pool's free space counted once. Snapshots and zvols are not in any dataset's used, so a pool can read a
 /// little low. Returns null when no row is valid.
 /// </summary>
@@ -23,12 +25,22 @@ public static partial class DiskListParser
 
     private static readonly HashSet<string> BootPaths = new(StringComparer.Ordinal) { "/boot", "/boot/efi", "/efi" };
 
+    /// <summary>
+    /// Files a container runtime bind-mounts from the host into a container with an overlay root (SVA-71 PR 2). df
+    /// shows the host's disk at each of them, which is not a disk of this server. They are left out before rows are
+    /// grouped by source: as the shortest path of a group they would otherwise stand for a real disk and hide it.
+    /// </summary>
+    private static readonly HashSet<string> ContainerHostFiles = new(StringComparer.Ordinal)
+    {
+        "/etc/hosts", "/etc/hostname", "/etc/resolv.conf"
+    };
+
     public static IReadOnlyList<ServerDiskUsage>? Parse(string? dfOutput) => ParseList(dfOutput).Disks;
 
     /// <summary>
     /// As <see cref="Parse"/>, and whether a row was dropped because it could not be read (SVA-71 PR 2): a line after
     /// the header that is not a df row, a kept row with bad numbers, or a ZFS pool too large to add up. The rows left
-    /// out on purpose (other types, loop devices, boot paths) are not counted.
+    /// out on purpose (other types, loop devices, boot paths, container host files) are not counted.
     /// </summary>
     public static ParsedDiskList ParseList(string? dfOutput)
     {
@@ -63,7 +75,8 @@ public static partial class DiskListParser
             var path = match.Groups["path"].Value;
             if (!LocalTypes.Contains(type)
                 || source.StartsWith("/dev/loop", StringComparison.Ordinal)
-                || BootPaths.Contains(path))
+                || BootPaths.Contains(path)
+                || ContainerHostFiles.Contains(path))
             {
                 continue;
             }
