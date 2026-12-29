@@ -7,7 +7,8 @@ namespace ServerMonitor.App.Controls.Primitives;
 /// <summary>
 /// SVA-73: the panel twin of <see cref="SaWrapLayout"/> for a few fixed children (a row of buttons). Left to right like
 /// a horizontal StackPanel with the same spacing while they fit on one line (every case at 100 %); a child that would
-/// end past the width starts a new line. Positions from <see cref="WrapLayoutMath"/>.
+/// end past the width starts a new line. A collapsed child takes no room and no gap, as in a StackPanel. Positions from
+/// <see cref="WrapLayoutMath"/>.
 /// </summary>
 public sealed partial class SaWrapPanel : Panel
 {
@@ -38,14 +39,14 @@ public sealed partial class SaWrapPanel : Panel
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var sizes = new List<Size>(Children.Count);
+        var sizes = new List<Size?>(Children.Count);
         foreach (var child in Children)
         {
             child.Measure(new Size(availableSize.Width, double.PositiveInfinity));
-            sizes.Add(child.Visibility == Visibility.Collapsed ? new Size(0, 0) : child.DesiredSize);
+            sizes.Add(child.Visibility == Visibility.Collapsed ? null : child.DesiredSize);
         }
 
-        var (slots, extent) = WrapLayoutMath.Place(sizes, availableSize.Width, Spacing, LineSpacing);
+        var (slots, extent) = WrapLayoutMath.PlaceShown(sizes, availableSize.Width, Spacing, LineSpacing);
         _slots = slots;
         return extent;
     }

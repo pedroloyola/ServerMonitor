@@ -98,6 +98,20 @@ public static class WrapLayoutMath
         return (slots, new Size(extentWidth, sizes.Count == 0 ? 0 : y + lineHeight));
     }
 
+    /// <summary>
+    /// <see cref="Place"/> for children that can be collapsed (null): they get an empty slot and add no gap, so the shown
+    /// ones land exactly where they would without them.
+    /// </summary>
+    public static (Rect[] Slots, Size Extent) PlaceShown(IReadOnlyList<Size?> sizes, double width, double spacing, double lineSpacing)
+    {
+        var (placed, extent) = Place(sizes.OfType<Size>().ToList(), width, spacing, lineSpacing);
+        var slots = new Rect[sizes.Count];
+        var next = 0;
+        for (var i = 0; i < sizes.Count; i++)
+            slots[i] = sizes[i] is null ? new Rect(0, 0, 0, 0) : placed[next++];
+        return (slots, extent);
+    }
+
     private static void CloseLine(Rect[] slots, int from, int to, double lineHeight)
     {
         for (var i = from; i < to; i++)
