@@ -55,6 +55,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     // REL.0D O-7: true while a search started before the overview loaded still reads the configured servers. Until that
     // read settles nothing counts as usable for the 40 s bound (the service re-judges what is still visible at 40 s).
     private volatile bool _configuredEndpointsLoading;
+    // SVA-81: the server list is read on load, on every change and for a search started before the overview loaded, and
+    // those reads can end out of order. Each read takes the next number; its result is applied only when no newer read
+    // was applied, so an older read that ends late never replaces a newer one, and a failed read leaves what is shown.
+    // Plain longs (0 = nothing yet): the runtime-free contract tests skip the field initializers.
+    private long _serverReadIssued;
+    private long _serverListApplied;
+    private long _configuredEndpointsApplied;
     private bool _hasVisibleServers;
     private bool _hasDiscoveredServers;
     private int _discoveredCount;
@@ -700,12 +707,22 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public async Task LoadAsync()
     {
+        var read = NextServerRead();
         try
         {
             var servers = await _serverService.GetAllAsync();
+            if (!TryApplyServerRead(ref _serverListApplied, read))
+            {
+                return; // a newer list is already shown
+            }
+
             var all = servers.ToList();
-            Volatile.Write(ref _configuredEndpoints, BuildConfiguredEndpoints(all));
-            _configuredEndpointsKnown = true;
+            if (TryApplyServerRead(ref _configuredEndpointsApplied, read))
+            {
+                Volatile.Write(ref _configuredEndpoints, BuildConfiguredEndpoints(all));
+                _configuredEndpointsKnown = true;
+            }
+
             HiddenServerCount = all.Count(server => server.IsHidden);
             SetServers(all.Where(server => !server.IsHidden));
             RebuildDiscovered();
@@ -716,6 +733,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
                 NotifyEmptyStates();
             }
         }
+        catch (Exception exception) when (IsSupersededServerRead(read))
+        {
+            // A newer list is already shown: this older failure is not news (still logged, never an error notice).
+            _logger?.LogDebug("An older server list read failed. Exception type: {ExceptionType}.", exception.GetType().Name);
+        }
         catch (Exception exception)
         {
             HandleError(exception, "load servers");
@@ -725,6 +747,28 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             IsLoading = false;
         }
     }
+
+    private long NextServerRead() => Interlocked.Increment(ref _serverReadIssued);
+
+    // Claims the slot for this read when no newer read was applied to it. Lock-free, so it holds off the UI thread too.
+    private static bool TryApplyServerRead(ref long applied, long read)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref applied);
+            if (read <= current)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref applied, read, current) == current)
+            {
+                return true;
+            }
+        }
+    }
+
+    private bool IsSupersededServerRead(long read) => Volatile.Read(ref _serverListApplied) > read;
 
     private async Task<ServerLoadStatus> DiagnoseConfigurationAsync(IServerLoadStatusSource source)
     {
@@ -1344,11 +1388,15 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var read = NextServerRead();
         try
         {
             var configured = BuildConfiguredEndpoints(await _serverService.GetAllAsync());
-            Volatile.Write(ref _configuredEndpoints, configured);
-            _configuredEndpointsKnown = true;
+            if (TryApplyServerRead(ref _configuredEndpointsApplied, read))
+            {
+                Volatile.Write(ref _configuredEndpoints, configured);
+                _configuredEndpointsKnown = true;
+            }
         }
         catch (Exception exception)
         {

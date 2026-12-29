@@ -36,6 +36,14 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
     // (H-02). Guarded by _sync.
     private readonly List<Task> _inFlight = [];
 
+    // SVA-81: each ServersChanged reads the server list, and those reads can end out of order. A read reconciles the
+    // store only when no newer one already did, so an older list that ends late never drops the snapshot of a server
+    // added since. A failed read changes nothing. Its own lock, not _sync: the store raises WorkloadChanged while it
+    // is held, and nothing else ever takes it.
+    private readonly object _reconcileSync = new();
+    private long _reconcileIssued;
+    private long _reconcileApplied;
+
     private CancellationTokenSource? _cts;
     private Task _consumeTask = Task.CompletedTask;
     private bool _stopped;
@@ -309,19 +317,30 @@ public sealed class WorkloadCollectorService : IHostedService, IWorkloadRefreshC
 
     private async void OnServersChanged(object? sender, EventArgs args)
     {
+        var read = Interlocked.Increment(ref _reconcileIssued);
         try
         {
             var servers = await _serverService.GetAllAsync().ConfigureAwait(false);
             var present = servers.Select(server => server.Id).ToHashSet();
 
-            // Derive removals from the store itself, so this is correct from the very first change after
-            // startup (no warm-up set to seed) and idempotent: any stored snapshot whose server no longer
-            // exists is dropped (M-01; mirrors the M6 reconcile, honors §73/ADR-016).
-            foreach (var snapshot in _store.GetAll())
+            lock (_reconcileSync)
             {
-                if (!present.Contains(snapshot.ServerId))
+                if (read <= _reconcileApplied)
                 {
-                    _store.Remove(snapshot.ServerId);
+                    return; // a newer list already reconciled the store
+                }
+
+                _reconcileApplied = read;
+
+                // Derive removals from the store itself, so this is correct from the very first change after
+                // startup (no warm-up set to seed) and idempotent: any stored snapshot whose server no longer
+                // exists is dropped (M-01; mirrors the M6 reconcile, honors §73/ADR-016).
+                foreach (var snapshot in _store.GetAll())
+                {
+                    if (!present.Contains(snapshot.ServerId))
+                    {
+                        _store.Remove(snapshot.ServerId);
+                    }
                 }
             }
         }
