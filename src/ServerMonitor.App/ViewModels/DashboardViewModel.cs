@@ -116,8 +116,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     {
         _historyRemoval = historyRemoval;
         _refreshAllCoordinator = refreshAllCoordinator;
-        // D-UI4-PRIORITY: the SAME thresholds instance the engine is composed with (App registers one MonitoringOptions).
-        _prioritySelector = new PriorityProblemSelector((monitoringOptions ?? MonitoringOptions.Default).Thresholds);
+        // D-UI4-PRIORITY: the SAME thresholds instance the engine is composed with (App registers one MonitoringOptions),
+        // and the same disk source as health (SVA-71), which the cards read too.
+        var options = monitoringOptions ?? MonitoringOptions.Default;
+        _prioritySelector = new PriorityProblemSelector(options.Thresholds, options.DiskHealth);
         _clock = clock;
         _isLoading = true;
         _serverService = serverService;
@@ -592,6 +594,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     /// <summary>The engine's thresholds (the one MonitoringOptions instance), shared with every row that colours a metric.</summary>
     public ServerMonitor.Core.Monitoring.MonitoringThresholds Thresholds =>
         _prioritySelector?.Thresholds ?? MonitoringOptions.Default.Thresholds;
+
+    /// <summary>The disk value every card and the priority problem read (SVA-71), the one health reads.</summary>
+    private ServerMonitor.Core.Monitoring.DiskHealthSource DiskSource =>
+        _prioritySelector?.DiskSource ?? ServerMonitor.Core.Monitoring.DiskHealthSource.SystemDisk;
 
     /// <summary>"4" of "4 de 6 saudáveis".</summary>
     public string HealthyCountDisplay => HealthSummary.Healthy.ToString(CultureInfo.CurrentUICulture);
@@ -1246,7 +1252,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
                 {
                     _navigationService.GoToWorkloads(server.Id, server.Name);
                     return Task.CompletedTask;
-                }));
+                },
+                DiskSource));
         }
 
         HasVisibleServers = VisibleServers.Count > 0;

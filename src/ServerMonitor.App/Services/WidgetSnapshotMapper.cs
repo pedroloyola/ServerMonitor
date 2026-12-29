@@ -28,21 +28,24 @@ public static class WidgetSnapshotMapper
     /// Builds a snapshot from the current fleet. <paramref name="stateOf"/> and
     /// <paramref name="metricsOf"/> read the live per-server monitoring state and last metrics — the
     /// same sources the dashboard binds to — so the snapshot reflects exactly what the app shows.
-    /// <paramref name="thresholds"/> must be the engine's own instance (<c>MonitoringOptions.Thresholds</c>).
+    /// <paramref name="thresholds"/> must be the engine's own instance (<c>MonitoringOptions.Thresholds</c>), and
+    /// <paramref name="diskSource"/> its <c>MonitoringOptions.DiskHealth</c>: the disk percent, its used and total GB and
+    /// the attention metric all come from <see cref="DiskReadings.Effective"/>, the disk the card shows (SVA-71).
     /// </summary>
     public static WidgetStateSnapshot Map(
         IReadOnlyList<Server> servers,
         Func<Guid, ServerMonitoringState> stateOf,
         Func<Guid, ServerMetricsSnapshot?> metricsOf,
         MonitoringThresholds thresholds,
-        DateTimeOffset generatedAtUtc)
+        DateTimeOffset generatedAtUtc,
+        DiskHealthSource diskSource = DiskHealthSource.SystemDisk)
     {
         ArgumentNullException.ThrowIfNull(servers);
         ArgumentNullException.ThrowIfNull(stateOf);
         ArgumentNullException.ThrowIfNull(metricsOf);
         ArgumentNullException.ThrowIfNull(thresholds);
 
-        var priority = new PriorityProblemSelector(thresholds);
+        var priority = new PriorityProblemSelector(thresholds, diskSource);
 
         var included = new List<WidgetServerState>(Math.Min(servers.Count, WidgetSchema.MaxServers));
         foreach (var server in servers)
@@ -61,6 +64,7 @@ public static class WidgetSnapshotMapper
 
             var state = stateOf(server.Id);
             var metrics = metricsOf(server.Id);
+            var disk = DiskReadings.Effective(metrics, diskSource);
             var health = MapHealth(state.Health);
 
             included.Add(new WidgetServerState
@@ -70,11 +74,11 @@ public static class WidgetSnapshotMapper
                 Health = health,
                 CpuUsagePercent = Normalize(metrics?.CpuUsagePercent),
                 MemoryUsagePercent = Normalize(metrics?.MemoryUsagePercent),
-                DiskUsagePercent = Normalize(metrics?.DiskUsagePercent),
+                DiskUsagePercent = Normalize(disk?.UsagePercent),
                 MemoryUsedGb = Gib(metrics?.MemoryUsedBytes),
                 MemoryTotalGb = Gib(metrics?.MemoryTotalBytes),
-                DiskUsedGb = Gib(metrics?.DiskUsedBytes),
-                DiskTotalGb = Gib(metrics?.DiskTotalBytes),
+                DiskUsedGb = Gib(disk?.UsedBytes),
+                DiskTotalGb = Gib(disk?.TotalBytes),
                 UptimeSeconds = metrics?.Uptime is { } up && up > TimeSpan.Zero ? (long)up.TotalSeconds : null,
                 LastUpdatedUtc = state.LastSuccessAt,
                 AttentionMetric = AttentionMetric(priority, server.Id, state.Health, metrics),

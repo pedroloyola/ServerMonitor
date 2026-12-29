@@ -23,6 +23,7 @@ public sealed class ServerCardViewModel : ObservableObject
     private readonly IServerMonitoringStateStore _monitoringStateStore;
     private readonly IMonitoringEngine _monitoringEngine;
     private readonly AsyncRelayCommand _refreshMetricsCommand;
+    private readonly DiskHealthSource _diskSource;
     private ServerConnectionState _connectionState;
     private string _connectionStateDisplayName;
     private ServerMonitoringState _monitoringState;
@@ -40,9 +41,11 @@ public sealed class ServerCardViewModel : ObservableObject
         Func<Task> hide,
         Func<Task> remove,
         Func<Task>? viewHistory = null,
-        Func<Task>? viewWorkloads = null)
+        Func<Task>? viewWorkloads = null,
+        DiskHealthSource diskSource = DiskHealthSource.SystemDisk)
     {
         Server = server;
+        _diskSource = diskSource;
         _localizationService = localizationService;
         _metricsStore = metricsStore;
         _connectionStateStore = connectionStateStore;
@@ -204,15 +207,22 @@ public sealed class ServerCardViewModel : ObservableObject
 
     public bool HasMemoryPercent => _metrics?.MemoryUsagePercent is not null;
 
+    /// <summary>
+    /// The disk this card shows (SVA-71): the one reading of <see cref="DiskReadings.Effective"/>, so the card, its
+    /// rows, compact mode and the detail page never read the system disk's fields on their own. Null without data.
+    /// </summary>
+    public DiskReading? DiskReading => DiskReadings.Effective(_metrics, _diskSource);
+
     public string? DiskUsageDisplay =>
-        FormatPercent(_metrics?.DiskUsagePercent) ??
-        FormatBytesUsage(_metrics?.DiskUsedBytes, _metrics?.DiskTotalBytes);
+        DiskReading is not { } disk
+            ? null
+            : FormatPercent(disk.UsagePercent) ?? FormatBytesUsage(disk.UsedBytes, disk.TotalBytes);
 
     public bool HasDiskUsage => DiskUsageDisplay is not null;
 
-    public double DiskUsageValue => _metrics?.DiskUsagePercent ?? 0;
+    public double DiskUsageValue => DiskReading?.UsagePercent ?? 0;
 
-    public bool HasDiskPercent => _metrics?.DiskUsagePercent is not null;
+    public bool HasDiskPercent => DiskReading?.UsagePercent is not null;
 
     public string? UptimeDisplay => _metrics?.Uptime is { } uptime ? FormatUptime(uptime) : null;
 

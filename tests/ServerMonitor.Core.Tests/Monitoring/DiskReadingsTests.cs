@@ -60,6 +60,66 @@ public sealed class DiskReadingsTests
     }
 
     [Fact]
+    public void The_system_disk_reading_is_the_snapshot_own_disk_fields_even_with_a_fuller_disk_listed()
+    {
+        var snapshot = Reading(DiskListStatus.Complete, root: 40, others: new ServerDiskUsage("/data", 4000, 3800, 95, false));
+
+        Assert.Equal(new DiskReading(40, 400, 1000, null), DiskReadings.Effective(snapshot, DiskHealthSource.SystemDisk));
+    }
+
+    [Fact]
+    public void The_system_disk_reading_keeps_bytes_without_a_percent_as_today()
+    {
+        var snapshot = Reading(DiskListStatus.TimedOut) with { DiskUsagePercent = null };
+
+        Assert.Equal(new DiskReading(null, 400, 1000, null), DiskReadings.Effective(snapshot, DiskHealthSource.SystemDisk));
+    }
+
+    [Fact]
+    public void The_fullest_disk_reading_takes_percent_and_bytes_from_the_same_disk()
+    {
+        var data = new ServerDiskUsage("/data", 4000, 3800, 95, false);
+        var snapshot = Reading(DiskListStatus.Complete, root: 40, others: [Disk("/srv", 60), data]);
+
+        Assert.Equal(new DiskReading(95, 3800, 4000, data), DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk));
+        Assert.Equal(95, DiskReadings.HealthPercent(snapshot, DiskHealthSource.FullestDisk));
+    }
+
+    [Fact]
+    public void A_held_fullest_disk_is_the_reading_with_its_last_values()
+    {
+        var held = new ServerDiskUsage("/data", 4000, 3800, 95, false) { IsHeld = true };
+        var snapshot = Reading(DiskListStatus.Partial, root: 40, others: held);
+
+        Assert.Same(held, DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk)!.Disk);
+    }
+
+    [Fact]
+    public void A_root_fuller_than_the_list_is_the_system_disk_reading()
+    {
+        var snapshot = Reading(DiskListStatus.Partial, root: 90) with { Disks = [Disk("/data", 50)] };
+
+        Assert.Equal(new DiskReading(90, 900, 1000, null), DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk));
+    }
+
+    [Fact]
+    public void Without_a_list_the_fullest_disk_reading_is_the_system_disk_reading()
+    {
+        var snapshot = Reading(DiskListStatus.Failed, root: 70);
+
+        Assert.Equal(
+            DiskReadings.Effective(snapshot, DiskHealthSource.SystemDisk),
+            DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk));
+    }
+
+    [Fact]
+    public void No_snapshot_has_no_reading()
+    {
+        Assert.Null(DiskReadings.Effective(null, DiskHealthSource.SystemDisk));
+        Assert.Null(DiskReadings.Effective(null, DiskHealthSource.FullestDisk));
+    }
+
+    [Fact]
     public void Exit_0_without_the_critical_disk_is_silent_and_immediate()
     {
         var server = new Server();
