@@ -27,7 +27,7 @@ public sealed class EffectiveDiskTracker
     public const int MaximumDisks = 32;
 
     /// <summary>
-    /// The most disks the state keeps (Cadeado #189): a server whose partial lists name new paths every time would
+    /// The most disks the state keeps: a server whose partial lists name new paths every time would
     /// otherwise pile up entries for an hour.
     /// </summary>
     public const int MaximumHeldDisks = 64;
