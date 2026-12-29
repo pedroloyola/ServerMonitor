@@ -285,11 +285,25 @@
            AssemblyVersion          : 1.0.0.0  (unchanged)
            Product SemVer / Informational : 1.1.30
          DisplayVersion = 1.1.30. A release candidate, not a release: NÃO criar tag v1.1.30 sem
+         aprovação humana.
+
+         Release candidate 1.1.31 (human-approved 2026-12-29). The Store is live at 1.1.29 and
+         1.1.30 is in certification; this candidate ships only after 1.1.30 is live. It keeps
+         texts inside the page at the narrowest window with a large text size, lets the
+         overview's searching line wrap, keeps the newest server list when reads end out of
+         order, and drops workloads of a server removed during a collection. Its Store notes
+         cover only the changes since 1.1.30. The floor moves to 1.1.31.0.
+         Concept map now:
+           Package/Identity Version : 1.1.31.0  (Store-valid; Revision 0; = floor)
+           FileVersion              : 1.1.31.0  (tracks the package build)
+           AssemblyVersion          : 1.0.0.0  (unchanged)
+           Product SemVer / Informational : 1.1.31
+         DisplayVersion = 1.1.31. A release candidate, not a release: NÃO criar tag v1.1.31 sem
          aprovação humana. -->
-    <Version>1.1.30</Version>
+    <Version>1.1.31</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.1.30.0</FileVersion>
-    <InformationalVersion>1.1.30</InformationalVersion>
+    <FileVersion>1.1.31.0</FileVersion>
+    <InformationalVersion>1.1.31</InformationalVersion>
     <!-- M12/ADR-017: one app, two deployment profiles. Default is the existing UNPACKAGED,
          self-contained build (dev Debug + existing Release + every test/gate). Pass
          -p:Packaged=true for the production single-project MSIX profile below. Domain logic

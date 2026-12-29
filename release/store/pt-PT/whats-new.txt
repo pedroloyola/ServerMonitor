@@ -1,3 +1,7 @@
-O ServerAlyzer 1.1.30 corrige o Histórico com texto grande no Windows.
+O ServerAlyzer 1.1.31 mantém mais textos dentro da página com texto grande no Windows e torna a lista de servidores e os containers mais fiáveis.
 
-Com texto grande e a janela estreita, os botões de período do Histórico podiam perder a última letra e a data podia perder o fim do ano. Agora os botões repartem melhor o espaço, e a data passa para a linha seguinte quando não cabe.
+Com texto grande e a janela na largura mínima, o estado e os botões da página do servidor, a opção de entrar com palavra-passe, o nome do ficheiro da chave no editor, os exemplos dentro dos campos e os botões de limpar e repor o histórico nas Definições ficam agora dentro da página. Passam para a linha seguinte, crescem com o texto ou terminam com reticências. Na Visão geral, a linha que aparece enquanto a app procura servidores passa para a linha seguinte quando não cabe.
+
+Uma leitura antiga da lista de servidores que terminava tarde podia substituir uma mais recente, na Visão geral e em Serviços e containers. Agora fica a lista mais recente. Os serviços e containers de um servidor removido durante a recolha já não voltam a aparecer, exceto num caso muito raro em que a leitura da lista de servidores falha várias vezes seguidas.
+
+Com o texto a 100 % e uma janela de largura normal, a app mantém o mesmo aspeto.
