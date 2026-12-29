@@ -364,11 +364,16 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <StackPanel Orientation="Horizontal" Spacing="{StaticResource SaSpace8}">
+            <!-- A Grid, not a horizontal StackPanel: the period wraps instead of running past the page with a large text. -->
+            <Grid ColumnSpacing="{StaticResource SaSpace8}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <primitives:SaIcon Data="{StaticResource SaIconClock01Data}" Size="15" Foreground="{ThemeResource SaTextSecondaryBrush}" VerticalAlignment="Center" />
-                <TextBlock Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" VerticalAlignment="Center"
+                <TextBlock Grid.Column="1" Style="{StaticResource SaCaptionTextStyle}" Foreground="{ThemeResource SaTextSecondaryBrush}" VerticalAlignment="Center"
                            Text="{Binding PeriodFooter}" TextWrapping="Wrap" />
-            </StackPanel>
+            </Grid>
             <TextBlock
                 x:Name="RetentionText"
                 Grid.Column="1"

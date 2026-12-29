@@ -54,6 +54,53 @@ public sealed partial class HistoryPage : Page, ServerMonitor.App.Services.IHist
         var side = RangeItemSidePadding(scale);
         foreach (var item in RangeItems.Children.OfType<RadioButton>())
             item.Padding = new Thickness(side, item.Padding.Top, side, item.Padding.Bottom);
+        SizeRangeItems(scale, side);
+    }
+
+    // The range labels' widths and the text scale they were measured at (NaN: not measured yet).
+    private double[] _rangeLabels = [];
+    private double _rangeLabelsScale = double.NaN;
+    private bool _rangeLabelsQueued;
+
+    /// <summary>
+    /// The items' widths in the track (HistoryRangeLayout): equal, or by label when a large text does not fit equal ones.
+    /// The labels are measured once per text scale, never on a selection or a size change.
+    /// </summary>
+    private void SizeRangeItems(double scale, double sidePadding)
+    {
+        if (scale != _rangeLabelsScale)
+        {
+            QueueRangeLabels();
+            return;
+        }
+
+        var widths = HistoryRangeLayout.ItemWidths(
+            RangeTrack.Width - HistoryRangeLayout.TrackPaddingAndGaps, _rangeLabels, sidePadding, scale);
+        var items = RangeItems.Children.OfType<RadioButton>().ToArray();
+        for (var i = 0; i < items.Length; i++)
+        {
+            // An item sized by its label may be narrower than the design's minimum for an equal one.
+            items[i].MinWidth = widths is null ? RangeItemMinWidth : 0;
+            RangeItems.ColumnDefinitions[i].Width = new GridLength(widths is null ? 1 : widths[i], GridUnitType.Star);
+        }
+    }
+
+    /// <summary>The design's minimum width of a range item (HistoryPage.xaml).</summary>
+    private const double RangeItemMinWidth = 74;
+
+    // On the next turn at Low priority: the items have their template and the labels are at the new text scale by then.
+    private void QueueRangeLabels()
+    {
+        if (_rangeLabelsQueued) return;
+        _rangeLabelsQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _rangeLabelsQueued = false;
+            if (HistoryRangeLabels.Widths(RangeItems.Children.OfType<RadioButton>()) is not { } widths) return; // Loaded asks again
+
+            _rangeLabels = widths;
+            _rangeLabelsScale = SystemTextScale.Shared.Scale;
+            UpdateRangeTrackWidth();
+        });
     }
 
     public HistoryViewModel ViewModel { get; }
