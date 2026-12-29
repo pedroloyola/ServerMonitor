@@ -150,6 +150,46 @@ internal interface ISshSession : IDisposable
 
         return result;
     }
+
+    /// <summary>
+    /// Linux collection, one or two phases, knowing when the operation's whole budget ends, so the disk list (SVA-71)
+    /// never runs past it. This default ignores the deadline.
+    /// </summary>
+    Task<SshSessionResult> CollectLinuxMetricsAsync(
+        Func<HostKeyIdentity, bool> hostKeyVerifier,
+        TimeSpan cpuSampleInterval,
+        SshSessionPhases? phases,
+        SshOperationDeadline deadline,
+        CancellationToken cancellationToken) =>
+        phases is null
+            ? CollectLinuxMetricsAsync(hostKeyVerifier, cpuSampleInterval, cancellationToken)
+            : CollectLinuxMetricsAsync(hostKeyVerifier, cpuSampleInterval, phases, cancellationToken);
+
+    /// <summary>macOS collection, one or two phases, knowing when the operation's whole budget ends. This default ignores the deadline.</summary>
+    Task<SshSessionResult> CollectMacOsMetricsAsync(
+        Func<HostKeyIdentity, bool> hostKeyVerifier,
+        SshSessionPhases? phases,
+        SshOperationDeadline deadline,
+        CancellationToken cancellationToken) =>
+        phases is null
+            ? CollectMacOsMetricsAsync(hostKeyVerifier, cancellationToken)
+            : CollectMacOsMetricsAsync(hostKeyVerifier, phases, cancellationToken);
+}
+
+/// <summary>
+/// When one SSH operation's whole budget (<c>SshConnectionRequest.Timeout</c>) ends, on the clock that ends it. Past
+/// this point the operation's token is cancelled and the whole collection fails, so a step with a limit of its own
+/// (the disk list, SVA-71) must end before it.
+/// </summary>
+internal sealed record SshOperationDeadline(TimeProvider Clock, long Started, TimeSpan Budget)
+{
+    public static SshOperationDeadline After(TimeProvider clock, TimeSpan budget)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return new SshOperationDeadline(clock, clock.GetTimestamp(), budget);
+    }
+
+    public TimeSpan Remaining => Budget - Clock.GetElapsedTime(Started);
 }
 
 /// <summary>

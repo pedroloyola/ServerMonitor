@@ -1,3 +1,4 @@
+using ServerMonitor.Collectors.Disks;
 using ServerMonitor.Collectors.Linux.Parsing;
 using ServerMonitor.Core.Enums;
 using ServerMonitor.Core.Interfaces;
@@ -143,6 +144,7 @@ public sealed class LinuxMetricsCollector : IServerMetricsCollector
             DiskUsedBytes = disk.UsedBytes,
             DiskTotalBytes = disk.TotalBytes,
             DiskUsagePercent = disk.UsagePercent,
+            Disks = DiskListShaper.Shape(DiskListParser.Parse(data.DiskList), disk.TotalBytes, disk.UsedBytes, disk.UsagePercent),
             Uptime = ProcUptimeParser.Parse(data.Uptime),
             Hostname = HostnameParser.Parse(data.Hostname),
             OperatingSystemName = os.Name,

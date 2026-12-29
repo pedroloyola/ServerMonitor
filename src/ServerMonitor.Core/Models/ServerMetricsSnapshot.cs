@@ -20,6 +20,13 @@ public sealed record ServerMetricsSnapshot
 
     public double? DiskUsagePercent { get; init; }
 
+    /// <summary>
+    /// Every local disk the disk list read (SVA-71), the system disk first, then by path; null when the list was not
+    /// read this time (it failed, timed out or gave no valid row), never an empty list for that. The three disk fields
+    /// above stay the system disk's own reading, whatever this holds.
+    /// </summary>
+    public IReadOnlyList<ServerDiskUsage>? Disks { get; init; }
+
     public TimeSpan? Uptime { get; init; }
 
     public string? Hostname { get; init; }

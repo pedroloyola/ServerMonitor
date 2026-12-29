@@ -78,4 +78,12 @@ public sealed record LinuxMetricsRawData
     public string? OsRelease { get; init; }
 
     public string? LoadAverage { get; init; }
+
+    /// <summary>
+    /// SVA-71: the standard output of the disk list, when it ran within its own limit and exited 0 or 1 (GNU df exits
+    /// 1 when one disk could not be read, and still lists the others). Null when it did not run, timed out, failed
+    /// otherwise, went over its output limit or was not UTF-8. Not a source of its own: <see cref="HasAnySource"/>
+    /// leaves it out, so the list alone never makes a collection count as answered.
+    /// </summary>
+    public string? DiskList { get; init; }
 }

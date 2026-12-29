@@ -311,6 +311,8 @@ public sealed class SshConnectionService
                 stages: stages);
         }
 
+        // The deadline is taken on the same clock, at the same moment, as the token that ends the operation.
+        var deadline = SshOperationDeadline.After(_timeProvider, request.Timeout);
         using var timeoutSource = new CancellationTokenSource(request.Timeout, _timeProvider);
         using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
@@ -407,6 +409,7 @@ public sealed class SshConnectionService
                     operation,
                     cpuSampleInterval,
                     workloadPlan,
+                    deadline,
                     linkedSource.Token,
                     phased,
                     read)
@@ -540,6 +543,7 @@ public sealed class SshConnectionService
         var route = SshRoute.Create(jumpEndpoint, targetEndpoint);
         var jumpDial = new SshDialTarget(jump.Host.Trim(), jump.Port, jump.Username.Trim());
 
+        var deadline = SshOperationDeadline.After(_timeProvider, request.Timeout);
         using var timeoutSource = new CancellationTokenSource(request.Timeout, _timeProvider);
         using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
         var token = linkedSource.Token;
@@ -728,6 +732,7 @@ public sealed class SshConnectionService
                         operation,
                         cpuSampleInterval,
                         workloadPlan,
+                        deadline,
                         token,
                         phased,
                         read)
@@ -923,6 +928,7 @@ public sealed class SshConnectionService
         SshSessionOperation operation,
         TimeSpan cpuSampleInterval,
         WorkloadCollectionPlan workloadPlan,
+        SshOperationDeadline deadline,
         CancellationToken cancellationToken,
         PhasedSession? phased = null,
         RemoteReadExec? read = null)
@@ -1023,17 +1029,11 @@ public sealed class SshConnectionService
                     SshSessionOperation.DetectOperatingSystem => await session
                         .DetectOperatingSystemAsync(verifier, cancellationToken)
                         .ConfigureAwait(false),
-                    SshSessionOperation.CollectLinuxMetrics when phases is not null => await session
-                        .CollectLinuxMetricsAsync(verifier, cpuSampleInterval, phases, cancellationToken)
-                        .ConfigureAwait(false),
-                    SshSessionOperation.CollectMacOsMetrics when phases is not null => await session
-                        .CollectMacOsMetricsAsync(verifier, phases, cancellationToken)
-                        .ConfigureAwait(false),
                     SshSessionOperation.CollectLinuxMetrics => await session
-                        .CollectLinuxMetricsAsync(verifier, cpuSampleInterval, cancellationToken)
+                        .CollectLinuxMetricsAsync(verifier, cpuSampleInterval, phases, deadline, cancellationToken)
                         .ConfigureAwait(false),
                     SshSessionOperation.CollectMacOsMetrics => await session
-                        .CollectMacOsMetricsAsync(verifier, cancellationToken)
+                        .CollectMacOsMetricsAsync(verifier, phases, deadline, cancellationToken)
                         .ConfigureAwait(false),
                     SshSessionOperation.CollectWorkloads => await session
                         .CollectWorkloadsAsync(verifier, workloadPlan, cancellationToken)

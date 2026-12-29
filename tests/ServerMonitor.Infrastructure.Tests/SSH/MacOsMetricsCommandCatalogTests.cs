@@ -5,7 +5,7 @@ namespace ServerMonitor.Infrastructure.Tests.SSH;
 public sealed class MacOsMetricsCommandCatalogTests
 {
     [Fact]
-    public void Catalog_contains_only_the_eight_reviewed_literal_commands()
+    public void Catalog_contains_only_the_ten_reviewed_literal_commands()
     {
         Assert.Equal(
             [
@@ -16,7 +16,9 @@ public sealed class MacOsMetricsCommandCatalogTests
                 "sysctl -n kern.boottime",
                 "hostname",
                 "sw_vers",
-                "sysctl -n vm.loadavg hw.logicalcpu"
+                "sysctl -n vm.loadavg hw.logicalcpu",
+                "df -P -k -l",
+                "mount"
             ],
             MacOsMetricsCommandCatalog.All);
     }
