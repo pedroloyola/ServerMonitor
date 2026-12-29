@@ -641,12 +641,18 @@
                                 <TextBlock x:Uid="DashboardEmptyDiscoveryPermissionNote" Style="{StaticResource SaCaptionTextStyle}" TextAlignment="Center"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="{StaticResource SaSpace8}"
-                                        Visibility="{x:Bind ViewModel.IsSearchingLocalNetwork, Mode=OneWay}">
-                                <ProgressRing Width="14" Height="14" IsActive="{x:Bind ViewModel.IsSearchingLocalNetwork, Mode=OneWay}" />
-                                <TextBlock x:Uid="DashboardEmptyDiscoverySearching" Style="{StaticResource SaCaptionTextStyle}"
+                            <!-- SVA-82: a Grid, not a horizontal StackPanel (which gives the text unlimited width, so it never
+                                 wraps): the text wraps in a narrow window at a larger text size; centred and content-sized otherwise. -->
+                            <Grid x:Name="EmptyDiscoverySearchingRow" HorizontalAlignment="Center" ColumnSpacing="{StaticResource SaSpace8}"
+                                  Visibility="{x:Bind ViewModel.IsSearchingLocalNetwork, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ProgressRing Width="14" Height="14" VerticalAlignment="Center" IsActive="{x:Bind ViewModel.IsSearchingLocalNetwork, Mode=OneWay}" />
+                                <TextBlock x:Name="EmptyDiscoverySearchingText" Grid.Column="1" x:Uid="DashboardEmptyDiscoverySearching" Style="{StaticResource SaCaptionTextStyle}"
                                            Foreground="{ThemeResource SaTextSecondaryBrush}" TextWrapping="Wrap" />
-                            </StackPanel>
+                            </Grid>
                             <primitives:SaListHost MaxWidth="560" AutomationProperties.LiveSetting="Polite" primitives:SaAnnounce.Changes="True"
                                                    AutomationProperties.Name="{x:Bind ViewModel.DiscoveredCountAutomationName, Mode=OneWay}"
                                                    Visibility="{x:Bind ViewModel.ShowEmptyStateDiscoveries, Mode=OneWay}">
