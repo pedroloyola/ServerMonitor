@@ -12,11 +12,10 @@ using ServerMonitor.WidgetContract;
 namespace ServerMonitor.App.Tests.ViewModels;
 
 /// <summary>
-/// SVA-71 PR 3a: every reader of the disk value (the card, its row, compact mode, the detail page and its legend, the
-/// overview's priority problem, the widget and the history page's "Atual") reads the one <see cref="DiskReadings.Effective"/>.
-/// With today's <see cref="DiskHealthSource.SystemDisk"/> a fuller disk in the list changes nothing anywhere; with
-/// <see cref="DiskHealthSource.FullestDisk"/> each reader shows the fullest disk exactly as it would show a system disk
-/// with that disk's values. Synthetic data only.
+/// SVA-71: every reader of the disk value (the card, its row, compact mode, the detail page and its legend, the
+/// overview's priority problem, the widget and the history page's "Atual") reads the one <see cref="DiskReadings.Effective"/>
+/// and shows the fullest disk exactly as it would show a system disk with that disk's values. Only the detail page also
+/// says which disk it is. Synthetic data only.
 /// </summary>
 public sealed class DiskReaderTests
 {
@@ -42,7 +41,7 @@ public sealed class DiskReaderTests
     // The snapshot the collectors produce: the system disk's own fields and the list with a fuller disk.
     private static ServerMetricsSnapshot WithFullerDisk() => Snapshot(40, 40 * Gib, 100 * Gib, [SystemDisk, DataDisk]);
 
-    // Today's view of it: the system disk alone.
+    // A server without a list: the system disk alone.
     private static ServerMetricsSnapshot SystemDiskOnly() => Snapshot(40, 40 * Gib, 100 * Gib);
 
     // A system disk that had "/data"'s values: what each reader must show for the fullest disk.
@@ -64,31 +63,13 @@ public sealed class DiskReaderTests
         double? PriorityPercent);
 
     [Fact]
-    public async Task Today_every_screen_shows_the_system_disk_even_with_a_fuller_disk_listed()
+    public async Task Every_screen_shows_the_fullest_disk_with_its_own_bytes()
     {
-        var shown = await ShownAsync(WithFullerDisk(), DiskHealthSource.SystemDisk);
+        var shown = await ShownAsync(WithFullerDisk());
 
-        Assert.Equal(await ShownAsync(SystemDiskOnly(), DiskHealthSource.SystemDisk), shown);
-        Assert.Equal(40, shown.CardValue);
-        Assert.Null(shown.PriorityMetric);
-    }
-
-    [Fact]
-    public async Task The_default_options_are_today()
-    {
-        Assert.Equal(DiskHealthSource.SystemDisk, MonitoringOptions.Default.DiskHealth);
-        Assert.Equal(
-            await ShownAsync(SystemDiskOnly(), DiskHealthSource.SystemDisk),
-            await ShownAsync(WithFullerDisk(), options: null));
-    }
-
-    [Fact]
-    public async Task With_the_fullest_disk_every_screen_shows_it_with_its_own_bytes()
-    {
-        var shown = await ShownAsync(WithFullerDisk(), DiskHealthSource.FullestDisk);
-
-        Assert.Equal(await ShownAsync(AsIfTheSystemDiskWereData(), DiskHealthSource.SystemDisk), shown);
-        Assert.NotEqual(await ShownAsync(SystemDiskOnly(), DiskHealthSource.SystemDisk), shown);
+        var alone = await ShownAsync(AsIfTheSystemDiskWereData());
+        Assert.Equal(alone with { DetailLegend = alone.DetailLegend + " · data", DetailAccessibleName = alone.DetailAccessibleName + ", data, /data" }, shown);
+        Assert.NotEqual(await ShownAsync(SystemDiskOnly()), shown);
         Assert.Equal(95, shown.CardValue);
         Assert.Equal(95, shown.RowValue);
         Assert.Equal(95, shown.CompactBar);
@@ -98,64 +79,48 @@ public sealed class DiskReaderTests
     }
 
     [Fact]
-    public async Task Without_a_list_the_fullest_disk_option_shows_the_system_disk()
+    public async Task Without_a_list_every_screen_shows_the_system_disk()
     {
-        Assert.Equal(
-            await ShownAsync(SystemDiskOnly(), DiskHealthSource.SystemDisk),
-            await ShownAsync(SystemDiskOnly(), DiskHealthSource.FullestDisk));
+        var shown = await ShownAsync(SystemDiskOnly());
+
+        Assert.Equal(40, shown.CardValue);
+        Assert.Equal(40, shown.RowValue);
+        Assert.Equal(40, shown.CompactBar);
+        Assert.Null(shown.PriorityMetric);
     }
 
     [Fact]
-    public async Task A_bytes_only_reading_still_shows_its_bytes_today()
+    public async Task A_bytes_only_reading_still_shows_its_bytes()
     {
-        var shown = await ShownAsync(Snapshot(null, 40 * Gib, 100 * Gib, [SystemDisk, DataDisk]), DiskHealthSource.SystemDisk);
+        var shown = await ShownAsync(Snapshot(null, 40 * Gib, 100 * Gib));
 
-        Assert.Equal(await ShownAsync(Snapshot(null, 40 * Gib, 100 * Gib), DiskHealthSource.SystemDisk), shown);
         Assert.False(shown.CardHasPercent);
         Assert.NotNull(shown.CardDisplay);
     }
 
     [Fact]
-    public void Today_the_widget_shows_the_system_disk_even_with_a_fuller_disk_listed()
+    public void The_widget_shows_the_fullest_disk_percent_bytes_and_attention()
     {
-        Assert.Equal(Widget(SystemDiskOnly(), DiskHealthSource.SystemDisk), Widget(WithFullerDisk(), DiskHealthSource.SystemDisk));
-        Assert.Equal(Widget(SystemDiskOnly(), DiskHealthSource.SystemDisk), Widget(WithFullerDisk(), source: null));
-    }
+        var shown = Widget(WithFullerDisk());
 
-    [Fact]
-    public void With_the_fullest_disk_the_widget_shows_its_percent_bytes_and_attention()
-    {
-        var shown = Widget(WithFullerDisk(), DiskHealthSource.FullestDisk);
-
-        Assert.Equal(Widget(AsIfTheSystemDiskWereData(), DiskHealthSource.SystemDisk), shown);
+        Assert.Equal(Widget(AsIfTheSystemDiskWereData()), shown);
         Assert.Equal(95, shown.Percent);
         Assert.Equal(WidgetAttentionMetrics.Disk, shown.Attention);
-        Assert.Null(Widget(WithFullerDisk(), DiskHealthSource.SystemDisk).Attention);
+        Assert.Null(Widget(SystemDiskOnly()).Attention);
     }
 
     [Fact]
-    public void Today_the_history_current_disk_is_the_system_disk_even_with_a_fuller_disk_listed()
+    public void The_history_current_disk_is_the_fullest()
     {
-        Assert.Equal(HistoryCurrent(SystemDiskOnly(), DiskHealthSource.SystemDisk), HistoryCurrent(WithFullerDisk(), DiskHealthSource.SystemDisk));
-        Assert.Equal(HistoryCurrent(SystemDiskOnly(), DiskHealthSource.SystemDisk), HistoryCurrent(WithFullerDisk(), source: null));
-        Assert.Equal("40", HistoryCurrent(WithFullerDisk(), DiskHealthSource.SystemDisk));
-    }
-
-    [Fact]
-    public void With_the_fullest_disk_the_history_current_disk_is_it()
-    {
-        Assert.Equal("95", HistoryCurrent(WithFullerDisk(), DiskHealthSource.FullestDisk));
-        Assert.Equal(HistoryCurrent(AsIfTheSystemDiskWereData(), DiskHealthSource.SystemDisk), HistoryCurrent(WithFullerDisk(), DiskHealthSource.FullestDisk));
+        Assert.Equal("95", HistoryCurrent(WithFullerDisk()));
+        Assert.Equal(HistoryCurrent(AsIfTheSystemDiskWereData()), HistoryCurrent(WithFullerDisk()));
     }
 
     // The card, its row, compact mode, the detail page and the overview's priority problem, over the REAL dashboard.
-    private static Task<Shown> ShownAsync(ServerMetricsSnapshot snapshot, DiskHealthSource source) =>
-        ShownAsync(snapshot, new MonitoringOptions { DiskHealth = source });
-
-    private static async Task<Shown> ShownAsync(ServerMetricsSnapshot snapshot, MonitoringOptions? options)
+    private static async Task<Shown> ShownAsync(ServerMetricsSnapshot snapshot)
     {
         var fleet = new Ui4TestKit.Fleet().Add("nas", ServerHealth.Warning, 10, 20, 40);
-        var kit = Ui4TestKit.Create(fleet, new ResWLocalizationService("pt-PT"), options);
+        var kit = Ui4TestKit.Create(fleet, new ResWLocalizationService("pt-PT"));
         kit.Metrics.Snapshots[fleet.IdOf("nas")] = snapshot with { ServerId = fleet.IdOf("nas") };
         await kit.Dashboard.LoadAsync();
 
@@ -163,7 +128,7 @@ public sealed class DiskReaderTests
         using var row = new ServerDirectoryRowViewModel(card, kit.Localization, _ => { }, kit.Dashboard.Thresholds);
         using var compact = new CompactServerRowViewModel(card, kit.Localization, kit.Dashboard.Thresholds);
         using var detail = new ServerDetailViewModel(
-            kit.Dashboard, kit.Navigation, kit.Localization, null, null, options,
+            kit.Dashboard, kit.Navigation, kit.Localization, null, null, null,
             new PresentationClock(new FakeTimeProvider(Ui4TestKit.Now)));
         detail.Load(card.Server.Id, ServerDetailOrigin.Overview);
 
@@ -185,18 +150,16 @@ public sealed class DiskReaderTests
 
     private sealed record WidgetDisk(double? Percent, double? UsedGb, double? TotalGb, string? Attention);
 
-    private static WidgetDisk Widget(ServerMetricsSnapshot snapshot, DiskHealthSource? source)
+    private static WidgetDisk Widget(ServerMetricsSnapshot snapshot)
     {
         var server = new Server { Id = Guid.NewGuid(), Name = "nas", Host = "nas.local", Username = "qa" };
         var state = new ServerMonitoringState { ServerId = server.Id, Health = ServerHealth.Warning, LastSuccessAt = Ui4TestKit.Now };
-        var result = source is { } disk
-            ? WidgetSnapshotMapper.Map([server], _ => state, _ => snapshot, MonitoringThresholds.Default, Ui4TestKit.Now, disk)
-            : WidgetSnapshotMapper.Map([server], _ => state, _ => snapshot, MonitoringThresholds.Default, Ui4TestKit.Now);
+        var result = WidgetSnapshotMapper.Map([server], _ => state, _ => snapshot, MonitoringThresholds.Default, Ui4TestKit.Now);
         var shown = Assert.Single(result.Servers);
         return new WidgetDisk(shown.DiskUsagePercent, shown.DiskUsedGb, shown.DiskTotalGb, shown.AttentionMetric);
     }
 
-    private static string HistoryCurrent(ServerMetricsSnapshot snapshot, DiskHealthSource? source)
+    private static string HistoryCurrent(ServerMetricsSnapshot snapshot)
     {
         var serverId = Guid.NewGuid();
         var metrics = new FakeServerMetricsStore { InitialSnapshot = snapshot with { ServerId = serverId, CollectedAt = DateTimeOffset.UtcNow } };
@@ -209,8 +172,7 @@ public sealed class DiskReaderTests
             new FakeServerService(),
             new FakeNavigationService(),
             new ResWLocalizationService("pt-PT"),
-            NullLogger<HistoryViewModel>.Instance,
-            monitoringOptions: source is { } disk ? new MonitoringOptions { DiskHealth = disk } : null);
+            NullLogger<HistoryViewModel>.Instance);
         vm.Load(serverId, "nas");
         return vm.DiskCurrentValue;
     }

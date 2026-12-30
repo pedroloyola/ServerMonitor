@@ -5,6 +5,21 @@ Todas as alterações relevantes deste projeto são documentadas aqui. O formato
 
 ## [Por publicar]
 
+### Discos
+
+- **A app passa a olhar para todos os discos do servidor, e não só para o do sistema.** O cartão **Disco**, a lista de
+  servidores, a Visão geral, o modo compacto, os widgets, o histórico e as notificações mostram o disco mais cheio. Um
+  servidor com um disco de dados quase cheio pode passar a **Atenção** ou **Crítico** depois desta atualização, mesmo
+  com o disco do sistema folgado.
+- **A página do servidor lista os discos.** Com dois ou mais, a nova secção **Discos** mostra o nome, o caminho, a
+  percentagem e o espaço usado de cada um, e o cartão **Disco** diz qual é o mais cheio. Com um só disco, a página
+  mantém-se como estava.
+- **O aviso da Visão geral diz qual é o disco** quando o problema é o disco e o servidor tem mais do que um.
+- **No histórico, os valores de disco passam a ser os do disco mais cheio** a partir desta versão. Os valores já
+  guardados não mudam, por isso o gráfico pode dar um salto no dia da atualização.
+- Tamanhos a partir de 1024 GB aparecem em TB, também na memória.
+- Os nomes e os caminhos dos discos ficam no ecrã: não são guardados no histórico nem no ficheiro dos widgets.
+
 ## [1.1.31] — 2026-12-29
 
 ### Texto grande

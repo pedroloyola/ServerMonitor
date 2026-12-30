@@ -6,15 +6,15 @@ using static ServerMonitor.Core.Tests.Monitoring.EffectiveDiskTrackerTests;
 namespace ServerMonitor.Core.Tests.Monitoring;
 
 /// <summary>
-/// SVA-71 PR 2: health, history and "back to normal" over the effective disk state, cycle by cycle, with the fullest
-/// disk switched on (as PR 3 will). With the system disk (today's default) nothing changes.
+/// SVA-71: health, history and "back to normal" over the effective disk state, cycle by cycle. All of them read the
+/// fullest disk.
 /// </summary>
 public sealed class DiskReadingsTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
 
     /// <summary>One cycle as the engine runs it: the store's tracker, then health, the silent flag and the history value.</summary>
-    private sealed class Server(DiskHealthSource source = DiskHealthSource.FullestDisk)
+    private sealed class Server
     {
         private readonly EffectiveDiskTracker _tracker = new();
 
@@ -23,56 +23,37 @@ public sealed class DiskReadingsTests
         public (ServerHealth Health, bool Silent, double? History) Cycle(ServerMetricsSnapshot reading, DateTimeOffset now)
         {
             var update = _tracker.Apply(reading, now);
-            var health = HealthEvaluator.EvaluateFromMetrics(update.Snapshot, MonitoringThresholds.Default, source);
-            var silent = DiskReadings.IsSilentRecovery(Health, health, update.Snapshot, update.Removed, MonitoringThresholds.Default, source);
+            var health = HealthEvaluator.EvaluateFromMetrics(update.Snapshot, MonitoringThresholds.Default);
+            var silent = DiskReadings.IsSilentRecovery(Health, health, update.Snapshot, update.Removed, MonitoringThresholds.Default);
             Health = health;
-            return (health, silent, DiskReadings.HistoryPercent(update.Snapshot, source));
+            return (health, silent, DiskReadings.HistoryPercent(update.Snapshot));
         }
     }
 
     [Fact]
-    public void The_system_disk_source_reads_only_the_root_as_today()
+    public void Health_reads_the_fullest_disk()
     {
         var snapshot = Reading(DiskListStatus.Complete, root: 40, others: Disk("/data", 95));
 
-        Assert.Equal(40, DiskReadings.HealthPercent(snapshot, DiskHealthSource.SystemDisk));
-        Assert.Equal(40, DiskReadings.HistoryPercent(snapshot, DiskHealthSource.SystemDisk));
-        Assert.Equal(ServerHealth.Healthy, HealthEvaluator.EvaluateFromMetrics(snapshot, MonitoringThresholds.Default, DiskHealthSource.SystemDisk));
-        Assert.Equal(ServerHealth.Healthy, HealthEvaluator.EvaluateFromMetrics(snapshot, MonitoringThresholds.Default));
+        Assert.Equal(95, DiskReadings.HealthPercent(snapshot));
+        Assert.Equal(ServerHealth.Critical, HealthEvaluator.EvaluateFromMetrics(snapshot, MonitoringThresholds.Default));
     }
 
     [Fact]
-    public void The_fullest_disk_source_reads_the_fullest_disk()
-    {
-        var snapshot = Reading(DiskListStatus.Complete, root: 40, others: Disk("/data", 95));
-
-        Assert.Equal(95, DiskReadings.HealthPercent(snapshot, DiskHealthSource.FullestDisk));
-        Assert.Equal(ServerHealth.Critical, HealthEvaluator.EvaluateFromMetrics(snapshot, MonitoringThresholds.Default, DiskHealthSource.FullestDisk));
-    }
-
-    [Fact]
-    public void Without_a_list_the_fullest_disk_source_reads_the_root()
+    public void Without_a_list_health_and_history_read_the_root()
     {
         var snapshot = Reading(DiskListStatus.TimedOut, root: 85);
 
-        Assert.Equal(85, DiskReadings.HealthPercent(snapshot, DiskHealthSource.FullestDisk));
-        Assert.Equal(85, DiskReadings.HistoryPercent(snapshot, DiskHealthSource.FullestDisk));
+        Assert.Equal(85, DiskReadings.HealthPercent(snapshot));
+        Assert.Equal(85, DiskReadings.HistoryPercent(snapshot));
     }
 
     [Fact]
-    public void The_system_disk_reading_is_the_snapshot_own_disk_fields_even_with_a_fuller_disk_listed()
-    {
-        var snapshot = Reading(DiskListStatus.Complete, root: 40, others: new ServerDiskUsage("/data", 4000, 3800, 95, false));
-
-        Assert.Equal(new DiskReading(40, 400, 1000, null), DiskReadings.Effective(snapshot, DiskHealthSource.SystemDisk));
-    }
-
-    [Fact]
-    public void The_system_disk_reading_keeps_bytes_without_a_percent_as_today()
+    public void A_reading_without_a_list_keeps_bytes_without_a_percent()
     {
         var snapshot = Reading(DiskListStatus.TimedOut) with { DiskUsagePercent = null };
 
-        Assert.Equal(new DiskReading(null, 400, 1000, null), DiskReadings.Effective(snapshot, DiskHealthSource.SystemDisk));
+        Assert.Equal(new DiskReading(null, 400, 1000, null), DiskReadings.Effective(snapshot));
     }
 
     [Fact]
@@ -81,8 +62,8 @@ public sealed class DiskReadingsTests
         var data = new ServerDiskUsage("/data", 4000, 3800, 95, false);
         var snapshot = Reading(DiskListStatus.Complete, root: 40, others: [Disk("/srv", 60), data]);
 
-        Assert.Equal(new DiskReading(95, 3800, 4000, data), DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk));
-        Assert.Equal(95, DiskReadings.HealthPercent(snapshot, DiskHealthSource.FullestDisk));
+        Assert.Equal(new DiskReading(95, 3800, 4000, data), DiskReadings.Effective(snapshot));
+        Assert.Equal(95, DiskReadings.HealthPercent(snapshot));
     }
 
     [Fact]
@@ -91,7 +72,7 @@ public sealed class DiskReadingsTests
         var held = new ServerDiskUsage("/data", 4000, 3800, 95, false) { IsHeld = true };
         var snapshot = Reading(DiskListStatus.Partial, root: 40, others: held);
 
-        Assert.Same(held, DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk)!.Disk);
+        Assert.Same(held, DiskReadings.Effective(snapshot)!.Disk);
     }
 
     [Fact]
@@ -99,7 +80,7 @@ public sealed class DiskReadingsTests
     {
         var snapshot = Reading(DiskListStatus.Partial, root: 90) with { Disks = [Disk("/data", 50)] };
 
-        Assert.Equal(new DiskReading(90, 900, 1000, null), DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk));
+        Assert.Equal(new DiskReading(90, 900, 1000, null), DiskReadings.Effective(snapshot));
     }
 
     [Fact]
@@ -107,16 +88,13 @@ public sealed class DiskReadingsTests
     {
         var snapshot = Reading(DiskListStatus.Failed, root: 70);
 
-        Assert.Equal(
-            DiskReadings.Effective(snapshot, DiskHealthSource.SystemDisk),
-            DiskReadings.Effective(snapshot, DiskHealthSource.FullestDisk));
+        Assert.Equal(new DiskReading(70, 700, 1000, null), DiskReadings.Effective(snapshot));
     }
 
     [Fact]
     public void No_snapshot_has_no_reading()
     {
-        Assert.Null(DiskReadings.Effective(null, DiskHealthSource.SystemDisk));
-        Assert.Null(DiskReadings.Effective(null, DiskHealthSource.FullestDisk));
+        Assert.Null(DiskReadings.Effective(null));
     }
 
     [Fact]
@@ -251,18 +229,6 @@ public sealed class DiskReadingsTests
         Assert.False(cycle.Silent);
     }
 
-    [Fact]
-    public void With_the_system_disk_source_a_removal_is_never_silent()
-    {
-        var server = new Server(DiskHealthSource.SystemDisk);
-        server.Cycle(Reading(DiskListStatus.Complete, cpu: 99, others: Disk("/data", 95)), Start);
-
-        var cycle = server.Cycle(Reading(DiskListStatus.Complete, cpu: 10), Start.AddMinutes(1));
-
-        Assert.Equal(ServerHealth.Healthy, cycle.Health);
-        Assert.False(cycle.Silent);
-    }
-
     [Theory]
     [InlineData(ServerHealth.Healthy)]
     [InlineData(ServerHealth.Unknown)]
@@ -276,7 +242,6 @@ public sealed class DiskReadingsTests
             ServerHealth.Healthy,
             snapshot,
             [Disk("/data", 95)],
-            MonitoringThresholds.Default,
-            DiskHealthSource.FullestDisk));
+            MonitoringThresholds.Default));
     }
 }

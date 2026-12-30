@@ -76,7 +76,9 @@ public sealed partial class XamlContractAndResourceGuardTests
             // M16.1: the host of contributed server detail sections (filled from code-behind, collapsed when empty).
             "ContributedSections",
             // M16: the Explore card's rows, where a contributed server page's row is added from code-behind.
-            "ExploreRows"],
+            "ExploreRows",
+            // SVA-71: the DiskRowStates setter swaps the row template of the disk list.
+            "DisksRepeater"],
         // M16: the shell's page around a contributed server page (breadcrumb, title and the module's view, from code-behind).
         // PageHeading leaves the tree when the page draws its own heading (ServerPageHeading.OwnedByPage); InnerBack and
         // InnerBackText show the way back of such a page's inner state (ServerPageBackTarget) instead of the breadcrumb.

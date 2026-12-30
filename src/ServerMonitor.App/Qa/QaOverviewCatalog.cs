@@ -130,7 +130,8 @@ internal static class QaOverviewCatalog
                         MemoryUsedBytes = (long)(16L * 1024 * 1024 * 1024 * 0.41),
                         MemoryTotalBytes = 16L * 1024 * 1024 * 1024,
                         DiskUsedBytes = (long)(500L * 1024 * 1024 * 1024 * 0.52),
-                        DiskTotalBytes = 500L * 1024 * 1024 * 1024
+                        DiskTotalBytes = 500L * 1024 * 1024 * 1024,
+                        Disks = [Disk("/", totalGb: 500, percent: 52)] // SVA-71: one disk, so no "Discos" section
                     }
                 }
                 : throw new InvalidOperationException(),
@@ -150,6 +151,21 @@ internal static class QaOverviewCatalog
             Unknown("hostkey-changed-01", "hostkey-changed-01.local", lastError: MetricsCollectionErrorCode.ConnectionFailed),
             Routed("internal-01", "internal-01.local", jumpHost: "bastion.local", cpu: 18, mem: 33, disk: 47),
             Ipv6("v6-01", "2001:db8::10", cpu: 14, mem: 29, disk: 36),
+            // SVA-71, the disk list (prod-web-01 has one disk and prod-db-01 none listed).
+            // Several: the fullest is kept from an earlier reading, and two end in the same folder.
+            WithDisks("storage-01", cpu: 12, mem: 35, ServerHealth.Warning,
+                Disk("/", totalGb: 240, percent: 41),
+                Disk("/mnt/data", totalGb: 960, percent: 63),
+                Disk("/srv/data", totalGb: 480, percent: 28),
+                Disk("/srv/storage", totalGb: 1946, percent: 84) with { IsHeld = true }),
+            // The longest name: a long path shown whole, because another disk ends in the same folder.
+            WithDisks("archive-01", cpu: 9, mem: 27, ServerHealth.Critical,
+                Disk("/", totalGb: 120, percent: 38),
+                Disk("/mnt/data", totalGb: 960, percent: 55),
+                Disk("/srv/backups/projects/2026/photos-and-videos-from-every-computer/data", totalGb: 7450, percent: 98)),
+            // The most a list can have.
+            WithDisks("farm-01", cpu: 21, mem: 48, ServerHealth.Healthy,
+                [Disk("/", totalGb: 240, percent: 33), .. Enumerable.Range(1, 31).Select(i => Disk($"/mnt/disk{i:00}", totalGb: 3726, percent: 10 + (i * 37 % 65)))]),
             Hidden("old-build-01", "old-build-01.local"));
         return scenario with
         {
@@ -276,6 +292,24 @@ internal static class QaOverviewCatalog
                 LastSuccessAt = LastSuccess
             });
     }
+
+    // SVA-71: a snapshot as the collectors build it, the system disk's own fields and the whole list.
+    private static QaOverviewServer WithDisks(string name, double cpu, double mem, ServerHealth health, params ServerDiskUsage[] disks) =>
+        Make(name, $"{name}.local", cpu, mem, disks[0].UsagePercent, health) is var server
+            ? server with
+            {
+                Snapshot = server.Snapshot! with
+                {
+                    DiskUsedBytes = disks[0].UsedBytes,
+                    DiskTotalBytes = disks[0].TotalBytes,
+                    Disks = disks,
+                    DiskListStatus = disks.Any(disk => disk.IsHeld) ? DiskListStatus.Partial : DiskListStatus.Complete
+                }
+            }
+            : throw new InvalidOperationException();
+
+    private static ServerDiskUsage Disk(string path, long totalGb, double percent) =>
+        new(path, totalGb * 1024 * 1024 * 1024, (long)(totalGb * 1024 * 1024 * 1024 * percent / 100), percent, IsSystemDisk: path == "/");
 
     private static QaOverviewServer Offline(string name, string host, bool withPriorSnapshot)
     {

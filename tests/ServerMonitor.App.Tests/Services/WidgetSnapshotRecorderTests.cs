@@ -87,6 +87,35 @@ public sealed class WidgetSnapshotRecorderTests
         Assert.Equal(Start, snapshot.GeneratedAtUtc);
     }
 
+    /// <summary>SVA-71: the file has the fullest disk's values, and neither its name nor its path.</summary>
+    [Fact]
+    public async Task The_widget_file_has_the_fullest_disk_and_never_its_path()
+    {
+        const long gib = 1024L * 1024 * 1024;
+        await using var h = new Harness();
+        var server = h.AddServer("Home", ServerHealth.Critical);
+        h.Metrics.Set(server.Id, new ServerMetricsSnapshot
+        {
+            ServerId = server.Id,
+            CollectedAt = Start,
+            CpuUsagePercent = 10,
+            MemoryUsagePercent = 20,
+            DiskUsagePercent = 40,
+            DiskUsedBytes = 40 * gib,
+            DiskTotalBytes = 100 * gib,
+            Disks = [new("/", 100 * gib, 40 * gib, 40, true), new("/srv/storage", 400 * gib, 380 * gib, 95, false)]
+        });
+
+        h.Recorder.OnCycleCompleted(Completion(MonitoringOutcome.Success));
+
+        Assert.True(await h.Writer.WaitCompletedAsync());
+        var snapshot = Assert.Single(h.Writer.Snapshots);
+        var written = Assert.Single(snapshot.Servers);
+        Assert.Equal((95d, 380d, 400d), (written.DiskUsagePercent, written.DiskUsedGb, written.DiskTotalGb));
+        Assert.Equal(WidgetAttentionMetrics.Disk, written.AttentionMetric);
+        Assert.DoesNotContain("storage", System.Text.Json.JsonSerializer.Serialize(snapshot), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Cancelled_cycle_does_not_write()
     {

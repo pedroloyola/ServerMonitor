@@ -23,9 +23,6 @@ public sealed record MonitoringCycleCompletion
 
     /// <summary>The fresh snapshot, or <c>null</c> when this cycle produced no usable data.</summary>
     public ServerMetricsSnapshot? Snapshot { get; init; }
-
-    /// <summary>Which disk value the history records from <see cref="Snapshot"/> (see <see cref="DiskReadings.HistoryPercent"/>).</summary>
-    public DiskHealthSource DiskSource { get; init; }
 }
 
 /// <summary>

@@ -74,6 +74,10 @@ public sealed class Ui5B2Tests
     [InlineData((long)(9.94 * 1024 * 1024 * 1024), "9,9 GB")]
     [InlineData(16L * 1024 * 1024 * 1024, "16 GB")]
     [InlineData(240L * 1024 * 1024 * 1024, "240 GB")]
+    [InlineData(1023L * 1024 * 1024 * 1024, "1023 GB")]
+    [InlineData(1024L * 1024 * 1024 * 1024, "1 TB")]
+    [InlineData((long)(1.6 * 1024 * 1024 * 1024 * 1024), "1,6 TB")]
+    [InlineData(12L * 1024 * 1024 * 1024 * 1024, "12 TB")]
     public void Bytes_UseTheCardsUnits(long bytes, string expected)
     {
         using var culture = new CultureScope("pt-PT");
@@ -513,7 +517,7 @@ public sealed class Ui5B2Tests
         Assert.Equal(new[] { "{Binding MemoryLitCount}", "{Binding DiskLitCount}" }, meters.Select(m => (string?)m.Attribute("LitCount")));
         Assert.Equal("{Binding CpuPulseSamples}", (string?)Assert.Single(elements, e => e.Name.LocalName == "SaPulseBars").Attribute("Samples"));
         Assert.Contains(elements, e => (string?)e.Attribute("Style") == "{StaticResource SaIconTileStyle}");
-        Assert.Equal(2, elements.Count(e => (string?)e.Attribute("Style") == "{StaticResource SaCardTitleTextStyle}"));
+        Assert.Equal(3, elements.Count(e => (string?)e.Attribute("Style") == "{StaticResource SaCardTitleTextStyle}")); // Discos (SVA-71), Ligação, Explorar
         // H-UI5-1: Ocultar / Remover live in the "…" menu next to Editar, bound to the Detail's commands.
         Assert.Equal(new[] { "{Binding HideCommand}", "{Binding RemoveCommand}" },
             elements.Where(e => e.Name.LocalName == "MenuFlyoutItem").Select(e => (string?)e.Attribute("Command")));

@@ -42,13 +42,21 @@ public static class MetricVisualPresentation
 
     /// <summary>
     /// Figma legend "9,9 GB de 16 GB" / "240 GB de 500 GB": a byte count in the same binary units the card has always used
-    /// (GB = 1024³), one decimal below 10 GB and whole numbers above, a trailing ",0" dropped; MB below 1 GB. Display only:
+    /// (GB = 1024³), one decimal below 10 GB and whole numbers above, a trailing ",0" dropped; MB below 1 GB, and TB from
+    /// 1024 GB with the same decimals (SVA-71, "1,6 TB de 1,9 TB"). Display only:
     /// nothing here derives a percentage.
     /// </summary>
     public static string FormatBytes(long bytes)
     {
         const double gib = 1024d * 1024 * 1024;
         const double mib = 1024d * 1024;
+        const double tib = 1024 * gib;
+        if (bytes >= tib)
+        {
+            var value = bytes / tib;
+            return string.Format(CultureInfo.CurrentUICulture, value < 10 ? "{0:0.#} TB" : "{0:0} TB", value);
+        }
+
         if (bytes >= gib)
         {
             var value = bytes / gib;

@@ -119,7 +119,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         // D-UI4-PRIORITY: the SAME thresholds instance the engine is composed with (App registers one MonitoringOptions),
         // and the same disk source as health (SVA-71), which the cards read too.
         var options = monitoringOptions ?? MonitoringOptions.Default;
-        _prioritySelector = new PriorityProblemSelector(options.Thresholds, options.DiskHealth);
+        _prioritySelector = new PriorityProblemSelector(options.Thresholds);
         _clock = clock;
         _isLoading = true;
         _serverService = serverService;
@@ -595,10 +595,6 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public ServerMonitor.Core.Monitoring.MonitoringThresholds Thresholds =>
         _prioritySelector?.Thresholds ?? MonitoringOptions.Default.Thresholds;
 
-    /// <summary>The disk value every card and the priority problem read (SVA-71), the one health reads.</summary>
-    private ServerMonitor.Core.Monitoring.DiskHealthSource DiskSource =>
-        _prioritySelector?.DiskSource ?? ServerMonitor.Core.Monitoring.DiskHealthSource.SystemDisk;
-
     /// <summary>"4" of "4 de 6 saudáveis".</summary>
     public string HealthyCountDisplay => HealthSummary.Healthy.ToString(CultureInfo.CurrentUICulture);
 
@@ -642,7 +638,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public PriorityMetric PriorityMetric => _priorityProblem?.Metric ?? PriorityMetric.Disk;
 
-    public string? PriorityServerName => _priorityProblem?.ServerName;
+    /// <summary>"prod-db-01", or "prod-db-01 · storage" when one of several disks is the problem (SVA-71).</summary>
+    public string? PriorityServerName => _priorityProblem is { } problem ? PriorityServer(problem) : null;
+
+    private string PriorityServer(PriorityProblem problem) =>
+        problem.DiskName is { } disk ? Format("OverviewPriorityServerDiskFormat", problem.ServerName, disk) : problem.ServerName;
 
     /// <summary>"Disco quase cheio: 92% em prod-db-01, crítico. Abrir servidor."</summary>
     public string? PriorityAutomationName => _priorityProblem is { } problem
@@ -650,7 +650,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             "OverviewPriorityAutomationFormat",
             PriorityTitle ?? string.Empty,
             PriorityPercentDisplay ?? string.Empty,
-            problem.ServerName,
+            PriorityServer(problem),
             Text($"ServerStatus{problem.Severity}"))
         : null;
 
@@ -893,6 +893,12 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         var problem = selector.Select(cards
             .Select(card => new PriorityServerInput(card.Server.Id, card.Name, card.Health, card.MetricsSnapshot))
             .ToList());
+        if (problem is { Metric: PriorityMetric.Disk })
+        {
+            var snapshot = cards.First(card => card.Server.Id == problem.ServerId).MetricsSnapshot;
+            problem = problem with { DiskName = DiskPresentation.ShownDiskName(snapshot, _localizationService) };
+        }
+
         var hasReadings = summary.Healthy + summary.Warning + summary.Critical > 0;
         var lastSuccess = cards.Select(card => card.LastSuccessAt).Where(at => at is not null).Max();
 
@@ -1252,8 +1258,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
                 {
                     _navigationService.GoToWorkloads(server.Id, server.Name);
                     return Task.CompletedTask;
-                },
-                DiskSource));
+                }));
         }
 
         HasVisibleServers = VisibleServers.Count > 0;

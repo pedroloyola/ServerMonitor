@@ -52,7 +52,6 @@ public sealed class HistoryViewModel : ObservableObject, IDisposable
     private readonly ILocalizationService _localizationService;
     private readonly ILogger<HistoryViewModel> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly DiskHealthSource _diskSource;
     private readonly DispatcherQueue? _dispatcherQueue = TryGetDispatcher();
 
     // GetForCurrentThread() throws a WinRT COMException in a non-UI/unpackaged host (e.g. the test
@@ -122,11 +121,8 @@ public sealed class HistoryViewModel : ObservableObject, IDisposable
         INavigationService navigationService,
         ILocalizationService localizationService,
         ILogger<HistoryViewModel> logger,
-        TimeProvider? timeProvider = null,
-        MonitoringOptions? monitoringOptions = null)
+        TimeProvider? timeProvider = null)
     {
-        // SVA-71: "Atual" reads the disk the card shows and health reads (the one MonitoringOptions instance).
-        _diskSource = (monitoringOptions ?? MonitoringOptions.Default).DiskHealth;
         _queryService = queryService ?? throw new ArgumentNullException(nameof(queryService));
         _metricsStore = metricsStore ?? throw new ArgumentNullException(nameof(metricsStore));
         _monitoringStateStore = monitoringStateStore ?? throw new ArgumentNullException(nameof(monitoringStateStore));
@@ -802,7 +798,7 @@ public sealed class HistoryViewModel : ObservableObject, IDisposable
             _monitoringStateStore.TryGet(_serverId, out var state) ? state : null);
         CpuCurrentDisplay = FormatCurrent(snapshot?.CpuUsagePercent);
         MemoryCurrentDisplay = FormatCurrent(snapshot?.MemoryUsagePercent);
-        var disk = DiskReadings.HealthPercent(snapshot, _diskSource);
+        var disk = DiskReadings.HealthPercent(snapshot);
         DiskCurrentDisplay = FormatCurrent(disk);
 
         SetCurrentValue(ref _cpuCurrentValue, snapshot?.CpuUsagePercent, nameof(CpuCurrentValue), nameof(HasCpuCurrent));

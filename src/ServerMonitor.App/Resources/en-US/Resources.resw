@@ -687,6 +687,7 @@
   <data name="OverviewPriorityTitleMemory" xml:space="preserve"><value>Memory almost full</value></data>
   <data name="OverviewPriorityTitleDisk" xml:space="preserve"><value>Disk almost full</value></data>
   <data name="OverviewPriorityAutomationFormat" xml:space="preserve"><value>{0}: {1} on {2}, {3}. Open server.</value></data>
+  <data name="OverviewPriorityServerDiskFormat" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="OverviewNoProblemsTitle" xml:space="preserve"><value>No problems</value></data>
   <data name="OverviewNoProblemsMessage" xml:space="preserve"><value>No metric is above the attention limits.</value></data>
   <data name="OverviewUpdatedJustNow" xml:space="preserve"><value>Updated just now</value></data>
@@ -774,6 +775,12 @@
   <data name="ServerDetailCpuCaption.Text" xml:space="preserve"><value>CPU usage</value></data>
   <data name="ServerDetailMetricAccessibleFormat" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="ServerDetailBytesOfFormat" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="ServerDetailDiskFullestFormat" xml:space="preserve"><value>Fullest of {0}</value></data>
+  <data name="ServerDetailDiskLegendFormat" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="ServerDetailDisksTitle.Text" xml:space="preserve"><value>Disks</value></data>
+  <data name="ServerDetailDisksList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Disk list</value></data>
+  <data name="ServerDetailDiskRowAccessibleFormat" xml:space="preserve"><value>{0}, {1}, {2}, {3}</value></data>
+  <data name="DiskNameSystem" xml:space="preserve"><value>System disk</value></data>
   <data name="ServerDetailLoadAverageFormat" xml:space="preserve"><value>Load {0} · {1} · {2}</value></data>
   <data name="ServerDetailLoadAverageSeparator" xml:space="preserve"><value> · </value></data>
   <data name="ServerDetailLogicalCpuCountOne" xml:space="preserve"><value>{0} CPU</value></data>

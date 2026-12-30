@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Input;
@@ -5,6 +6,7 @@ using Microsoft.UI.Dispatching;
 using ServerMonitor.App.Services;
 using ServerMonitor.Core.Enums;
 using ServerMonitor.Core.History;
+using ServerMonitor.Core.Models;
 using ServerMonitor.Core.Monitoring;
 
 namespace ServerMonitor.App.ViewModels;
@@ -448,11 +450,46 @@ public sealed class ServerDetailViewModel : ObservableObject, IDisposable
 
     public string DiskValueText => Number(HasDiskPercent, _card?.DiskUsageValue ?? 0);
 
-    public string DiskAccessibleName => Format("ServerDetailMetricAccessibleFormat", _localization.GetString("ServerMetricsDiskLabel.Text"),
-        ServerMetricPresentation.WithSeverityCue(DiskAccessibleValue, HasDiskPercent, DiskSeverity, _localization));
+    /// <summary>"Disco: 84% em atenção", and with two or more disks which one it is, with its full path.</summary>
+    public string DiskAccessibleName
+    {
+        get
+        {
+            var value = Format("ServerDetailMetricAccessibleFormat", _localization.GetString("ServerMetricsDiskLabel.Text"),
+                ServerMetricPresentation.WithSeverityCue(DiskAccessibleValue, HasDiskPercent, DiskSeverity, _localization));
+            return string.Join(", ", new[]
+            {
+                value,
+                DiskPresentation.ShownDiskName(_card?.MetricsSnapshot, _localization),
+                DiskPresentation.ShownDiskPath(_card?.MetricsSnapshot, _localization)
+            }.Where(static part => part is not null));
+        }
+    }
 
-    /// <summary>The used and total bytes of the disk the card shows (SVA-71), the same disk as its percent.</summary>
-    public string? DiskLegend => BytesOf(_card?.DiskReading?.UsedBytes, _card?.DiskReading?.TotalBytes);
+    /// <summary>
+    /// The used and total bytes of the disk the card shows (SVA-71), the same disk as its percent; with two or more disks
+    /// also its name ("1,6 TB de 1,9 TB · storage").
+    /// </summary>
+    public string? DiskLegend
+    {
+        get
+        {
+            var bytes = BytesOf(_card?.DiskReading?.UsedBytes, _card?.DiskReading?.TotalBytes);
+            return DiskPresentation.ShownDiskName(_card?.MetricsSnapshot, _localization) is not { } name
+                ? bytes
+                : bytes is null ? name : Format("ServerDetailDiskLegendFormat", bytes, name);
+        }
+    }
+
+    /// <summary>Two or more disks (SVA-71): the card says it shows the fullest one, and the page lists them all.</summary>
+    public bool HasSeveralDisks => DiskPresentation.HasSeveral(_card?.MetricsSnapshot);
+
+    /// <summary>"O mais cheio de 3", next to the card's title; empty with fewer than two disks.</summary>
+    public string DiskFullestText =>
+        HasSeveralDisks ? Format("ServerDetailDiskFullestFormat", _card!.MetricsSnapshot!.Disks!.Count) : string.Empty;
+
+    /// <summary>The "Discos" list: the system disk first, the others by path; empty with fewer than two disks.</summary>
+    public ObservableCollection<DiskRowViewModel> Disks { get; } = [];
 
     public string DiskAccessibleValue => AccessiblePercent(HasDiskPercent, _card?.DiskUsageValue ?? 0);
 
@@ -914,6 +951,14 @@ public sealed class ServerDetailViewModel : ObservableObject, IDisposable
             Raise(Args.DiskLitSegments);
             Raise(Args.DiskLitCount);
             Raise(Args.DiskSeverity);
+            Raise(Args.HasSeveralDisks);
+            Raise(Args.DiskFullestText);
+        }
+
+        // The rows' severity also depends on the state (a retained reading shows none).
+        if ((dirty & (Change.Disk | Change.Status)) != 0)
+        {
+            RefreshDisks();
         }
 
         if ((dirty & Change.Reading) != 0)
@@ -961,6 +1006,36 @@ public sealed class ServerDetailViewModel : ObservableObject, IDisposable
             Raise(Args.AutomationSummary);
         }
     }
+
+    private void RefreshDisks()
+    {
+        var disks = HasSeveralDisks ? DiskPresentation.Ordered(_card!.MetricsSnapshot!.Disks) : [];
+        for (var i = 0; i < disks.Count; i++)
+        {
+            // Same disk in the same place: the row stays and only its values change.
+            if (i >= Disks.Count)
+            {
+                Disks.Add(new DiskRowViewModel(disks[i].Path));
+            }
+            else if (!string.Equals(Disks[i].Path, disks[i].Path, StringComparison.Ordinal))
+            {
+                Disks[i] = new DiskRowViewModel(disks[i].Path);
+            }
+
+            Disks[i].Update(disks[i], RowSeverity(disks[i]), _localization);
+        }
+
+        while (Disks.Count > disks.Count)
+        {
+            Disks.RemoveAt(Disks.Count - 1);
+        }
+    }
+
+    // The same rule as the card's number: no severity on a retained reading of a server that is not answering.
+    private ServerHealth RowSeverity(ServerDiskUsage disk) =>
+        ServerStatusPresentation.RowHidesRetainedMetrics(_card!.Health, _card.LastError is not null)
+            ? ServerHealth.Healthy
+            : OverviewPresentation.MetricSeverity(disk.UsagePercent, _dashboard.Thresholds.DiskWarning, _dashboard.Thresholds.DiskCritical);
 
     private void Raise(PropertyChangedEventArgs args) => OnPropertyChanged(args);
 
@@ -1161,6 +1236,8 @@ public sealed class ServerDetailViewModel : ObservableObject, IDisposable
         public static readonly PropertyChangedEventArgs CpuSeverity = new(nameof(ServerDetailViewModel.CpuSeverity));
         public static readonly PropertyChangedEventArgs MemorySeverity = new(nameof(ServerDetailViewModel.MemorySeverity));
         public static readonly PropertyChangedEventArgs DiskSeverity = new(nameof(ServerDetailViewModel.DiskSeverity));
+        public static readonly PropertyChangedEventArgs HasSeveralDisks = new(nameof(ServerDetailViewModel.HasSeveralDisks));
+        public static readonly PropertyChangedEventArgs DiskFullestText = new(nameof(ServerDetailViewModel.DiskFullestText));
         public static readonly PropertyChangedEventArgs CpuAccessibleValue = new(nameof(ServerDetailViewModel.CpuAccessibleValue));
         public static readonly PropertyChangedEventArgs CpuPulseSamples = new(nameof(ServerDetailViewModel.CpuPulseSamples));
         public static readonly PropertyChangedEventArgs HasCpuPulse = new(nameof(ServerDetailViewModel.HasCpuPulse));

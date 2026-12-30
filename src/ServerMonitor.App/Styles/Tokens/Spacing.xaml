@@ -29,6 +29,8 @@
     <!-- Scrolling pages: 32 band + 8 = the header still at y40 (UI.6 c1); sides and bottom as SaPagePadding(Compact). -->
     <Thickness x:Key="SaScrollPagePadding">40,8,40,40</Thickness>
     <Thickness x:Key="SaScrollPagePaddingCompact">24,8,24,24</Thickness>
+    <!-- SVA-71: a disk row on three lines (Server Detail under 700), Figma 376:482. -->
+    <Thickness x:Key="SaDiskRowStackedPadding">0,8,0,8</Thickness>
     <!-- UI.6 112:1359 p24, Settings bottom 40. Rail and narrow onboarding are DERIVED. -->
     <Thickness x:Key="SaSidebarPadding">24,24,24,40</Thickness>
     <Thickness x:Key="SaRailPadding">16,24,16,40</Thickness>

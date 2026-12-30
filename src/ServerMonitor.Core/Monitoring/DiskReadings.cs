@@ -3,16 +3,6 @@ using ServerMonitor.Core.Models;
 
 namespace ServerMonitor.Core.Monitoring;
 
-/// <summary>Which disk value health and history read (SVA-71).</summary>
-public enum DiskHealthSource
-{
-    /// <summary>The system disk's own reading (<see cref="ServerMetricsSnapshot.DiskUsagePercent"/>), as before SVA-71.</summary>
-    SystemDisk = 0,
-
-    /// <summary>The fullest disk of the effective list, falling back to the system disk's reading without a list.</summary>
-    FullestDisk
-}
-
 /// <summary>
 /// The disk one snapshot stands for: its percent and the used and total bytes of that same disk. <see cref="Disk"/> is
 /// the listed disk the values come from, or null when they are the system disk's own reading
@@ -22,17 +12,16 @@ public sealed record DiskReading(double? UsagePercent, long? UsedBytes, long? To
 
 /// <summary>
 /// The disk value of one snapshot (SVA-71). <see cref="Effective"/> is the one reading every screen, the widget and
-/// health use, so none of them reads the system disk's fields on its own. With <see cref="DiskHealthSource.SystemDisk"/>
-/// it is exactly today's <see cref="ServerMetricsSnapshot.DiskUsagePercent"/> and bytes.
+/// health use, so none of them reads the system disk's fields on its own: the fullest disk of the effective list, or
+/// the system disk's own <see cref="ServerMetricsSnapshot.DiskUsagePercent"/> and bytes when there is no list.
 /// </summary>
 public static class DiskReadings
 {
     /// <summary>
-    /// The disk a snapshot shows and health reads: the system disk's reading, or with
-    /// <see cref="DiskHealthSource.FullestDisk"/> the fullest disk of the effective list. Held disks count, so a missing
-    /// list never looks like a recovery. Null only without a snapshot.
+    /// The disk a snapshot shows and health reads: the fullest disk of the effective list, or the system disk's reading
+    /// without a list. Held disks count, so a missing list never looks like a recovery. Null only without a snapshot.
     /// </summary>
-    public static DiskReading? Effective(ServerMetricsSnapshot? snapshot, DiskHealthSource source)
+    public static DiskReading? Effective(ServerMetricsSnapshot? snapshot)
     {
         if (snapshot is null)
         {
@@ -40,7 +29,7 @@ public static class DiskReadings
         }
 
         var system = new DiskReading(snapshot.DiskUsagePercent, snapshot.DiskUsedBytes, snapshot.DiskTotalBytes, null);
-        if (source == DiskHealthSource.SystemDisk || Fullest(snapshot.Disks) is not { } fullest)
+        if (Fullest(snapshot.Disks) is not { } fullest)
         {
             return system;
         }
@@ -52,22 +41,22 @@ public static class DiskReadings
     }
 
     /// <summary>The disk percent health reads: <see cref="Effective"/>'s percent.</summary>
-    public static double? HealthPercent(ServerMetricsSnapshot? snapshot, DiskHealthSource source) =>
-        Effective(snapshot, source)?.UsagePercent;
+    public static double? HealthPercent(ServerMetricsSnapshot? snapshot) =>
+        Effective(snapshot)?.UsagePercent;
 
     /// <summary>
     /// The disk percent the history records. A value is never older than its sample (ADR-015): when the fullest disk
     /// is held from an earlier collection, the sample's disk is empty, a gap rather than a dip. A disk read in this
     /// collection, the system disk included, records as usual.
     /// </summary>
-    public static double? HistoryPercent(ServerMetricsSnapshot? snapshot, DiskHealthSource source)
+    public static double? HistoryPercent(ServerMetricsSnapshot? snapshot)
     {
         if (snapshot is null)
         {
             return null;
         }
 
-        if (source == DiskHealthSource.SystemDisk || Fullest(snapshot.Disks) is not { } fullest)
+        if (Fullest(snapshot.Disks) is not { } fullest)
         {
             return snapshot.DiskUsagePercent;
         }
@@ -90,8 +79,7 @@ public static class DiskReadings
         ServerHealth current,
         ServerMetricsSnapshot? snapshot,
         IReadOnlyList<ServerDiskUsage> removed,
-        MonitoringThresholds? thresholds,
-        DiskHealthSource source)
+        MonitoringThresholds? thresholds)
     {
         ArgumentNullException.ThrowIfNull(removed);
         if (snapshot is null
@@ -103,7 +91,7 @@ public static class DiskReadings
         }
 
         var withRemoved = snapshot with { Disks = [.. snapshot.Disks ?? [], .. removed] };
-        return HealthEvaluator.EvaluateFromMetrics(withRemoved, thresholds, source) != ServerHealth.Healthy;
+        return HealthEvaluator.EvaluateFromMetrics(withRemoved, thresholds) != ServerHealth.Healthy;
     }
 
     // The fullest disk; a fresh one wins a tie with a held one.

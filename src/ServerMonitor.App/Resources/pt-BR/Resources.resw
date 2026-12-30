@@ -692,6 +692,7 @@
   <data name="OverviewPriorityTitleMemory" xml:space="preserve"><value>Memória quase cheia</value></data>
   <data name="OverviewPriorityTitleDisk" xml:space="preserve"><value>Disco quase cheio</value></data>
   <data name="OverviewPriorityAutomationFormat" xml:space="preserve"><value>{0}: {1} em {2}, {3}. Abrir servidor.</value></data>
+  <data name="OverviewPriorityServerDiskFormat" xml:space="preserve"><value>{0} · {1}</value></data>
   <data name="OverviewNoProblemsTitle" xml:space="preserve"><value>Sem problemas</value></data>
   <data name="OverviewNoProblemsMessage" xml:space="preserve"><value>Nenhuma métrica acima dos limites de atenção.</value></data>
   <data name="OverviewUpdatedJustNow" xml:space="preserve"><value>Atualizado agora mesmo</value></data>
@@ -779,6 +780,12 @@
   <data name="ServerDetailCpuCaption.Text" xml:space="preserve"><value>Uso do processador</value></data>
   <data name="ServerDetailMetricAccessibleFormat" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="ServerDetailBytesOfFormat" xml:space="preserve"><value>{0} de {1}</value></data>
+  <data name="ServerDetailDiskFullestFormat" xml:space="preserve"><value>O mais cheio de {0}</value></data>
+  <data name="ServerDetailDiskLegendFormat" xml:space="preserve"><value>{0} · {1}</value></data>
+  <data name="ServerDetailDisksTitle.Text" xml:space="preserve"><value>Discos</value></data>
+  <data name="ServerDetailDisksList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Lista de discos</value></data>
+  <data name="ServerDetailDiskRowAccessibleFormat" xml:space="preserve"><value>{0}, {1}, {2}, {3}</value></data>
+  <data name="DiskNameSystem" xml:space="preserve"><value>Disco do sistema</value></data>
   <data name="ServerDetailLoadAverageFormat" xml:space="preserve"><value>Carga {0} · {1} · {2}</value></data>
   <data name="ServerDetailLoadAverageSeparator" xml:space="preserve"><value> · </value></data>
   <data name="ServerDetailLogicalCpuCountOne" xml:space="preserve"><value>{0} CPU</value></data>
