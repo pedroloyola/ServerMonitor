@@ -283,6 +283,8 @@ internal static class QaLayoutProbe
                 Detail("ServerDetail.hostkey", "hostkey-changed-01"),
                 // SVA-73: the first reading (no snapshot yet, no error): the collecting card and the info strip skeleton.
                 Detail("ServerDetail.collecting", "new-01"),
+                // SVA-71: the "Discos" list, with the longest disk name (the overview's warning shows it too).
+                Detail("ServerDetail.disks", "archive-01"),
             ],
             QaLayoutProbeTour.FirstRun => [Onboarding(1), Onboarding(2), Onboarding(3)],
             QaLayoutProbeTour.Editor => [new(EditorScreen(), node => node is ServerEditorPage)],

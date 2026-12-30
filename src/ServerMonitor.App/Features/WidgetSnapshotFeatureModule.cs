@@ -38,8 +38,6 @@ public sealed class WidgetSnapshotFeatureModule : IFeatureModule
             // UI.9 D-UI9-2: the engine's own thresholds (the one MonitoringOptions instance), never a default.
             sp.GetRequiredService<MonitoringOptions>().Thresholds,
             sp.GetRequiredService<IWidgetStateWriter>(),
-            sp.GetRequiredService<ILogger<WidgetSnapshotRecorder>>(),
-            // SVA-71: the disk the card shows and health reads, from the same MonitoringOptions instance.
-            diskSource: sp.GetRequiredService<MonitoringOptions>().DiskHealth));
+            sp.GetRequiredService<ILogger<WidgetSnapshotRecorder>>()));
     }
 }

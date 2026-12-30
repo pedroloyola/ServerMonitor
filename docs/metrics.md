@@ -73,7 +73,7 @@ O tamanho da página é lido do cabeçalho do `vm_stat` e nunca assumido como 40
 
 ## Lista de discos (SVA-71, PR 1)
 
-Além do disco raiz, a recolha lê todos os discos locais do servidor para `ServerMetricsSnapshot.Disks`. Os três campos de disco existentes (`DiskUsedBytes`, `DiskTotalBytes`, `DiskUsagePercent`) continuam a vir do comando de `/` de sempre, sem mudança; nesta fase nada no ecrã, nos alertas, no histórico nem no widget lê a lista.
+Além do disco raiz, a recolha lê todos os discos locais do servidor para `ServerMetricsSnapshot.Disks`. Os três campos de disco existentes (`DiskUsedBytes`, `DiskTotalBytes`, `DiskUsagePercent`) continuam a vir do comando de `/` de sempre, sem mudança; quem os mostra ou avalia lê a lista por `DiskReadings.Effective` (ver "Estado dos discos").
 
 - **Limite próprio.** Um mount de rede morto pode prender o `df`. A lista corre no fim da recolha com um limite nosso de 4 s, cortado para acabar 0,5 s antes do prazo da operação (e saltada se sobrar menos de 0,25 s). No Linux, `timeout 3` pára o `df` do lado remoto antes disso. No macOS, o mesmo limite cobre `df` e `mount` juntos. Se o limite disparar, só a lista fica `null`: CPU, memória, `/` e o resto do snapshot são publicados. Um cancelamento pelo chamador continua a cancelar a recolha inteira. Parar o comando fecha só o seu canal; a sessão continua aberta para as probes da fase 2.
 - **Saída parcial.** O `df` sai com 1 quando um disco não se lê, mas imprime os outros: só para este comando, exit 0 ou 1 é aceite e as linhas válidas contam. Qualquer outro exit (por exemplo 124 do `timeout`) torna a lista `null`. Nenhum outro comando aceita exit ≠ 0. O `mount` precisa de exit 0.
@@ -85,14 +85,15 @@ Além do disco raiz, a recolha lê todos os discos locais do servidor para `Serv
 
 ## Estado dos discos (SVA-71, PR 2)
 
-Ainda sem efeito visível: a saúde e o histórico continuam a ler `/` (`MonitoringOptions.DiskHealth = SystemDisk`). A troca para o disco mais cheio e os ecrãs vêm no PR 3.
+A saúde, os alertas, o histórico, o widget e todos os ecrãs leem o disco mais cheio, por um só acesso: `DiskReadings.Effective`. Sem lista, leem `/`.
 
 - **Estado da lista.** Cada snapshot traz `DiskListStatus`: `Complete` só com exit 0, todas as linhas lidas e nada cortado acima de 32; `Partial` com exit 1 do `df`, uma linha ilegível ou um corte; `TimedOut` (o nosso limite ou exit 124); `Failed` (outro exit, `mount` falhou, nenhuma linha útil, outro erro SSH); `Skipped` (pouco tempo); `Paused`; `NotRead` (recolha sem lista).
 - **Pausa.** Depois de um `TimedOut`, a lista desse servidor (id, host e porta) não corre durante 10 minutos, só em memória. Uma lista `Complete` ou `Partial` limpa a pausa; `Skipped` e `Failed` não pausam.
 - **Outros erros SSH na lista.** Se a sessão continua ligada, perde-se só a lista (`Failed`) e o resto do snapshot é publicado. Se a ligação caiu, a recolha falha como antes.
 - **Ficheiros do contentor.** `/etc/hosts`, `/etc/hostname` e `/etc/resolv.conf`, que um runtime de contentores monta dentro do contentor, não são discos.
 - **Estado efetivo.** O `ServerMetricsStore` constrói, uma vez por recolha bem-sucedida, a lista que todos leem: `/` é sempre a leitura desta recolha; uma lista `Complete` remove já um disco que falte; qualquer outra mantém-no (`IsHeld`) no máximo 1 hora após a sua última leitura, e depois remove-o. Um servidor que nunca deu lista fica com `Disks = null`, como hoje. O estado não é persistido e recomeça com outro host ou porta, ou quando o servidor é removido.
-- **Histórico.** Com o disco mais cheio, uma hora fica sem valor de disco só quando esse disco é um mantido de uma recolha anterior. Um servidor com um só disco nunca fica com buracos.
+- **Ecrãs.** Com dois ou mais discos, o cartão Disco diz «O mais cheio de N» e o nome do disco, e a página do servidor lista todos na secção «Discos»: o disco de sistema primeiro, os outros por caminho. O nome é a última pasta do caminho; no cartão e na Visão geral é o caminho inteiro se outro disco acabar na mesma pasta. Um disco mantido de uma recolha anterior aparece e conta como os outros. Nomes e caminhos ficam só no ecrã: nunca vão para o ficheiro do widget nem para o histórico.
+- **Histórico.** Uma hora fica sem valor de disco só quando esse disco é um mantido de uma recolha anterior. Um servidor com um só disco nunca fica com buracos.
 - **Recuperação silenciosa.** Quando um disco sai do estado e o servidor volta a Saudável, o "voltou ao normal" é suprimido só se a saúde, recalculada com os últimos valores dos discos removidos, ainda não fosse Saudável. Um alerta de problema nunca é suprimido.
 
 ## Workloads read-only — pipeline separado (Milestone 11)

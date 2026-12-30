@@ -327,6 +327,7 @@ public static class QaTokenManifest
         new("SaPageScrollInset", QaTokenKind.Thickness),
         new("SaScrollPagePadding", QaTokenKind.Thickness),
         new("SaScrollPagePaddingCompact", QaTokenKind.Thickness),
+        new("SaDiskRowStackedPadding", QaTokenKind.Thickness),
         // Styles/Tokens/Radius.xaml
         new("SaRadiusPanel", QaTokenKind.CornerRadius),
         new("SaRadiusCard", QaTokenKind.CornerRadius),

@@ -507,7 +507,8 @@
                                 </Grid>
                                 <!-- 112:1042: server 13 muted, chevron 17 at 18 from the content edge (C1). -->
                                 <Grid MinHeight="24">
-                                    <TextBlock Style="{StaticResource SaPageSubtitleTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                    <TextBlock Style="{StaticResource SaPageSubtitleTextStyle}" VerticalAlignment="Center" Margin="0,0,43,0"
+                                               TextTrimming="CharacterEllipsis" primitives:SaTrimmedToolTip.IsEnabled="True"
                                                Text="{x:Bind ViewModel.PriorityServerName, Mode=OneWay}" />
                                     <primitives:SaIcon HorizontalAlignment="Right" VerticalAlignment="Center" Size="17" Margin="0,0,18,0"
                                                        Data="{StaticResource SaIconArrowRight01Data}" Foreground="{ThemeResource SaTextSecondaryBrush}" />

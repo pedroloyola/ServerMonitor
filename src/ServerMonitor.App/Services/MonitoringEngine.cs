@@ -472,8 +472,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
                 CapturedAtUtc = now,
                 Outcome = outcome,
                 Health = next.Health,
-                Snapshot = result.Snapshot,
-                DiskSource = _options.DiskHealth
+                Snapshot = result.Snapshot
             });
         }
         catch (Exception exception)
@@ -498,8 +497,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
                          next.Health,
                          result.Snapshot,
                          result.RemovedDisks,
-                         _options.Thresholds,
-                         _options.DiskHealth);
+                         _options.Thresholds);
         return next.RecoveryIsSilent == silent ? next : next with { RecoveryIsSilent = silent };
     }
 
@@ -514,7 +512,7 @@ public sealed class MonitoringEngine : IMonitoringEngine, IHostedService, IAsync
 
             MonitoringOutcome.Success => previous with
             {
-                Health = HealthEvaluator.EvaluateFromMetrics(result.Snapshot, _options.Thresholds, _options.DiskHealth),
+                Health = HealthEvaluator.EvaluateFromMetrics(result.Snapshot, _options.Thresholds),
                 IsRefreshing = false,
                 LastAttemptAt = now,
                 LastSuccessAt = now,

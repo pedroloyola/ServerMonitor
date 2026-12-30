@@ -238,13 +238,17 @@ public enum PriorityMetric
 /// <summary>One server as the priority rule sees it, in the overview list's order.</summary>
 public sealed record PriorityServerInput(Guid ServerId, string Name, ServerHealth Health, ServerMetricsSnapshot? Snapshot);
 
-/// <summary>The single most urgent metric problem (D-UI4-PRIORITY).</summary>
+/// <summary>
+/// The single most urgent metric problem (D-UI4-PRIORITY). <see cref="DiskName"/> is set only when the disk is the problem
+/// and the server has two or more disks (SVA-71): the screen's name of the disk, never part of the widget or the history.
+/// </summary>
 public sealed record PriorityProblem(
     Guid ServerId,
     string ServerName,
     PriorityMetric Metric,
     ServerHealth Severity,
-    double Percent);
+    double Percent,
+    string? DiskName = null);
 
 /// <summary>
 /// D-UI4-PRIORITY, as a pure class. Only metrics above the limits the engine ALREADY uses (the injected
@@ -252,19 +256,13 @@ public sealed record PriorityProblem(
 /// with a snapshot whose engine health is Warning or Critical, one per metric with a known percentage ≥ its warning
 /// limit. Deterministic order: severity (Critical &gt; Warning) → higher percentage → the server's position in the list →
 /// metric order (CPU, memory, disk). Offline/Unknown servers and servers without a snapshot never produce a candidate:
-/// nothing is fabricated. The disk value is <see cref="DiskReadings.HealthPercent"/> with the same
-/// <see cref="DiskHealthSource"/> as health (SVA-71).
+/// nothing is fabricated. The disk value is <see cref="DiskReadings.HealthPercent"/>, the one health reads (SVA-71).
 /// </summary>
-public sealed class PriorityProblemSelector(
-    MonitoringThresholds thresholds,
-    DiskHealthSource diskSource = DiskHealthSource.SystemDisk)
+public sealed class PriorityProblemSelector(MonitoringThresholds thresholds)
 {
     private readonly MonitoringThresholds _thresholds = thresholds ?? throw new ArgumentNullException(nameof(thresholds));
 
     public MonitoringThresholds Thresholds => _thresholds;
-
-    /// <summary>Which disk value the disk candidate reads, the one health reads.</summary>
-    public DiskHealthSource DiskSource => diskSource;
 
     public PriorityProblem? Select(IReadOnlyList<PriorityServerInput> servers)
     {
@@ -283,7 +281,7 @@ public sealed class PriorityProblemSelector(
                      {
                          (PriorityMetric.Cpu, snapshot.CpuUsagePercent, _thresholds.CpuWarning, _thresholds.CpuCritical),
                          (PriorityMetric.Memory, snapshot.MemoryUsagePercent, _thresholds.MemoryWarning, _thresholds.MemoryCritical),
-                         (PriorityMetric.Disk, DiskReadings.HealthPercent(snapshot, diskSource), _thresholds.DiskWarning, _thresholds.DiskCritical)
+                         (PriorityMetric.Disk, DiskReadings.HealthPercent(snapshot), _thresholds.DiskWarning, _thresholds.DiskCritical)
                      })
             {
                 // Cortex r3 NIT-1: the ONE inclusive comparison of the App (parity with the Core HealthEvaluator is tested).

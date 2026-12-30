@@ -23,7 +23,6 @@ public sealed class ServerCardViewModel : ObservableObject
     private readonly IServerMonitoringStateStore _monitoringStateStore;
     private readonly IMonitoringEngine _monitoringEngine;
     private readonly AsyncRelayCommand _refreshMetricsCommand;
-    private readonly DiskHealthSource _diskSource;
     private ServerConnectionState _connectionState;
     private string _connectionStateDisplayName;
     private ServerMonitoringState _monitoringState;
@@ -41,11 +40,9 @@ public sealed class ServerCardViewModel : ObservableObject
         Func<Task> hide,
         Func<Task> remove,
         Func<Task>? viewHistory = null,
-        Func<Task>? viewWorkloads = null,
-        DiskHealthSource diskSource = DiskHealthSource.SystemDisk)
+        Func<Task>? viewWorkloads = null)
     {
         Server = server;
-        _diskSource = diskSource;
         _localizationService = localizationService;
         _metricsStore = metricsStore;
         _connectionStateStore = connectionStateStore;
@@ -211,7 +208,7 @@ public sealed class ServerCardViewModel : ObservableObject
     /// The disk this card shows (SVA-71): the one reading of <see cref="DiskReadings.Effective"/>, so the card, its
     /// rows, compact mode and the detail page never read the system disk's fields on their own. Null without data.
     /// </summary>
-    public DiskReading? DiskReading => DiskReadings.Effective(_metrics, _diskSource);
+    public DiskReading? DiskReading => DiskReadings.Effective(_metrics);
 
     public string? DiskUsageDisplay =>
         DiskReading is not { } disk
